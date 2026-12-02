@@ -1,0 +1,103 @@
+import {
+  ClipOp,
+  PaintStyle,
+  Skia,
+  type SkFont,
+  type SkImage,
+  type SkPicture,
+} from 'react-native-skia';
+
+export type Fixture = 'mixed' | 'text';
+
+export const WORLD_WIDTH = 640;
+export const WORLD_HEIGHT = 560;
+export const EDITOR = { x: 172, y: 12, width: 296, height: 52 };
+export const CONNECTOR_STEPS = 32;
+export const BACKGROUND = '#101722';
+
+export interface Scene {
+  content: SkPicture;
+  connectors: readonly SkPicture[];
+}
+
+function createRandom() {
+  let seed = 20261202;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+}
+
+export function prepareScene(
+  fixture: Fixture,
+  latin: SkFont,
+  chinese: SkFont,
+  tile: SkImage,
+): Scene {
+  const recorder = Skia.PictureRecorder();
+  const bounds = Skia.XYWHRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+  const canvas = recorder.beginRecording(bounds);
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  const random = createRandom();
+  const colors = ['#6794db', '#8bb991', '#d1a366'];
+
+  paint.setColor(Skia.Color('#233247'));
+  canvas.drawRect(bounds, paint);
+  const rows = fixture === 'mixed' ? 10 : 16;
+  const rowHeight = 448 / rows;
+  const cellWidth = 60;
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < 10; col += 1) {
+      const x = 22 + col * cellWidth;
+      const y = 83 + row * rowHeight;
+      const color = colors[Math.floor(random() * colors.length)];
+      const card = Skia.XYWHRect(x, y, cellWidth - 5, rowHeight - 4);
+      canvas.save();
+      canvas.clipRect(card, ClipOp.Intersect, true);
+      paint.setColor(Skia.Color('#1a2533'));
+      canvas.drawRRect(Skia.RRectXY(card, 5, 5), paint);
+      paint.setColor(Skia.Color(color));
+      canvas.drawCircle(x + 8, y + 8, 3, paint);
+      paint.setColor(Skia.Color('#e1ebf9'));
+      canvas.drawText(`Node ${row * 10 + col + 1}`, x + 14, y + 12, paint, latin);
+      canvas.drawText('中英混排', x + 5, y + 24, paint, chinese);
+      if (fixture === 'mixed') {
+        paint.setColor(Skia.Color('#ffffff'));
+        canvas.drawImageRect(
+          tile,
+          Skia.XYWHRect(0, 0, tile.width(), tile.height()),
+          Skia.XYWHRect(x + 4, y + 29, 20, 12),
+          paint,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  paint.setColor(Skia.Color('#dce8f6'));
+  canvas.drawRRect(
+    Skia.RRectXY(Skia.XYWHRect(EDITOR.x, EDITOR.y, EDITOR.width, EDITOR.height), 6, 6),
+    paint,
+  );
+  paint.setColor(Skia.Color('#253447'));
+  canvas.drawText('Native TextInput', EDITOR.x + 14, EDITOR.y + 29, paint, latin);
+  const content = recorder.finishRecordingAsPicture();
+
+  const connectors = Array.from({ length: CONNECTOR_STEPS }, (_, step) => {
+    const targetX = 555 + 38 * Math.sin((step * Math.PI * 2) / CONNECTOR_STEPS);
+    const current = recorder.beginRecording(bounds);
+    const path = Skia.Path.MakeFromSVGString(`M 38 190 C 220 100 415 381 ${targetX} 287`);
+    if (path) {
+      paint.setColor(Skia.Color('#91e0bf'));
+      paint.setStyle(PaintStyle.Stroke);
+      paint.setStrokeWidth(3);
+      current.drawPath(path, paint);
+      paint.setStyle(PaintStyle.Fill);
+      current.drawCircle(targetX, 287, 5, paint);
+    }
+    return recorder.finishRecordingAsPicture();
+  });
+  recorder.dispose();
+  return { content, connectors };
+}

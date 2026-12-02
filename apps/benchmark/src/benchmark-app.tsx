@@ -1,84 +1,256 @@
-import { Canvas, Circle, Fill, Path, RoundedRect, Skia } from 'react-native-skia';
-import { StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  AppState,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSharedValue } from 'react-native-reanimated';
+import { Skia, useFont, useImage } from 'react-native-skia';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-export function BenchmarkApp() {
-  const { width, height } = useWindowDimensions();
-  const frameSize = Math.max(1, Math.min(width - 48, height - 220, 440));
-  const gpuAvailable = Skia.gpu.isAvailable;
+import tileAsset from '../assets/fixture-tile.png';
+import latinAsset from '../assets/noto-sans-latin.ttf';
+import chineseAsset from '../assets/noto-sans-sc-fixture.ttf';
+import { EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
+import { CanvasHost } from './hosts/canvas-host';
+import { GraphiteHost, type ProducerStats } from './hosts/graphite-host';
+import { useBenchmarkCamera } from './probes/camera';
+
+type Host = 'canvas' | 'graphite';
+
+interface ControlProps {
+  label: string;
+  onPress: () => void;
+  testID: string;
+  selected?: boolean;
+  disabled?: boolean;
+}
+
+function Control({ label, onPress, testID, selected, disabled }: ControlProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, selected && styles.selected, disabled && styles.disabled]}
+      testID={testID}
+    >
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+interface StageProps {
+  scene: Scene;
+  width: number;
+  host: Host;
+  fixture: Fixture;
+  draft: string;
+  onChangeDraft: (value: string) => void;
+}
+
+function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps) {
+  const [editing, setEditing] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [generation, setGeneration] = useState(0);
+  const [message, setMessage] = useState('Ready');
+  const injectFailure = useSharedValue(false);
+  const scale = width / WORLD_WIDTH;
+
+  const report = useCallback((event: string, fields: Record<string, unknown> = {}) => {
+    console.info('[Canvexa M0]', JSON.stringify({ event, host, fixture, generation, ...fields }));
+  }, [host, fixture, generation]);
+
+  const onRunEnd = useCallback((completed: boolean) => {
+    setRunning(false);
+    setMessage(completed ? 'Replay complete' : 'Replay stopped');
+    report(completed ? 'replay-complete' : 'replay-stopped');
+  }, [report]);
+
+  const { frame, gesture, reset, run } = useBenchmarkCamera(width, !editing && !running, onRunEnd);
+
+  const onFault = useCallback((stage: string, detail: string) => {
+    setMessage(`Stopped at ${stage}. Remount to recover.`);
+    report('recording-fault', { stage, detail });
+  }, [report]);
+
+  const onStats = useCallback((result: ProducerStats) => {
+    report('producer-stats', { ...result });
+  }, [report]);
+
+  const remount = () => {
+    reset();
+    setRunning(false);
+    setEditing(false);
+    injectFailure.set(false);
+    setGeneration((value) => value + 1);
+    setMessage('Surface remounted');
+    report('remount', { nextGeneration: generation + 1 });
+  };
+
+  const startReplay = () => {
+    setRunning(true);
+    setMessage('Replaying · 5 s warmup, 20 s sample');
+    report('replay-start', { warmupMs: 5000, sampleMs: 20000 });
+    run();
+  };
+
+  const stallJS = () => {
+    report('js-stall-start', { durationMs: 500 });
+    const end = performance.now() + 500;
+    while (performance.now() < end) {
+      // Intentional, bounded fault injection for the benchmark.
+    }
+    report('js-stall-end');
+  };
+
+  const toggleEditor = () => {
+    reset();
+    setEditing(!editing);
+    setMessage(editing ? 'Editor closed' : 'Editor open');
+    report(editing ? 'editor-close' : 'editor-open');
+  };
+
+  const recordInput = (value: string) => {
+    onChangeDraft(value);
+    report('native-text-change', { length: value.length });
+  };
 
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="light-content" />
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.content}>
-          <Text style={styles.heading}>Canvexa Benchmark</Text>
-          <Text style={styles.caption}>Skia V3 / Graphite · smoke test</Text>
-          {gpuAvailable ? (
-            <Canvas
-              accessibilityLabel="Skia smoke scene"
-              style={{ width: frameSize, height: frameSize }}
-              testID="skia-smoke-scene"
-            >
-              <Fill color="#1a2533" />
-              <Path
-                path={`M ${frameSize * 0.32} ${frameSize * 0.34}
-                  C ${frameSize * 0.65} ${frameSize * 0.26}
-                    ${frameSize * 0.35} ${frameSize * 0.74}
-                    ${frameSize * 0.68} ${frameSize * 0.66}`}
-                color="#a9b9ca"
-                strokeWidth={3}
-                style="stroke"
-              />
-              <RoundedRect
-                x={frameSize * 0.14}
-                y={frameSize * 0.18}
-                width={frameSize * 0.24}
-                height={frameSize * 0.28}
-                r={12}
-                color="#a6e3a1"
-              />
-              <Circle
-                cx={frameSize * 0.72}
-                cy={frameSize * 0.65}
-                r={frameSize * 0.14}
-                color="#89b4fa"
-              />
-            </Canvas>
+    <>
+      <View style={styles.controls}>
+        <Control label={running ? 'Stop replay' : 'Run 25 s'} testID="replay"
+          onPress={running ? reset : startReplay} disabled={editing} />
+        <Control label={editing ? 'Close editor' : 'Edit in place'} testID="edit"
+          onPress={toggleEditor} disabled={running} />
+        <Control label="Remount" testID="remount" onPress={remount} />
+      </View>
+      <GestureDetector gesture={gesture}>
+        <View collapsable={false} style={[styles.stage, { width, height: WORLD_HEIGHT * scale }]} testID="scene">
+          {host === 'canvas' ? (
+            <CanvasHost key={generation} scene={scene} frame={frame} />
           ) : (
-            <Text accessibilityRole="alert" style={styles.error} testID="gpu-unavailable">
-              Graphite GPU unavailable on this device.
-            </Text>
+            <GraphiteHost key={generation} scene={scene} frame={frame}
+              injectFailure={injectFailure} onFault={onFault} onStats={onStats} />
+          )}
+          {editing && (
+            <TextInput
+              accessibilityLabel="In-place text"
+              maxLength={120}
+              onBlur={() => report('native-blur')}
+              onChangeText={recordInput}
+              onFocus={() => report('native-focus', { appState: AppState.currentState })}
+              onSubmitEditing={toggleEditor}
+              placeholder="Enter text"
+              returnKeyType="done"
+              style={[styles.editor, {
+                left: EDITOR.x * scale,
+                top: EDITOR.y * scale,
+                width: EDITOR.width * scale,
+                height: EDITOR.height * scale,
+              }]}
+              testID="native-editor"
+              value={draft}
+            />
           )}
         </View>
-      </SafeAreaView>
-    </SafeAreaProvider>
+      </GestureDetector>
+      <View style={styles.controls}>
+        <Control label="Stall JS 500 ms" testID="stall" onPress={stallJS} disabled={editing} />
+        {host === 'graphite' && (
+          <Control label="Fail next draw" testID="inject-fault"
+            onPress={() => injectFailure.set(true)} disabled={editing} />
+        )}
+      </View>
+      <Text accessibilityLiveRegion="polite" style={styles.message} testID="stage-status">{message}</Text>
+    </>
+  );
+}
+
+function BenchmarkScreen() {
+  const { width } = useWindowDimensions();
+  const stageWidth = Math.max(1, Math.min(width - 32, 430));
+  const [host, setHost] = useState<Host>('canvas');
+  const [fixture, setFixture] = useState<Fixture>('mixed');
+  const [draft, setDraft] = useState('');
+  const latin = useFont(latinAsset, 10);
+  const chinese = useFont(chineseAsset, 10);
+  const tile = useImage(tileAsset);
+  const scene = useMemo(
+    () => latin && chinese && tile ? prepareScene(fixture, latin, chinese, tile) : null,
+    [fixture, latin, chinese, tile],
+  );
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <Text accessibilityRole="header" style={styles.title}>Canvexa Benchmark</Text>
+      <View style={styles.controls}>
+        <Control label="Canvas" testID="host-canvas" selected={host === 'canvas'}
+          onPress={() => setHost('canvas')} />
+        <Control label="GraphiteView" testID="host-graphite" selected={host === 'graphite'}
+          onPress={() => setHost('graphite')} />
+      </View>
+      <View style={styles.controls}>
+        <Control label="Mixed scene" testID="fixture-mixed" selected={fixture === 'mixed'}
+          onPress={() => setFixture('mixed')} />
+        <Control label="Dense text" testID="fixture-text" selected={fixture === 'text'}
+          onPress={() => setFixture('text')} />
+      </View>
+      {!Skia.gpu.isAvailable ? (
+        <Text accessibilityRole="alert" style={styles.message} testID="gpu-unavailable">
+          Graphite GPU unavailable on this device.
+        </Text>
+      ) : scene ? (
+        <Stage key={`${host}-${fixture}`} scene={scene} width={stageWidth}
+          host={host} fixture={fixture} draft={draft} onChangeDraft={setDraft} />
+      ) : (
+        <Text style={styles.message}>Loading benchmark assets</Text>
+      )}
+    </SafeAreaView>
+  );
+}
+
+export function BenchmarkApp() {
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <StatusBar barStyle="light-content" />
+        <BenchmarkScreen />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#101722',
-  },
-  content: {
-    flex: 1,
-    alignItems: 'center',
+  root: { flex: 1, backgroundColor: '#101722' },
+  screen: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 16 },
+  title: { color: '#f1f5fa', fontSize: 23, fontWeight: '700', marginVertical: 6 },
+  controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5 },
+  button: {
+    minHeight: 42,
+    paddingHorizontal: 10,
     justifyContent: 'center',
-    gap: 12,
-    paddingHorizontal: 24,
+    borderRadius: 6,
+    backgroundColor: '#27384d',
   },
-  heading: {
-    color: '#f1f5fa',
-    fontSize: 24,
-    fontWeight: '700',
+  selected: { backgroundColor: '#416495' },
+  disabled: { opacity: 0.45 },
+  buttonText: { color: '#eff5ff', fontWeight: '600' },
+  stage: { overflow: 'hidden', backgroundColor: '#101722' },
+  editor: {
+    position: 'absolute',
+    backgroundColor: '#dce8f6',
+    color: '#202f42',
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 0,
   },
-  caption: {
-    color: '#bdccdb',
-    marginBottom: 8,
-  },
-  error: {
-    color: '#ffc2be',
-    textAlign: 'center',
-  },
+  message: { color: '#d3e0ef', textAlign: 'center' },
 });

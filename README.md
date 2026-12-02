@@ -19,8 +19,9 @@ pnpm benchmark:bundle
 
 Run the native Skia benchmark on iOS with `pnpm benchmark:ios` or on Android with
 `pnpm benchmark:android`. These commands generate the native projects from the Expo
-configuration. The Android device needs Vulkan 1.1 support. A working build displays a
-green rectangle and a blue circle joined by a curve in the Skia surface.
+configuration. The Android device needs Vulkan 1.1 support.
 
-The benchmark starts with a rendering smoke test. Host selection and performance
-claims require a separate comparison on physical iOS and Android devices.
+The benchmark lets you switch between Canvas and GraphiteView with the same
+scene, then replay pan and zoom, exercise in-place text input, and remount the
+native surface. See the [M0 profile](docs/profiles/m0.md), [build matrix](docs/compatibility-matrix.md),
+and [reproduction steps](docs/wp/WP01/P0/reproduction.md).
