@@ -1,10 +1,13 @@
+import { connectorBounds, connectorDecorations, connectorLabelAppearance, connectorPath, pathBounds } from './connector.js';
 import { isConnector, MAX_DEPTH } from './document.js';
-import { boundsOfPoints, equalTransform, identity, multiply, transform, transformBounds, transformPoint } from './math.js';
-import { connectorProps, type Definitions } from './registry.js';
+import { equalTransform, identity, multiply, point, rectangle, transform, transformBounds, transformPoint } from './math.js';
+import { connectorProps, normalizeStrokePath, type Definitions } from './registry.js';
 import type {
-  ElementRecord, Endpoint, Point, PreparedElement, Rect, SceneElement, SceneSnapshot, SceneStamp, AssetRecord, ElementMeasurement,
+  ConnectorAnchor, ConnectorDecorations, DrawInstruction, ElementRecord, Endpoint, Matrix2D, Point, PreparedElement, Rect,
+  SceneElement, SceneSnapshot, SceneStamp,
+  AssetRecord, ElementMeasurement,
 } from './types.js';
-import { check, compareKeys, dictionary } from './validation.js';
+import { check, compareKeys, dictionary, isJsonObject } from './validation.js';
 
 const unknownBounds: Rect = Object.freeze([0, 0, 64, 32]);
 const unknown: PreparedElement = Object.freeze({
@@ -12,12 +15,94 @@ const unknown: PreparedElement = Object.freeze({
   draw: Object.freeze([Object.freeze({ kind: 'rect' as const, rect: unknownBounds, fill: '#848a96' })]),
 });
 
-export function connectorGeometry(from: Point, to: Point) {
-  const bounds = boundsOfPoints([from, to]);
+interface ElementConnections {
+  readonly all: string[];
+  readonly ports: Map<string, string[]>;
+}
+
+const connectionLookups = new WeakMap<SceneSnapshot, Map<string, ElementConnections>>();
+const noConnections: readonly string[] = Object.freeze([]);
+
+function buildConnectionLookup(scene: SceneSnapshot) {
+  const lookup = new Map<string, ElementConnections>();
+  for (const id of scene.order) {
+    const connection = scene.elements[id].connection;
+    if (!connection) continue;
+    for (const end of [connection.source, connection.target]) {
+      if ('point' in end) continue;
+      let element = lookup.get(end.elementId);
+      if (!element) {
+        element = { all: [], ports: new Map() };
+        lookup.set(end.elementId, element);
+      }
+      let port = element.ports.get(end.portId);
+      if (!port) {
+        port = [];
+        element.ports.set(end.portId, port);
+      }
+      if (element.all.at(-1) !== id) element.all.push(id);
+      if (port.at(-1) !== id) port.push(id);
+    }
+  }
+  for (const { all, ports } of lookup.values()) {
+    Object.freeze(all);
+    for (const port of ports.values()) Object.freeze(port);
+  }
+  connectionLookups.set(scene, lookup);
+  return lookup;
+}
+
+export function connectedIds(scene: SceneSnapshot, elementId: string, portId?: string): readonly string[] {
+  const lookup = connectionLookups.get(scene) ?? buildConnectionLookup(scene);
+  const element = lookup.get(elementId);
+  return (portId === undefined ? element?.all : element?.ports.get(portId)) ?? noConnections;
+}
+
+export function projectConnector(
+  config: NonNullable<SceneElement['connection']>, source?: ConnectorAnchor, target?: ConnectorAnchor,
+) {
+  if (!source || !target) {
+    return { bounds: null, worldBounds: null, draw: Object.freeze([]), connection: Object.freeze(config) };
+  }
+  const { route, style, label } = config;
+  const { color, width, cornerRadius } = style;
+  const anchors = Object.freeze([Object.freeze(source), Object.freeze(target)] as const);
+  const path = connectorPath(route, source, target, cornerRadius);
+  const raw = connectorDecorations(path, style, label);
+  const decorations: ConnectorDecorations = Object.freeze({
+    labelBounds: raw.labelBounds && rectangle(raw.labelBounds),
+    arrows: Object.freeze(raw.arrows.map(([left, tip, right]) => Object.freeze([point(left), point(tip), point(right)] as const))),
+  });
+  const bounds = rectangle(connectorBounds(path, decorations));
+  const stroke = route === 'straight'
+    ? { kind: 'line' as const, from: source.position, to: target.position, color, width }
+    : { kind: 'path' as const, ...normalizeStrokePath(path.from, path.segments), color, width };
+  const draw: DrawInstruction[] = [Object.freeze(stroke)];
+  for (const [left, tip, right] of decorations.arrows) {
+    draw.push(Object.freeze({ kind: 'line', from: left, to: tip, color, width }));
+    draw.push(Object.freeze({ kind: 'line', from: tip, to: right, color, width }));
+  }
+  if (decorations.labelBounds && label) {
+    const [x, y, w, h] = decorations.labelBounds;
+    const { padding, size, foreground, background } = connectorLabelAppearance;
+    draw.push(Object.freeze({ kind: 'rect', rect: decorations.labelBounds, fill: background }));
+    draw.push(Object.freeze({
+      kind: 'text', at: point([x + padding, y + (h + size) / 2 - 1]),
+      text: label, color: foreground, size, maxWidth: w - padding * 2,
+    }));
+  }
   return {
-    bounds, worldBounds: bounds,
-    draw: Object.freeze([Object.freeze({ kind: 'line' as const, from, to, color: '#617089', width: 2 })]),
+    bounds, worldBounds: bounds, draw: Object.freeze(draw),
+    ...(label ? { semantics: Object.freeze({ label }) } : {}),
+    connection: Object.freeze({ ...config, anchors, decorations }),
   };
+}
+
+function projectNormal([a, b, c, d]: Matrix2D, [x, y]: Point): Point {
+  const nx = a * x + c * y;
+  const ny = b * x + d * y;
+  const length = Math.hypot(nx, ny);
+  return point([nx / length, ny / length], 'world port normal');
 }
 
 interface ProjectInput {
@@ -75,6 +160,7 @@ export function projectScene({ elements, assets, definitions, generations, measu
       const worldMatrix = transform({ matrix: multiply(parent, record.transform.matrix) }).matrix;
       const definition = definitions.get(type);
       const available = definition?.version === record.version;
+      const textProperty = available ? definition.textProperty : undefined;
       const prepared = available ? definition.prepare(props, Object.freeze({ measurement: measurements.get(id) })) : unknown;
       const worldBounds = prepared.bounds && transformBounds(worldMatrix, prepared.bounds);
       for (const draw of prepared.draw) {
@@ -101,6 +187,14 @@ export function projectScene({ elements, assets, definitions, generations, measu
             transformPoint(worldMatrix, draw.from);
             transformPoint(worldMatrix, draw.to);
             break;
+          case 'path': {
+            const bounds = pathBounds(draw);
+            const [x, y, width, height] = bounds;
+            checkLocalPoint([x, y], prepared.bounds);
+            checkLocalPoint([x + width, y + height], prepared.bounds);
+            transformBounds(worldMatrix, bounds);
+            break;
+          }
         }
       }
       const elementGeneration = generations.get(id);
@@ -108,8 +202,10 @@ export function projectScene({ elements, assets, definitions, generations, measu
       resolved[id] = Object.freeze({
         ...prepared, id, parentId, elementGeneration, worldMatrix, worldBounds,
         ports: Object.freeze((prepared.ports ?? []).map((port) =>
-          Object.freeze({ ...port, position: transformPoint(worldMatrix, port.position) }))),
+          Object.freeze({ ...port, position: transformPoint(worldMatrix, port.position),
+            ...(port.normal ? { normal: projectNormal(worldMatrix, port.normal) } : {}) }))),
         status: available ? 'ready' : 'unknown',
+        textEditable: textProperty !== undefined && isJsonObject(props) && typeof props[textProperty] === 'string',
       });
       visit(id, depth + 1);
     }
@@ -119,19 +215,20 @@ export function projectScene({ elements, assets, definitions, generations, measu
 
   const usage = new Map<string, number>();
   const resolveEndpoint = (endpoint: Endpoint) => {
-    if ('point' in endpoint) return { position: endpoint.point };
+    if ('point' in endpoint) return { anchor: { position: endpoint.point } };
     const element = resolved[endpoint.elementId];
     check(element && !isConnector(elements[element.id]), 'INVALID_CONNECTION', 'Unknown or non-connectable endpoint element');
     if (element.status === 'unknown') return { unknown: true as const };
     const port = element.ports.find(({ id }) => id === endpoint.portId);
-    return port ? { position: port.position, port, key: element.id + ':' + port.id } : {};
+    return port ? { anchor: port, port, key: element.id + ':' + port.id } : {};
   };
 
   for (const record of connectors) {
-    const { source, target } = connectorProps(record.props);
+    const config = connectorProps(record.props);
+    const { source, target } = config;
     const from = resolveEndpoint(source);
     const to = resolveEndpoint(target);
-    if ((!from.position && !from.unknown) || (!to.position && !to.unknown)) {
+    if ((!from.anchor && !from.unknown) || (!to.anchor && !to.unknown)) {
       check(canPrune?.(record), 'INVALID_CONNECTION', 'Missing port for ' + record.id);
       pruned.add(record.id);
       continue;
@@ -146,14 +243,11 @@ export function projectScene({ elements, assets, definitions, generations, measu
     }
     const elementGeneration = generations.get(record.id);
     check(elementGeneration, 'INVALID_GENERATION', 'Missing connector generation');
-    const ready = from.position && to.position;
-    const geometry = from.position && to.position
-      ? connectorGeometry(from.position, to.position)
-      : { bounds: null, worldBounds: null, draw: Object.freeze([]) };
+    const ready = from.anchor && to.anchor;
     resolved[record.id] = Object.freeze({
-      ...geometry, id: record.id, parentId: null, connection: Object.freeze({ source, target }),
+      ...projectConnector(config, from.anchor, to.anchor), id: record.id, parentId: null,
       elementGeneration, status: ready ? 'ready' : 'waiting-for-port',
-      worldMatrix: identity, ports: Object.freeze([]),
+      worldMatrix: identity, ports: Object.freeze([]), textEditable: false,
     });
   }
 

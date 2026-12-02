@@ -28,8 +28,9 @@ export const exampleCard: ElementDefinition<CardProps> = {
         { kind: 'text', at: [14, 32], text: label, color: '#eef5ff', size: 16 },
       ],
       ports: [
-        { id: 'in', position: [0, height / 2], direction: 'input', maxConnections: 2 },
-        ...(allowOutput ? [{ id: 'out', position: [width, height / 2] as const, direction: 'output' as const }] : []),
+        { id: 'in', position: [0, height / 2], normal: [-1, 0], direction: 'input', maxConnections: 2 },
+        ...(allowOutput ? [{ id: 'out', position: [width, height / 2] as const, normal: [1, 0] as const,
+          direction: 'output' as const }] : []),
       ],
       semantics: { label },
     };

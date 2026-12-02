@@ -1,0 +1,8 @@
+{"event":"recording-fault","host":"graphite","fixture":"mixed","generation":0,"stage":"beginRecording","detail":"Error: Injected after beginRecording"}
+{"event":"remount","host":"graphite","fixture":"mixed","generation":0,"nextGeneration":1}
+{"event":"recording-fault","host":"graphite","fixture":"mixed","generation":1,"stage":"draw","detail":"Error: Injected after draw"}
+{"event":"remount","host":"graphite","fixture":"mixed","generation":1,"nextGeneration":2}
+{"event":"recording-fault","host":"graphite","fixture":"mixed","generation":2,"stage":"finishRecording","detail":"Error: Injected after finishRecording"}
+{"event":"remount","host":"graphite","fixture":"mixed","generation":2,"nextGeneration":3}
+{"event":"recording-fault","host":"graphite","fixture":"mixed","generation":3,"stage":"submit","detail":"Error: Injected after submit"}
+{"event":"remount","host":"graphite","fixture":"mixed","generation":3,"nextGeneration":4}

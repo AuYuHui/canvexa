@@ -3,7 +3,7 @@ import { connectorProps, endpoint, type Definitions } from './registry.js';
 import type {
   AssetRecord, CanvasDocument, ElementRecord, Matrix2D, Transaction,
 } from './types.js';
-import { CanvasError, check, copyJson, dictionary, id, integer, isObject } from './validation.js';
+import { CanvasError, check, copyJson, dictionary, id, integer, isJsonObject, isObject } from './validation.js';
 
 const DOCUMENT_LIMIT = 4_194_304;
 const MAX_ELEMENTS = 10_000;
@@ -167,17 +167,18 @@ export function draftCommands(draft: Draft, definitions: Definitions, body: (tra
       props: element.props === undefined ? definition.defaults : element.props,
     });
   };
+  const setProps: Transaction['setProps'] = (key, props) => {
+    const record = get(key);
+    check(definitions.get(record.type)?.version === record.version, 'UNKNOWN_TYPE', 'Unknown element props are read-only');
+    const next = copyJson(props);
+    if (JSON.stringify(record.props) !== JSON.stringify(next)) {
+      draft.elements[key] = Object.freeze({ ...record, props: next });
+    }
+  };
 
   const transaction: Transaction = Object.freeze<Transaction>({
     create,
-    setProps(key, props) {
-      const record = get(key);
-      check(definitions.get(record.type)?.version === record.version, 'UNKNOWN_TYPE', 'Unknown element props are read-only');
-      const next = copyJson(props);
-      if (JSON.stringify(record.props) !== JSON.stringify(next)) {
-        draft.elements[key] = Object.freeze({ ...record, props: next });
-      }
-    },
+    setProps,
     setTransform(key, next) {
       const record = get(key);
       const normalized = transform(next);
@@ -199,8 +200,18 @@ export function draftCommands(draft: Draft, definitions: Definitions, body: (tra
       get(key);
       removeTree(draft, key);
     },
-    connect(key, source, target, order) {
-      create({ id: key, type: 'connector', order, props: { source: endpoint(source), target: endpoint(target), route: 'straight' } });
+    connect(key, source, target, order, options) {
+      create({ id: key, type: 'connector', order, props: {
+        source: endpoint(source), target: endpoint(target), route: options?.route ?? 'straight',
+        ...(options?.style === undefined ? {} : { style: options.style }),
+        ...(options?.label === undefined ? {} : { label: options.label }),
+      } });
+    },
+    reconnect(key, side, next) {
+      const record = get(key);
+      check(isConnector(record) && isJsonObject(record.props), 'INVALID_CONNECTION', 'Expected a connector');
+      check(side === 'source' || side === 'target', 'INVALID_CONNECTION', 'Invalid connector endpoint side');
+      setProps(key, { ...record.props, [side]: endpoint(next) });
     },
     putAsset(asset) {
       needActive();

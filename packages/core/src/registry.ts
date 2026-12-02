@@ -1,6 +1,7 @@
 import { point, rectangle } from './math.js';
 import type {
-  DrawInstruction, ElementDefinition, Endpoint, JsonObject, JsonValue, PortDefinition, PreparationContext, PreparedElement, Rect,
+  ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, Endpoint, JsonObject, JsonValue, PathSegment,
+  PortDefinition, PreparationContext, PreparedElement, Rect, StrokePath,
 } from './types.js';
 import { CanvasError, check, copyJson, id, integer, isJsonObject, isObject } from './validation.js';
 
@@ -31,6 +32,28 @@ function smallText(value: unknown): string {
   return value;
 }
 
+export function normalizeStrokePath(from: unknown, segments: unknown): StrokePath {
+  check(Array.isArray(segments) && segments.length > 0 && segments.length <= 128,
+    'INVALID_DEFINITION', 'Invalid stroke path segments');
+  return {
+    from: point(from),
+    segments: Object.freeze(segments.map((segment: unknown): PathSegment => {
+      check(isObject(segment), 'INVALID_DEFINITION', 'Expected a path segment');
+      const to = point(segment.to);
+      switch (segment.kind) {
+        case 'line':
+          return Object.freeze({ kind: 'line', to });
+        case 'quad':
+          return Object.freeze({ kind: 'quad', control: point(segment.control), to });
+        case 'cubic':
+          return Object.freeze({ kind: 'cubic', control1: point(segment.control1), control2: point(segment.control2), to });
+        default:
+          throw new CanvasError('INVALID_DEFINITION', 'Unsupported path segment');
+      }
+    })),
+  };
+}
+
 function normalizeDraw(value: JsonValue): DrawInstruction {
   check(isJsonObject(value), 'INVALID_DEFINITION', 'Expected a draw instruction');
   switch (value.kind) {
@@ -39,6 +62,7 @@ function normalizeDraw(value: JsonValue): DrawInstruction {
     case 'text':
       return Object.freeze({
         kind: 'text', at: point(value.at), text: smallText(value.text), color: color(value.color), size: positive(value.size, 'font size'),
+        ...(value.maxWidth === undefined ? {} : { maxWidth: positive(value.maxWidth, 'text width') }),
       });
     case 'image':
       id(value.assetId, 'draw asset ID');
@@ -46,6 +70,11 @@ function normalizeDraw(value: JsonValue): DrawInstruction {
     case 'line':
       return Object.freeze({
         kind: 'line', from: point(value.from), to: point(value.to), color: color(value.color), width: positive(value.width, 'line width'),
+      });
+    case 'path':
+      return Object.freeze({
+        kind: 'path', ...normalizeStrokePath(value.from, value.segments),
+        color: color(value.color), width: positive(value.width, 'stroke width'),
       });
     default:
       throw new CanvasError('INVALID_DEFINITION', 'Unsupported draw instruction');
@@ -62,14 +91,18 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
     const ids = new Set<string>();
     for (const port of value.ports as readonly JsonValue[]) {
       check(isJsonObject(port), 'INVALID_DEFINITION', 'Expected a port descriptor');
-      const { id: key, direction, position, maxConnections } = port;
+      const { id: key, direction, position, normal, maxConnections } = port;
       id(key, 'port ID');
       check(!ids.has(key), 'INVALID_DEFINITION', 'Duplicate port ' + key);
       check(direction === 'input' || direction === 'output' || direction === 'both',
         'INVALID_DEFINITION', 'Invalid port direction');
       if (maxConnections !== undefined) integer(maxConnections, 1, 'port connection limit');
       ids.add(key);
-      ports.push(Object.freeze({ id: key, direction, position: point(position), maxConnections }));
+      const vector = normal === undefined ? undefined : point(normal, 'port normal');
+      const norm = vector && Math.hypot(...vector);
+      check(norm !== 0, 'INVALID_DEFINITION', 'Port normal must be nonzero');
+      ports.push(Object.freeze({ id: key, direction, position: point(position), maxConnections,
+        ...(vector && norm !== undefined ? { normal: point([vector[0] / norm, vector[1] / norm]) } : {}) }));
     }
   }
   let semantics: PreparedElement['semantics'];
@@ -138,11 +171,33 @@ export function endpoint(value: unknown): Endpoint {
   return Object.freeze({ elementId, portId });
 }
 
-type ConnectorProps = JsonObject & { source: Endpoint; target: Endpoint; route: 'straight' };
+type ConnectorProps = JsonObject & { source: Endpoint; target: Endpoint; route: ConnectorRoute };
 
-export function connectorProps(props: JsonValue): ConnectorProps {
-  check(isJsonObject(props) && props.route === 'straight', 'INVALID_CONNECTION', 'Expected a straight connector');
-  return { source: endpoint(props.source), target: endpoint(props.target), route: 'straight' };
+export function connectorProps(props: JsonValue): {
+  source: Endpoint; target: Endpoint; route: ConnectorRoute; style: ConnectorStyle; label?: string;
+} {
+  check(isJsonObject(props), 'INVALID_CONNECTION', 'Expected connector props');
+  const { route, style, label } = props;
+  check(route === 'straight' || route === 'bezier' || route === 'step' || route === 'smoothstep',
+    'INVALID_CONNECTION', 'Unsupported connector route');
+  check(style === undefined || isJsonObject(style), 'INVALID_CONNECTION', 'Invalid connector style');
+  check(label === undefined || (typeof label === 'string' && label.length <= 4096),
+    'INVALID_CONNECTION', 'Invalid connector label');
+  const arrowheads = style?.arrowheads;
+  check(arrowheads === undefined || arrowheads === 'none' || arrowheads === 'source'
+    || arrowheads === 'target' || arrowheads === 'both', 'INVALID_CONNECTION', 'Invalid connector arrowheads');
+  const cornerRadius = style?.cornerRadius === undefined ? 8 : style.cornerRadius;
+  check(typeof cornerRadius === 'number' && Number.isFinite(cornerRadius) && cornerRadius >= 0 && cornerRadius <= 1_000_000,
+    'INVALID_CONNECTION', 'Invalid connector corner radius');
+  const stroke: ConnectorStyle = Object.freeze({
+    color: style?.color === undefined ? '#617089' : color(style.color),
+    width: style?.width === undefined ? 2 : positive(style.width, 'connector width'),
+    cornerRadius,
+    ...(arrowheads === undefined ? {} : { arrowheads }),
+    ...(style?.arrowSize === undefined ? {} : { arrowSize: positive(style.arrowSize, 'connector arrow size') }),
+  });
+  return { source: endpoint(props.source), target: endpoint(props.target), route, style: stroke,
+    ...(label === undefined ? {} : { label }) };
 }
 
 type SizeProps = JsonObject & { width: number; height: number };

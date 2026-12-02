@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "ios"],
+  "apple": {
+    "modules": ["PresentationProbeModule"]
+  },
+  "android": {
+    "modules": ["dev.canvexa.presentation.PresentationProbeModule"]
+  }
+}

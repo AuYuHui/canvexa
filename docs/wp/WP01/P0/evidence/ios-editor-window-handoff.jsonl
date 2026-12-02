@@ -1,0 +1,3 @@
+{"event":"window-scene-observed","documentId":"m1-graphite","documentGeneration":2,"documentRevision":1,"sceneRevision":1,"registryRevision":2,"metricsRevision":0,"id":1,"attempt":2,"windowCopyMs":20.163249922916293,"requestMs":92.77474999427795}
+{"event":"window-scene-observed","documentId":"m1-graphite","documentGeneration":2,"documentRevision":2,"sceneRevision":2,"registryRevision":2,"metricsRevision":0,"id":2,"routeEpoch":1,"attempt":2,"windowCopyMs":16.97587501257658,"requestMs":130.88229084014893}
+{"event":"window-scene-observed","documentId":"m1-graphite","documentGeneration":3,"documentRevision":4,"sceneRevision":1,"registryRevision":2,"metricsRevision":0,"id":3,"attempt":2,"windowCopyMs":18.01866665482521,"requestMs":84.54270887374878}

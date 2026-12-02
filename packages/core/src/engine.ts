@@ -1,12 +1,13 @@
+import { sameEndpoint } from './connector.js';
 import { draftCommands, finishDocument, isConnector, makeDraft, migrateDocument, readDocument, type Draft } from './document.js';
 import { applyHistory, changeSet, History } from './history.js';
 import { equalTransform, identity, invert, point } from './math.js';
-import { builtInDefinitions, prepareDefinition, type Definitions } from './registry.js';
-import { projectScene } from './scene.js';
+import { builtInDefinitions, endpoint, prepareDefinition, type Definitions } from './registry.js';
+import { connectedIds, projectScene } from './scene.js';
 import { TextEditSession } from './text-edit.js';
 import type {
-  CanvasDocument, CommandIdentity, Commit, ElementDefinition, ElementMeasurement, JsonValue, ScenePublication, SceneSnapshot, SceneStamp,
-  Transaction, TransformCommand, TransformGuard, TransformReceipt,
+  CanvasDocument, CommandIdentity, Commit, ElementDefinition, ElementMeasurement, JsonValue, ReconnectCommand, ReconnectReceipt,
+  ScenePublication, SceneSnapshot, SceneStamp, Transaction, TransformCommand, TransformGuard, TransformReceipt,
 } from './types.js';
 import { CanvasError, check, id, integer, isJsonObject, isObject } from './validation.js';
 
@@ -25,8 +26,9 @@ interface BuildOptions {
 }
 
 interface Origin {
+  kind: 'transform' | 'reconnect';
   lastSequence: number;
-  pending: Map<number, TransformReceipt>;
+  pending: Map<number, TransformReceipt | ReconnectReceipt>;
 }
 
 const MAX_ORIGINS = 16;
@@ -66,6 +68,11 @@ export class CanvasEngine {
   get scene(): SceneSnapshot { return this.#state.scene; }
   get canUndo(): boolean { return this.#history.undo !== undefined; }
   get canRedo(): boolean { return this.#history.redo !== undefined; }
+
+  /** Connector IDs in scene order, including persisted connections waiting for a port definition. */
+  getConnections(elementId: string, portId?: string): readonly string[] {
+    return connectedIds(this.scene, elementId, portId);
+  }
 
   transaction(label: string, run: (transaction: Transaction) => void): Commit | null {
     return this.#exclusive(() => this.#write(label, run));
@@ -182,64 +189,70 @@ export class CanvasEngine {
   }
 
   commitTransform(command: TransformCommand): TransformReceipt {
-    return this.#exclusive(() => {
-      check(isObject(command) && isObject(command.guard), 'INVALID_GUARD', 'Expected a transform command and guard');
-      const { originId, sequence, guard } = command;
-      id(originId, 'origin ID');
-      integer(sequence, 1, 'command sequence');
-      const { documentId, documentGeneration } = this.scene.stamp;
-      check(guard.documentId === documentId && guard.documentGeneration === documentGeneration,
-        'STALE_DOCUMENT', 'Command targets another document generation');
-      const commandId = originId + ':' + sequence;
-      const origin = this.#origins.get(originId) ?? { lastSequence: 0, pending: new Map<number, TransformReceipt>() };
-      const cached = origin.pending.get(sequence);
-      if (cached) return cached;
-      check(sequence > origin.lastSequence, 'STALE_SEQUENCE', 'Sequence was already acknowledged');
-      check(sequence === origin.lastSequence + 1, 'SEQUENCE_GAP', 'Earlier sequence is missing');
-      check(this.#pendingReceipts < MAX_PENDING_RECEIPTS
-        && (this.#origins.has(originId) || this.#origins.size < MAX_ORIGINS), 'ENGINE_BUSY', 'Command ledger is at capacity');
-
-      const identityFields = { originId, sequence, documentGeneration, commandId };
-      let receipt: TransformReceipt;
-      try {
-        check(Array.isArray(guard.chain) && guard.chain.length <= 32 && guard.chain.every((entry) =>
-          isObject(entry) && isObject(entry.transform) && Array.isArray(entry.transform.matrix)),
-        'INVALID_GUARD', 'Invalid transform ancestry');
-        integer(guard.documentRevision, 0, 'guard document revision');
-        const targetId = guard.chain[0]?.id;
-        check(typeof targetId === 'string', 'INVALID_GUARD', 'Transform guard is empty');
-        const current = this.captureTransform(targetId);
-        check(sameGuard(current, guard) && guard.documentRevision <= current.documentRevision,
-          'TRANSFORM_CONFLICT', 'Target transform, ancestry or definition has changed');
-        const [dx, dy] = point(command.delta, 'world displacement');
-        const target = this.document.elements[targetId];
-        const parent = target.parentId === null ? identity : this.scene.elements[target.parentId].worldMatrix;
-        const [a, b, c, d] = invert(parent);
-        const [e, f, g, h, x, y] = target.transform.matrix;
-        const rebased = guard.documentRevision !== current.documentRevision;
-        this.#write('Translate ' + targetId, (tx) => tx.setTransform(targetId, {
-          ...target.transform, matrix: [e, f, g, h, x + a * dx + c * dy, y + b * dx + d * dy],
-        }));
-        receipt = Object.freeze({
-          ...identityFields, status: rebased ? 'rebased' : 'accepted',
-          stamp: this.scene.stamp, target: this.captureTransform(targetId),
-        });
-      } catch (error) {
-        if (!(error instanceof CanvasError)) throw error;
-        receipt = Object.freeze({ ...identityFields, status: 'rejected', reason: error.code });
-      }
-      origin.pending.set(sequence, receipt);
-      origin.lastSequence = sequence;
-      this.#origins.set(originId, origin);
-      this.#pendingReceipts += 1;
-      return receipt;
+    check(isObject(command) && isObject(command.guard), 'INVALID_GUARD', 'Expected a transform command and guard');
+    const { originId, sequence, guard } = command;
+    const receipt = this.#receiveCommand('transform', originId, sequence, guard, (identityFields) => {
+      check(Array.isArray(guard.chain) && guard.chain.length <= 32 && guard.chain.every((entry) =>
+        isObject(entry) && isObject(entry.transform) && Array.isArray(entry.transform.matrix)),
+      'INVALID_GUARD', 'Invalid transform ancestry');
+      integer(guard.documentRevision, 0, 'guard document revision');
+      const targetId = guard.chain[0]?.id;
+      check(typeof targetId === 'string', 'INVALID_GUARD', 'Transform guard is empty');
+      const current = this.captureTransform(targetId);
+      check(sameGuard(current, guard) && guard.documentRevision <= current.documentRevision,
+        'TRANSFORM_CONFLICT', 'Target transform, ancestry or definition has changed');
+      const [dx, dy] = point(command.delta, 'world displacement');
+      const target = this.document.elements[targetId];
+      const parent = target.parentId === null ? identity : this.scene.elements[target.parentId].worldMatrix;
+      const [a, b, c, d] = invert(parent);
+      const [e, f, g, h, x, y] = target.transform.matrix;
+      const rebased = guard.documentRevision !== current.documentRevision;
+      this.#write('Translate ' + targetId, (tx) => tx.setTransform(targetId, {
+        ...target.transform, matrix: [e, f, g, h, x + a * dx + c * dy, y + b * dx + d * dy],
+      }));
+      return Object.freeze({
+        ...identityFields, status: rebased ? 'rebased' : 'accepted',
+        stamp: this.scene.stamp, target: this.captureTransform(targetId),
+      });
     });
+    check(!('kind' in receipt), 'INVALID_COMMAND', 'Origin belongs to another command type');
+    return receipt;
   }
 
-  acknowledgeTransform({ originId, sequence, documentGeneration }: CommandIdentity): boolean {
+  commitReconnect(command: ReconnectCommand): ReconnectReceipt {
+    check(isObject(command) && isObject(command.base), 'INVALID_GUARD', 'Expected a connection command and scene stamp');
+    const { originId, sequence, base, connectorId, elementGeneration, side } = command;
+    const receipt = this.#receiveCommand('reconnect', originId, sequence, base, (identityFields) => {
+      check(base.sceneRevision === this.scene.stamp.sceneRevision, 'CONNECTION_CONFLICT', 'The connection scene has changed');
+      const connector = this.scene.elements[connectorId];
+      check(connector?.connection && connector.status === 'ready' && connector.elementGeneration === elementGeneration,
+        'UNAVAILABLE_TARGET', 'Connector is unavailable');
+      check(side === 'source' || side === 'target', 'INVALID_CONNECTION', 'Invalid connector endpoint side');
+      const next = endpoint(command.next);
+      if ('elementId' in next) {
+        const element = this.scene.elements[next.elementId];
+        check(element?.status === 'ready' && !element.connection && element.ports.some(({ id }) => id === next.portId),
+          'UNAVAILABLE_TARGET', 'The endpoint port is unavailable');
+      }
+      this.#write('Reconnect ' + connectorId, (tx) => tx.reconnect(connectorId, side, next));
+      return Object.freeze({
+        ...identityFields, kind: 'reconnect', status: 'accepted', stamp: this.scene.stamp,
+        connectorId, elementGeneration, side, endpoint: next,
+      });
+    });
+    check('kind' in receipt, 'INVALID_COMMAND', 'Origin belongs to another command type');
+    return receipt;
+  }
+
+  acknowledgeTransform(identity: CommandIdentity): boolean { return this.#acknowledge('transform', identity); }
+
+  acknowledgeReconnect(identity: CommandIdentity): boolean { return this.#acknowledge('reconnect', identity); }
+
+  #acknowledge(kind: Origin['kind'], { originId, sequence, documentGeneration }: CommandIdentity): boolean {
     return this.#exclusive(() => {
       const origin = this.#origins.get(originId);
-      if (documentGeneration !== this.scene.stamp.documentGeneration || !origin?.pending.delete(sequence)) return false;
+      if (documentGeneration !== this.scene.stamp.documentGeneration
+        || origin?.kind !== kind || !origin.pending.delete(sequence)) return false;
       this.#pendingReceipts -= 1;
       return true;
     });
@@ -247,9 +260,17 @@ export class CanvasEngine {
 
   getPublication(): ScenePublication {
     const coverage: ScenePublication['coverage'][number][] = [];
+    const reconnectCoverage: NonNullable<ScenePublication['reconnectCoverage']>[number][] = [];
     for (const origin of this.#origins.values()) {
       for (const receipt of origin.pending.values()) {
         if (receipt.status === 'rejected') continue;
+        if ('kind' in receipt) {
+          const connector = this.scene.elements[receipt.connectorId];
+          const incorporated = connector?.status === 'ready' && connector.elementGeneration === receipt.elementGeneration
+            && connector.connection && sameEndpoint(connector.connection[receipt.side], receipt.endpoint);
+          reconnectCoverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
+          continue;
+        }
         const { id: key, elementGeneration } = receipt.target.chain[0];
         const current = this.scene.elements[key];
         const incorporated = current?.status === 'ready' && current.elementGeneration === elementGeneration
@@ -257,7 +278,45 @@ export class CanvasEngine {
         coverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
       }
     }
-    return Object.freeze({ scene: this.scene, coverage: Object.freeze(coverage) });
+    return Object.freeze({
+      scene: this.scene, coverage: Object.freeze(coverage),
+      ...(reconnectCoverage.length ? { reconnectCoverage: Object.freeze(reconnectCoverage) } : {}),
+    });
+  }
+
+  #receiveCommand(
+    kind: Origin['kind'], originId: string, sequence: number, base: Pick<SceneStamp, 'documentId' | 'documentGeneration'>,
+    run: (identity: CommandIdentity & { readonly commandId: string }) => TransformReceipt | ReconnectReceipt,
+  ): TransformReceipt | ReconnectReceipt {
+    return this.#exclusive(() => {
+      id(originId, 'origin ID');
+      integer(sequence, 1, 'command sequence');
+      const { documentId, documentGeneration } = this.scene.stamp;
+      check(base.documentId === documentId && base.documentGeneration === documentGeneration,
+        'STALE_DOCUMENT', 'Command targets another document generation');
+      const origin: Origin = this.#origins.get(originId) ?? { kind, lastSequence: 0, pending: new Map() };
+      check(origin.kind === kind, 'INVALID_COMMAND', 'Origin belongs to another command type');
+      const cached = origin.pending.get(sequence);
+      if (cached) return cached;
+      check(sequence > origin.lastSequence, 'STALE_SEQUENCE', 'Sequence was already acknowledged');
+      check(sequence === origin.lastSequence + 1, 'SEQUENCE_GAP', 'Earlier sequence is missing');
+      check(this.#pendingReceipts < MAX_PENDING_RECEIPTS
+        && (this.#origins.has(originId) || this.#origins.size < MAX_ORIGINS), 'ENGINE_BUSY', 'Command ledger is at capacity');
+      const identity = { originId, sequence, documentGeneration, commandId: originId + ':' + sequence };
+      let receipt: TransformReceipt | ReconnectReceipt;
+      try {
+        receipt = run(identity);
+      } catch (error) {
+        if (!(error instanceof CanvasError)) throw error;
+        const rejected = { ...identity, status: 'rejected' as const, reason: error.code };
+        receipt = Object.freeze(kind === 'reconnect' ? { ...rejected, kind: 'reconnect' as const } : rejected);
+      }
+      origin.pending.set(sequence, receipt);
+      origin.lastSequence = sequence;
+      this.#origins.set(originId, origin);
+      this.#pendingReceipts += 1;
+      return receipt;
+    });
   }
 
   #exclusive<T>(run: () => T): T {

@@ -1,0 +1,96 @@
+diff --git a/apple/SkiaView.mm b/apple/SkiaView.mm
+index 13542009c398633f24885b58a5e879cc81e28ba3..911c92704d432f09a7e90db4cce26e07b389db2e 100644
+--- a/apple/SkiaView.mm
++++ b/apple/SkiaView.mm
+@@ -29,6 +29,10 @@
+ 
+ using namespace facebook::react;
+ 
++#if TARGET_OS_IOS
++extern "C" CAMetalLayer *CanvexaCreateProbeLayer() __attribute__((weak_import));
++#endif
++
+ // React Native 0.82 added invalidate to RCTComponentViewProtocol. Declare it
+ // for older supported versions. See -[SkiaView invalidate].
+ @interface RCTViewComponentView (SkiaInvalidate)
+@@ -211,7 +215,11 @@ - (void)viewWillMoveToSuperview:(NSView *)newSuperView {
+   if (_layer == nil) {
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wunguarded-availability-new"
++#if TARGET_OS_IOS
++    _layer = CanvexaCreateProbeLayer ? CanvexaCreateProbeLayer() : [CAMetalLayer layer];
++#else
+     _layer = [CAMetalLayer layer];
++#endif
+ #pragma clang diagnostic pop
+     // The surface is configured with a premultiplied alpha mode, for which
+     // Dawn sets the layer non-opaque on every Configure, on the present
+diff --git a/cpp/rnskia/RNSkWindowSurface.cpp b/cpp/rnskia/RNSkWindowSurface.cpp
+index f9987d695e9dc28efb2c4dc96198c005f9ef8f35..d1e076339701c4e270222d459d9c494dad940fb1 100644
+--- a/cpp/rnskia/RNSkWindowSurface.cpp
++++ b/cpp/rnskia/RNSkWindowSurface.cpp
+@@ -11,9 +11,16 @@
+ #include "utils/RNSkLog.h"
+ 
+ #ifdef __APPLE__
++#include <TargetConditionals.h>
+ #include "dawn/native/MetalBackend.h"
+ #endif
+ 
++#if defined(__APPLE__) && TARGET_OS_IOS
++extern "C" void CanvexaProbeSurfaceChanged(void *) __attribute__((weak_import));
++extern "C" void CanvexaCopyDrawableTexture(void *, WGPUDevice, WGPUTexture, uint64_t)
++    __attribute__((weak_import));
++#endif
++
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdocumentation"
+ 
+@@ -161,6 +168,11 @@ void RNSkWindowSurface::detachNow() {
+ }
+ 
+ void RNSkWindowSurface::releaseWindow() {
++#if defined(__APPLE__) && TARGET_OS_IOS
++  if (_nativeHandle && CanvexaProbeSurfaceChanged) {
++    CanvexaProbeSurfaceChanged(_nativeHandle);
++  }
++#endif
+   // The surface goes before the window it draws into, and with it the frame
+   // it held. The next window has presented nothing yet.
+   _surface = nullptr;
+@@ -398,6 +410,11 @@ void RNSkWindowSurface::configureIfNeeded() {
+ }
+ 
+ void RNSkWindowSurface::configureSurface() {
++#if defined(__APPLE__) && TARGET_OS_IOS
++  if (_nativeHandle && CanvexaProbeSurfaceChanged) {
++    CanvexaProbeSurfaceChanged(_nativeHandle);
++  }
++#endif
+   // The swapchain is made again: Dawn destroys the image the previous one
+   // had acquired, and the frame whose present was deferred with it.
+   _presentDeferred = false;
+@@ -502,6 +519,11 @@ void RNSkWindowSurface::releaseSurfacesOn(uint64_t generation) {
+   std::lock_guard<std::mutex> listLock(windowsMutex());
+   for (auto *window : windows()) {
+     if (window->_generation == generation) {
++#if defined(__APPLE__) && TARGET_OS_IOS
++      if (window->_nativeHandle && CanvexaProbeSurfaceChanged) {
++        CanvexaProbeSurfaceChanged(window->_nativeHandle);
++      }
++#endif
+       window->_surface = nullptr;
+       window->_presentDeferred = false;
+       window->_hasPresentedWork = false;
+@@ -586,6 +608,11 @@ bool RNSkWindowSurface::presentRecordings(
+   // A recording Graphite rejects is logged there and dropped: it would be
+   // rejected again on every frame, and the frames behind it would never come.
+   DawnContext::getInstance().insertRecordings(recordings, surface.get());
++#if defined(__APPLE__) && TARGET_OS_IOS
++  if (CanvexaCopyDrawableTexture && !_abandoned.load(std::memory_order_acquire)) {
++    CanvexaCopyDrawableTexture(_nativeHandle, _device.Get(), texture.Get(), _generation);
++  }
++#endif
+   return presentTexture();
+ }
+ 

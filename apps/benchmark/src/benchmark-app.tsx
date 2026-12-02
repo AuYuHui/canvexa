@@ -19,19 +19,29 @@ import chineseAsset from '../assets/noto-sans-sc-fixture.ttf';
 import { Control } from './control';
 import { MediaBenchmark } from './media/media-benchmark';
 import { EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
+import { prepareTextScene } from './fixtures/text-scene';
 import { CanvasHost } from './hosts/canvas-host';
-import { GraphiteHost, type ProducerStats } from './hosts/graphite-host';
+import { GraphiteHost, type ProducerStats, type RecordingStage } from './hosts/graphite-host';
 import { useBenchmarkCamera } from './probes/camera';
+import { drawableProbeAtLaunch } from './probes/presentation-probe';
 import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
 import { SdkBenchmark } from './sdk-benchmark';
 
 type Host = 'canvas' | 'graphite';
+type BenchmarkFixture = Fixture | 'b11-text';
+
+const faultControls: readonly { stage: RecordingStage; label: string; testID: string }[] = [
+  { stage: 'beginRecording', label: 'Fail begin', testID: 'inject-fault-begin' },
+  { stage: 'draw', label: 'Fail next draw', testID: 'inject-fault' },
+  { stage: 'finishRecording', label: 'Fail finish', testID: 'inject-fault-finish' },
+  { stage: 'submit', label: 'Fail submit', testID: 'inject-fault-submit' },
+];
 
 interface StageProps {
   scene: Scene;
   width: number;
   host: Host;
-  fixture: Fixture;
+  fixture: BenchmarkFixture;
   draft: string;
   onChangeDraft: (value: string) => void;
 }
@@ -43,7 +53,8 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
   const [running, setRunning] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [message, setMessage] = useState('Ready');
-  const injectFailure = useSharedValue(false);
+  const [faulted, setFaulted] = useState(false);
+  const injectFailure = useSharedValue<RecordingStage | null>(null);
   const scale = width / WORLD_WIDTH;
 
   const report = useCallback((event: string, fields: Record<string, unknown> = {}) => {
@@ -64,6 +75,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
   useReplayCadence(frame, onCadence);
 
   const onFault = useCallback((stage: string, detail: string) => {
+    setFaulted(true);
     setMessage(`Stopped at ${stage}. Remount to recover.`);
     report('recording-fault', { stage, detail });
   }, [report]);
@@ -76,7 +88,8 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
     reset();
     setRunning(false);
     setEditing(false);
-    injectFailure.set(false);
+    injectFailure.set(null);
+    setFaulted(false);
     setGeneration((value) => value + 1);
     setMessage('Surface remounted');
     report('remount', { nextGeneration: generation + 1 });
@@ -119,7 +132,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
         {scene.inkEnabled ? (
           <Control label="Ink" testID="ink-mode" selected={inkMode}
             onPress={() => setInkMode(!inkMode)} disabled={running} />
-        ) : (
+        ) : (fixture === 'mixed' || fixture === 'text') && (
           <Control label={editing ? 'Close editor' : 'Edit in place'} testID="edit"
             onPress={toggleEditor} disabled={running} />
         )}
@@ -157,10 +170,10 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
       </GestureDetector>
       <View style={styles.controls}>
         <Control label="Stall JS 500 ms" testID="stall" onPress={stallJS} disabled={editing} />
-        {host === 'graphite' && (
-          <Control label="Fail next draw" testID="inject-fault"
-            onPress={() => injectFailure.set(true)} disabled={editing} />
-        )}
+        {host === 'graphite' && faultControls.map(({ stage, label, testID }) => (
+          <Control key={stage} label={label} testID={testID}
+            onPress={() => injectFailure.set(stage)} disabled={editing || faulted} />
+        ))}
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.message} testID="stage-status">{message}</Text>
       {cadence && (
@@ -172,17 +185,23 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
   );
 }
 
-function BenchmarkScreen({ onMedia, onSdk }: { onMedia: () => void; onSdk: () => void }) {
+function BenchmarkScreen({ onMedia, onSdk, onTopology }: {
+  onMedia: () => void; onSdk: () => void; onTopology: () => void;
+}) {
   const { width } = useWindowDimensions();
   const stageWidth = Math.max(1, Math.min(width - 32, 430));
   const [host, setHost] = useState<Host>('graphite');
-  const [fixture, setFixture] = useState<Fixture>('mixed');
+  const [fixture, setFixture] = useState<BenchmarkFixture>('mixed');
   const [draft, setDraft] = useState('');
   const latin = useFont(latinAsset, 10);
   const chinese = useFont(chineseAsset, 10);
   const tile = useImage(tileAsset);
   const scene = useMemo(
-    () => latin && chinese && tile ? prepareScene(fixture, latin, chinese, tile) : null,
+    () => {
+      if (!latin || !chinese) return null;
+      if (fixture === 'b11-text') return prepareTextScene(latin, chinese);
+      return tile ? prepareScene(fixture, latin, chinese, tile) : null;
+    },
     [fixture, latin, chinese, tile],
   );
 
@@ -199,17 +218,24 @@ function BenchmarkScreen({ onMedia, onSdk }: { onMedia: () => void; onSdk: () =>
           onPress={() => setHost('graphite')} />
       </View>
       <View style={styles.controls}>
+        <Control label="B01 Basic" testID="fixture-basic" selected={fixture === 'basic'}
+          onPress={() => setFixture('basic')} />
         <Control label="Mixed scene" testID="fixture-mixed" selected={fixture === 'mixed'}
           onPress={() => setFixture('mixed')} />
         <Control label="Dense text" testID="fixture-text" selected={fixture === 'text'}
           onPress={() => setFixture('text')} />
       </View>
       <View style={styles.controls}>
+        <Control label="B11 Text" testID="fixture-b11-text" selected={fixture === 'b11-text'}
+          onPress={() => setFixture('b11-text')} />
         <Control label="2,000 shapes" testID="fixture-vector-2000" selected={fixture === 'vector-2000'}
           onPress={() => setFixture('vector-2000')} />
         <Control label="5,000 shapes" testID="fixture-vector-5000" selected={fixture === 'vector-5000'}
           onPress={() => setFixture('vector-5000')} />
+      </View>
+      <View style={styles.controls}>
         <Control label="M1 SDK" testID="open-sdk" onPress={onSdk} />
+        <Control label="B09 Topology" testID="open-b09" onPress={onTopology} />
       </View>
       {!Skia.gpu.isAvailable ? (
         <Text accessibilityRole="alert" style={styles.message} testID="gpu-unavailable">
@@ -226,7 +252,7 @@ function BenchmarkScreen({ onMedia, onSdk }: { onMedia: () => void; onSdk: () =>
 }
 
 export function BenchmarkApp() {
-  const [screen, setScreen] = useState<'benchmark' | 'media' | 'sdk'>('benchmark');
+  const [screen, setScreen] = useState<'benchmark' | 'media' | 'sdk' | 'topology'>(drawableProbeAtLaunch ? 'sdk' : 'benchmark');
   const goBack = () => setScreen('benchmark');
   return (
     <GestureHandlerRootView style={styles.root}>
@@ -234,7 +260,9 @@ export function BenchmarkApp() {
         <StatusBar barStyle="light-content" />
         {screen === 'media' && <MediaBenchmark onBack={goBack} />}
         {screen === 'sdk' && <SdkBenchmark onBack={goBack} />}
-        {screen === 'benchmark' && <BenchmarkScreen onMedia={() => setScreen('media')} onSdk={() => setScreen('sdk')} />}
+        {screen === 'topology' && <SdkBenchmark onBack={goBack} topology />}
+        {screen === 'benchmark' && <BenchmarkScreen onMedia={() => setScreen('media')} onSdk={() => setScreen('sdk')}
+          onTopology={() => setScreen('topology')} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

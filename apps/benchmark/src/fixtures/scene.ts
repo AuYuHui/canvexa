@@ -7,7 +7,9 @@ import {
   type SkPicture,
 } from 'react-native-skia';
 
-export type Fixture = 'mixed' | 'text' | 'vector-2000' | 'vector-5000';
+import { BASIC_FIXTURE, basicCells } from './basic';
+
+export type Fixture = 'basic' | 'mixed' | 'text' | 'vector-2000' | 'vector-5000';
 
 export const WORLD_WIDTH = 640;
 export const WORLD_HEIGHT = 560;
@@ -47,6 +49,34 @@ export function prepareScene(
 
   paint.setColor(Skia.Color('#233247'));
   canvas.drawRect(bounds, paint);
+  if (fixture === 'basic') {
+    paint.setColor(Skia.Color('#91e0bf'));
+    paint.setStrokeWidth(2);
+    for (const [from, to] of BASIC_FIXTURE.connections) {
+      const start = basicCells[from];
+      const end = basicCells[to];
+      canvas.drawLine(start.x, start.y, end.x, end.y, paint);
+    }
+
+    const source = Skia.XYWHRect(0, 0, tile.width(), tile.height());
+    for (const [index, { kind, x, y }] of basicCells.entries()) {
+      if (kind === 'rect') {
+        paint.setColor(Skia.Color(colors[index % colors.length]));
+        canvas.drawRect(Skia.XYWHRect(x - 16, y - 10, 32, 20), paint);
+      } else if (kind === 'text') {
+        paint.setColor(Skia.Color('#e1ebf9'));
+        if (index % 2 === 0) canvas.drawText('中英混排', x - 20, y + 3, paint, chinese);
+        else canvas.drawText('Node ' + (index + 1), x - 20, y + 3, paint, latin);
+      } else {
+        paint.setColor(Skia.Color('#ffffff'));
+        canvas.drawImageRect(tile, source, Skia.XYWHRect(x - 12, y - 9, 24, 18), paint);
+      }
+    }
+    const content = recorder.finishRecordingAsPicture();
+    recorder.dispose();
+    return { content, connectors: [], inkEnabled: false };
+  }
+
   const shapeCount = fixture === 'vector-2000' ? 2000 : fixture === 'vector-5000' ? 5000 : 0;
   if (shapeCount) {
     for (let index = 0; index < shapeCount; index += 1) {

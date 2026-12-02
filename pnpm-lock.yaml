@@ -227,6 +227,9 @@ catalogs:
       specifier: 6.0.3
       version: 6.0.3
 
+patchedDependencies:
+  react-native-skia@3.13.1: 38c769647a1c79fed5e8e415f5b423fdf71dd1d1af9b8fdd10d5a6a7b28b08e4
+
 importers:
 
   .:
@@ -275,7 +278,7 @@ importers:
         version: 5.11.1(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       react-native-skia:
         specifier: 'catalog:'
-        version: 3.13.1(c7562946c48434185d697ac83261f705)
+        version: 3.13.1(patch_hash=38c769647a1c79fed5e8e415f5b423fdf71dd1d1af9b8fdd10d5a6a7b28b08e4)(c7562946c48434185d697ac83261f705)
       react-native-webgpu:
         specifier: 0.26.0
         version: 0.26.0(c7562946c48434185d697ac83261f705)
@@ -5499,7 +5502,7 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
 
-  react-native-skia@3.13.1(c7562946c48434185d697ac83261f705):
+  react-native-skia@3.13.1(patch_hash=38c769647a1c79fed5e8e415f5b423fdf71dd1d1af9b8fdd10d5a6a7b28b08e4)(c7562946c48434185d697ac83261f705):
     dependencies:
       canvaskit-wasm: 0.41.1
       react: 19.3.0
