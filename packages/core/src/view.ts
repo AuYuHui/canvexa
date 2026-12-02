@@ -1,6 +1,6 @@
-import { invert, point, rectangle, transform } from './math.js';
+import { point, rectangle, transform } from './math.js';
 import { connectorGeometry } from './scene.js';
-import type { CameraPose, Endpoint, Point, Rect, SceneSnapshot } from './types.js';
+import type { CameraPose, Endpoint, Matrix2D, Point, Rect, SceneSnapshot } from './types.js';
 import { check, dictionary } from './validation.js';
 
 const MIN_ZOOM = 1 / 64;
@@ -63,7 +63,32 @@ export function translatePreview(scene: SceneSnapshot, targetId: string, [dx, dy
 }
 
 function contains([left, top, width, height]: Rect, x: number, y: number): boolean {
+  'worklet';
   return x >= left && x <= left + width && y >= top && y <= top + height;
+}
+
+/** The matrix and its bounds have already passed Scene projection. */
+export function hitAffineRect(bounds: Rect, worldBounds: Rect, [a, b, c, d, tx, ty]: Matrix2D, x: number, y: number): boolean {
+  'worklet';
+  if (!contains(worldBounds, x, y)) return false;
+  const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
+  const na = a / scale;
+  const nb = b / scale;
+  const nc = c / scale;
+  const nd = d / scale;
+  const determinant = (na * nd - nb * nc) * scale;
+  const dx = x - tx;
+  const dy = y - ty;
+  return contains(bounds, (nd * dx - nc * dy) / determinant, (na * dy - nb * dx) / determinant);
+}
+
+export function hitLine([ax, ay]: Point, [bx, by]: Point, width: number, x: number, y: number): boolean {
+  'worklet';
+  const dx = bx - ax;
+  const dy = by - ay;
+  const magnitude = dx * dx + dy * dy;
+  const t = magnitude ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / magnitude)) : 0;
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy) <= width / 2;
 }
 
 export function hitTest(scene: SceneSnapshot, worldPoint: Point): string | null {
@@ -73,19 +98,10 @@ export function hitTest(scene: SceneSnapshot, worldPoint: Point): string | null 
     if (!element.worldBounds || !element.bounds) continue;
     if (element.connection) {
       const line = element.draw[0];
-      if (line?.kind !== 'line') continue;
-      const [ax, ay] = line.from;
-      const [bx, by] = line.to;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const magnitude = dx * dx + dy * dy;
-      const t = magnitude ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / magnitude)) : 0;
-      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= line.width / 2) return element.id;
+      if (line?.kind === 'line' && hitLine(line.from, line.to, line.width, x, y)) return element.id;
       continue;
     }
-    if (!contains(element.worldBounds, x, y)) continue;
-    const [a, b, c, d, tx, ty] = invert(element.worldMatrix);
-    if (contains(element.bounds, a * x + c * y + tx, b * x + d * y + ty)) return element.id;
+    if (hitAffineRect(element.bounds, element.worldBounds, element.worldMatrix, x, y)) return element.id;
   }
   return null;
 }

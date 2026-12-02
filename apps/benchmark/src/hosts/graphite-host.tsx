@@ -15,6 +15,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { BACKGROUND, INK_COLOR, INK_WIDTH } from '../fixtures/scene';
 import type { Frame } from '../probes/camera';
+import { drawSdkScene, type SdkRenderFrame } from '../sdk-scene';
 import { ANDROID_SURFACE, type HostProps } from './host-props';
 
 export interface ProducerStats {
@@ -43,10 +44,12 @@ inkPaint.setStrokeWidth(INK_WIDTH);
 inkPaint.setStrokeCap(StrokeCap.Round);
 inkPaint.setStrokeJoin(StrokeJoin.Round);
 
-interface GraphiteHostProps extends HostProps {
+interface GraphiteHostProps extends Omit<HostProps, 'scene'> {
+  scene?: HostProps['scene'];
   injectFailure: SharedValue<boolean>;
   onFault: (stage: string, message: string) => void;
   onStats: (stats: ProducerStats) => void;
+  onSdkSubmit?: (frame: SdkRenderFrame) => void;
 }
 
 export function GraphiteHost({
@@ -55,6 +58,7 @@ export function GraphiteHost({
   injectFailure,
   onFault,
   onStats,
+  onSdkSubmit,
 }: GraphiteHostProps) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
   const context = useSharedValue<SkGraphiteContext | null>(null);
@@ -123,10 +127,14 @@ export function GraphiteHost({
       canvas.clear(clearColor);
       canvas.translate(pose.x, pose.y);
       canvas.scale(pose.scale, pose.scale);
-      canvas.drawPicture(pose.sdkContent?.picture ?? scene.content);
-      const connector = scene.connectors[pose.connector];
-      if (connector) canvas.drawPicture(connector);
-      if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);
+      if (pose.sdkContent) {
+        drawSdkScene(canvas, pose.sdkContent);
+      } else if (scene) {
+        canvas.drawPicture(scene.content);
+        const connector = scene.connectors[pose.connector];
+        if (connector) canvas.drawPicture(connector);
+        if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);
+      }
 
       stage = 'finishRecording';
       recording = ctx.finishRecording();
@@ -141,6 +149,8 @@ export function GraphiteHost({
     } finally {
       if (submitted) recording?.dispose();
     }
+
+    if (submitted && pose.sdkContent && onSdkSubmit) onSdkSubmit(pose.sdkContent);
 
     if (submitted && pose.measuring) {
       const sample = stats.get();
