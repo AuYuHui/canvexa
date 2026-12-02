@@ -5,3 +5,22 @@
 一个引擎，无限可能。
 
 A high-performance, extensible native 2D graphics and infinite canvas engine for React Native, powered by Skia.
+
+## Development
+
+Use Node.js 22.22.1 and pnpm 12.21.0 from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm benchmark:bundle
+```
+
+Run the native Skia benchmark on iOS with `pnpm benchmark:ios` or on Android with
+`pnpm benchmark:android`. These commands generate the native projects from the Expo
+configuration. The Android device needs Vulkan 1.1 support. A working build displays a
+green rectangle and a blue circle joined by a curve in the Skia surface.
+
+The benchmark starts with a rendering smoke test. Host selection and performance
+claims require a separate comparison on physical iOS and Android devices.

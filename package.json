@@ -1,0 +1,18 @@
+{
+  "name": "canvexa-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": "^22.22.1"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings .",
+    "typecheck": "pnpm --recursive run typecheck",
+    "benchmark:ios": "pnpm --filter @canvexa/benchmark run ios",
+    "benchmark:android": "pnpm --filter @canvexa/benchmark run android",
+    "benchmark:bundle": "pnpm --filter @canvexa/benchmark run bundle"
+  },
+  "devDependencies": {
+    "oxlint": "1.96.0"
+  }
+}

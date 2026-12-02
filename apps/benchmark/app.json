@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Canvexa Benchmark",
+    "slug": "canvexa-benchmark",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "scheme": "canvexa-benchmark",
+    "ios": {
+      "bundleIdentifier": "dev.canvexa.benchmark",
+      "deploymentTarget": "16.4",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.canvexa.benchmark"
+    },
+    "plugins": [
+      "expo-dev-client",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
+  }
+}

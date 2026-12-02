@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+coverage/
+apps/*/android/
+apps/*/ios/
+*.tsbuildinfo
+.env.local
+.env.*.local
+.DS_Store
