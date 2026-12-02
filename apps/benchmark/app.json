@@ -22,7 +22,9 @@
             "minSdkVersion": 26
           }
         }
-      ]
+      ],
+      "react-native-webgpu",
+      "expo-asset"
     ]
   }
 }

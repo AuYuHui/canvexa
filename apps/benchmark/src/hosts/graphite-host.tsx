@@ -2,7 +2,10 @@ import { useEffect, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
+  PaintStyle,
   Skia,
+  StrokeCap,
+  StrokeJoin,
   SkiaGraphiteView,
   type SkGraphiteContext,
   type SkGraphiteRecording,
@@ -10,7 +13,7 @@ import {
 } from 'react-native-skia';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { BACKGROUND } from '../fixtures/scene';
+import { BACKGROUND, INK_COLOR, INK_WIDTH } from '../fixtures/scene';
 import type { Frame } from '../probes/camera';
 import { ANDROID_SURFACE, type HostProps } from './host-props';
 
@@ -32,6 +35,13 @@ const EMPTY_STATS: ProducerStats = {
 
 const clearColor = Skia.Color(BACKGROUND);
 const pendingLimit = 2;
+const inkPaint = Skia.Paint();
+inkPaint.setAntiAlias(true);
+inkPaint.setColor(Skia.Color(INK_COLOR));
+inkPaint.setStyle(PaintStyle.Stroke);
+inkPaint.setStrokeWidth(INK_WIDTH);
+inkPaint.setStrokeCap(StrokeCap.Round);
+inkPaint.setStrokeJoin(StrokeJoin.Round);
 
 interface GraphiteHostProps extends HostProps {
   injectFailure: SharedValue<boolean>;
@@ -81,7 +91,8 @@ export function GraphiteHost({
     const shouldInject = injectFailure.get();
     if (
       !shouldInject && last?.x === pose.x && last.y === pose.y &&
-      last.scale === pose.scale && last.connector === pose.connector
+      last.scale === pose.scale && last.connector === pose.connector &&
+      last.inkRevision === pose.inkRevision
     ) return;
 
     const pending = ctx.pendingFrames;
@@ -113,7 +124,9 @@ export function GraphiteHost({
       canvas.translate(pose.x, pose.y);
       canvas.scale(pose.scale, pose.scale);
       canvas.drawPicture(scene.content);
-      canvas.drawPicture(scene.connectors[pose.connector]);
+      const connector = scene.connectors[pose.connector];
+      if (connector) canvas.drawPicture(connector);
+      if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);
 
       stage = 'finishRecording';
       recording = ctx.finishRecording();

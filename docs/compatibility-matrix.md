@@ -1,6 +1,6 @@
 # 构建与设备兼容矩阵
 
-工程基线为 `e56b2dd`。依赖补丁版本由根目录 `pnpm-workspace.yaml` 和 `pnpm-lock.yaml` 固定。锁文件 SHA-256 为 `79d822c853150dab76b2da83716839e1323298e48d8d6506406eb18143d23545`。
+工程基线为 `e56b2dd`。依赖补丁版本由根目录 `pnpm-workspace.yaml` 和 `pnpm-lock.yaml` 固定。工程基线的锁文件 SHA-256 为 `79d822c853150dab76b2da83716839e1323298e48d8d6506406eb18143d23545`。
 
 | 范围 | M0 构建基线 |
 |---|---|

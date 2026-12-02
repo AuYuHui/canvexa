@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
   AppState,
-  Pressable,
   StatusBar,
   StyleSheet,
   Text,
@@ -17,35 +16,15 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import tileAsset from '../assets/fixture-tile.png';
 import latinAsset from '../assets/noto-sans-latin.ttf';
 import chineseAsset from '../assets/noto-sans-sc-fixture.ttf';
+import { Control } from './control';
+import { MediaBenchmark } from './media/media-benchmark';
 import { EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
 import { CanvasHost } from './hosts/canvas-host';
 import { GraphiteHost, type ProducerStats } from './hosts/graphite-host';
 import { useBenchmarkCamera } from './probes/camera';
+import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
 
 type Host = 'canvas' | 'graphite';
-
-interface ControlProps {
-  label: string;
-  onPress: () => void;
-  testID: string;
-  selected?: boolean;
-  disabled?: boolean;
-}
-
-function Control({ label, onPress, testID, selected, disabled }: ControlProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected, disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[styles.button, selected && styles.selected, disabled && styles.disabled]}
-      testID={testID}
-    >
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
-  );
-}
 
 interface StageProps {
   scene: Scene;
@@ -58,6 +37,8 @@ interface StageProps {
 
 function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps) {
   const [editing, setEditing] = useState(false);
+  const [inkMode, setInkMode] = useState(false);
+  const [cadence, setCadence] = useState<ReplayCadence | null>(null);
   const [running, setRunning] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [message, setMessage] = useState('Ready');
@@ -74,7 +55,12 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
     report(completed ? 'replay-complete' : 'replay-stopped');
   }, [report]);
 
-  const { frame, gesture, reset, run } = useBenchmarkCamera(width, !editing && !running, onRunEnd);
+  const { frame, gesture, reset, run } = useBenchmarkCamera(width, !editing && !running, onRunEnd, scene.inkEnabled, inkMode);
+  const onCadence = useCallback((result: ReplayCadence) => {
+    setCadence(result);
+    report('replay-ui-cadence', { ...result });
+  }, [report]);
+  useReplayCadence(frame, onCadence);
 
   const onFault = useCallback((stage: string, detail: string) => {
     setMessage(`Stopped at ${stage}. Remount to recover.`);
@@ -97,6 +83,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
 
   const startReplay = () => {
     setRunning(true);
+    setCadence(null);
     setMessage('Replaying · 5 s warmup, 20 s sample');
     report('replay-start', { warmupMs: 5000, sampleMs: 20000 });
     run();
@@ -128,8 +115,13 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
       <View style={styles.controls}>
         <Control label={running ? 'Stop replay' : 'Run 25 s'} testID="replay"
           onPress={running ? reset : startReplay} disabled={editing} />
-        <Control label={editing ? 'Close editor' : 'Edit in place'} testID="edit"
-          onPress={toggleEditor} disabled={running} />
+        {scene.inkEnabled ? (
+          <Control label="Ink" testID="ink-mode" selected={inkMode}
+            onPress={() => setInkMode(!inkMode)} disabled={running} />
+        ) : (
+          <Control label={editing ? 'Close editor' : 'Edit in place'} testID="edit"
+            onPress={toggleEditor} disabled={running} />
+        )}
         <Control label="Remount" testID="remount" onPress={remount} />
       </View>
       <GestureDetector gesture={gesture}>
@@ -170,11 +162,16 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
         )}
       </View>
       <Text accessibilityLiveRegion="polite" style={styles.message} testID="stage-status">{message}</Text>
+      {cadence && (
+        <Text testID="replay-cadence" style={styles.message}>
+          UI callbacks {cadence.callbacks} · gaps &gt;25 ms {cadence.gapsOver25Ms}
+        </Text>
+      )}
     </>
   );
 }
 
-function BenchmarkScreen() {
+function BenchmarkScreen({ onMedia }: { onMedia: () => void }) {
   const { width } = useWindowDimensions();
   const stageWidth = Math.max(1, Math.min(width - 32, 430));
   const [host, setHost] = useState<Host>('canvas');
@@ -190,7 +187,10 @@ function BenchmarkScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <Text accessibilityRole="header" style={styles.title}>Canvexa Benchmark</Text>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.title}>Canvexa Benchmark</Text>
+        <Control label="Media stress" testID="open-media" onPress={onMedia} />
+      </View>
       <View style={styles.controls}>
         <Control label="Canvas" testID="host-canvas" selected={host === 'canvas'}
           onPress={() => setHost('canvas')} />
@@ -202,6 +202,12 @@ function BenchmarkScreen() {
           onPress={() => setFixture('mixed')} />
         <Control label="Dense text" testID="fixture-text" selected={fixture === 'text'}
           onPress={() => setFixture('text')} />
+      </View>
+      <View style={styles.controls}>
+        <Control label="2,000 shapes" testID="fixture-vector-2000" selected={fixture === 'vector-2000'}
+          onPress={() => setFixture('vector-2000')} />
+        <Control label="5,000 shapes" testID="fixture-vector-5000" selected={fixture === 'vector-5000'}
+          onPress={() => setFixture('vector-5000')} />
       </View>
       {!Skia.gpu.isAvailable ? (
         <Text accessibilityRole="alert" style={styles.message} testID="gpu-unavailable">
@@ -218,11 +224,12 @@ function BenchmarkScreen() {
 }
 
 export function BenchmarkApp() {
+  const [media, setMedia] = useState(false);
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <StatusBar barStyle="light-content" />
-        <BenchmarkScreen />
+        {media ? <MediaBenchmark onBack={() => setMedia(false)} /> : <BenchmarkScreen onMedia={() => setMedia(true)} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -231,18 +238,9 @@ export function BenchmarkApp() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#101722' },
   screen: { flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 16 },
+  header: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   title: { color: '#f1f5fa', fontSize: 23, fontWeight: '700', marginVertical: 6 },
   controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5 },
-  button: {
-    minHeight: 42,
-    paddingHorizontal: 10,
-    justifyContent: 'center',
-    borderRadius: 6,
-    backgroundColor: '#27384d',
-  },
-  selected: { backgroundColor: '#416495' },
-  disabled: { opacity: 0.45 },
-  buttonText: { color: '#eff5ff', fontWeight: '600' },
   stage: { overflow: 'hidden', backgroundColor: '#101722' },
   editor: {
     position: 'absolute',

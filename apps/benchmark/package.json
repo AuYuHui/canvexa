@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "expo": "catalog:",
+    "expo-asset": "58.0.21",
     "expo-build-properties": "58.0.12",
     "expo-dev-client": "58.0.22",
     "react": "catalog:",
@@ -20,6 +21,7 @@
     "react-native-reanimated": "catalog:",
     "react-native-safe-area-context": "5.11.1",
     "react-native-skia": "catalog:",
+    "react-native-webgpu": "0.26.0",
     "react-native-worklets": "catalog:"
   },
   "devDependencies": {

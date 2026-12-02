@@ -11,9 +11,11 @@ import {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import type { SkPath } from 'react-native-skia';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { CONNECTOR_STEPS, WORLD_WIDTH } from '../fixtures/scene';
+import { EMPTY_INK, makeInkPath, type InkPoint } from './ink';
 
 export interface Frame {
   x: number;
@@ -21,6 +23,8 @@ export interface Frame {
   scale: number;
   connector: number;
   measuring: boolean;
+  ink: SkPath;
+  inkRevision: number;
 }
 
 const IDENTITY = { x: 0, y: 0, zoom: 1 };
@@ -31,26 +35,33 @@ export function useBenchmarkCamera(
   width: number,
   gesturesEnabled: boolean,
   onEnd: (completed: boolean) => void,
+  inkEnabled: boolean,
+  inkMode: boolean,
 ) {
   const camera = useSharedValue(IDENTITY);
   const pinchZoom = useSharedValue(1);
   const elapsed = useSharedValue(0);
+  const inkPoints = useSharedValue<InkPoint[]>([]);
+  const inkRevision = useSharedValue(0);
+  const ink = useDerivedValue(() => inkEnabled ? makeInkPath(inkPoints.get(), elapsed.get()) : EMPTY_INK);
 
   const frame = useDerivedValue<Frame>(() => {
     const pose = camera.get();
     const time = elapsed.get();
     const fittedScale = width / WORLD_WIDTH;
     return {
-      x: pose.x + 21 * Math.sin(time / 650),
-      y: pose.y + 14 * Math.sin(time / 970),
-      scale: fittedScale * pose.zoom * (1 + 0.13 * Math.sin(time / 850)),
+      x: pose.x + (inkEnabled ? 55 : 21) * Math.sin(time / 650),
+      y: pose.y + (inkEnabled ? 34 : 14) * Math.sin(time / 970),
+      scale: fittedScale * pose.zoom * (1 + (inkEnabled ? 0.31 : 0.13) * Math.sin(time / 850)),
       connector: Math.floor(time / 72) % CONNECTOR_STEPS,
       measuring: time >= WARMUP_MS && time < RUN_MS,
+      ink: ink.get(),
+      inkRevision: inkRevision.get(),
     };
   });
 
   const pan = usePanGesture({
-    enabled: gesturesEnabled,
+    enabled: gesturesEnabled && !inkMode,
     maxPointers: 1,
     minDistance: 3,
     onUpdate: (event) => {
@@ -77,12 +88,35 @@ export function useBenchmarkCamera(
       });
     },
   });
-  const gesture = useSimultaneousGestures(pan, pinch);
+  const draw = usePanGesture({
+    enabled: gesturesEnabled && inkMode,
+    minDistance: 1,
+    maxPointers: 1,
+    onActivate: (event) => {
+      'worklet';
+      const pose = frame.get();
+      inkPoints.set([{ x: (event.x - pose.x) / pose.scale, y: (event.y - pose.y) / pose.scale }]);
+      inkRevision.set(inkRevision.get() + 1);
+    },
+    onUpdate: (event) => {
+      'worklet';
+      const pose = frame.get();
+      const points = inkPoints.get();
+      inkPoints.set([
+        ...points.slice(-255),
+        { x: (event.x - pose.x) / pose.scale, y: (event.y - pose.y) / pose.scale },
+      ]);
+      inkRevision.set(inkRevision.get() + 1);
+    },
+  });
+  const gesture = useSimultaneousGestures(pan, pinch, draw);
 
   const reset = () => {
     cancelAnimation(elapsed);
     camera.set(IDENTITY);
     elapsed.set(0);
+    inkPoints.set([]);
+    inkRevision.set(0);
   };
 
   const run = () => {

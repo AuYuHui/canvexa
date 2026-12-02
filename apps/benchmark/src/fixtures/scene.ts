@@ -7,17 +7,20 @@ import {
   type SkPicture,
 } from 'react-native-skia';
 
-export type Fixture = 'mixed' | 'text';
+export type Fixture = 'mixed' | 'text' | 'vector-2000' | 'vector-5000';
 
 export const WORLD_WIDTH = 640;
 export const WORLD_HEIGHT = 560;
 export const EDITOR = { x: 172, y: 12, width: 296, height: 52 };
 export const CONNECTOR_STEPS = 32;
+export const INK_COLOR = '#effd85';
+export const INK_WIDTH = 3.5;
 export const BACKGROUND = '#101722';
 
 export interface Scene {
   content: SkPicture;
   connectors: readonly SkPicture[];
+  inkEnabled: boolean;
 }
 
 function createRandom() {
@@ -44,6 +47,25 @@ export function prepareScene(
 
   paint.setColor(Skia.Color('#233247'));
   canvas.drawRect(bounds, paint);
+  const shapeCount = fixture === 'vector-2000' ? 2000 : fixture === 'vector-5000' ? 5000 : 0;
+  if (shapeCount) {
+    for (let index = 0; index < shapeCount; index += 1) {
+      const x = 10 + random() * (WORLD_WIDTH - 20);
+      const y = 10 + random() * (WORLD_HEIGHT - 20);
+      const radius = 1 + 5 * random();
+      paint.setColor(Skia.Color(colors[index % colors.length]));
+      if (index % 3 === 0) {
+        canvas.drawCircle(x, y, radius, paint);
+      } else {
+        const rect = Skia.XYWHRect(x, y, 2 * radius, radius * 1.5);
+        canvas.drawRRect(Skia.RRectXY(rect, 1.5, 1.5), paint);
+      }
+    }
+    const content = recorder.finishRecordingAsPicture();
+    recorder.dispose();
+    return { content, connectors: [], inkEnabled: true };
+  }
+
   const rows = fixture === 'mixed' ? 10 : 16;
   const rowHeight = 448 / rows;
   const cellWidth = 60;
@@ -99,5 +121,5 @@ export function prepareScene(
     return recorder.finishRecordingAsPicture();
   });
   recorder.dispose();
-  return { content, connectors };
+  return { content, connectors, inkEnabled: false };
 }
