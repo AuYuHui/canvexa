@@ -21,9 +21,10 @@ Run the native Skia benchmark on iOS with `pnpm benchmark:ios` or on Android wit
 `pnpm benchmark:android`. These commands generate the native projects from the Expo
 configuration. The Android device needs Vulkan 1.1 support.
 
-The benchmark lets you switch between Canvas and GraphiteView with the same
-scene, then replay pan and zoom, exercise in-place text input, and remount the
-native surface. See the [M0 profile](docs/profiles/m0.md), [build matrix](docs/compatibility-matrix.md),
+Canvexa uses `SkiaGraphiteView` as its rendering host. The benchmark opens with
+`SkiaGraphiteView` and offers `Canvas` as a comparison baseline. Both hosts share
+the scene and support pan and zoom replay, in-place text input, and surface
+remounting. See the [M0 profile](docs/profiles/m0.md), [build matrix](docs/compatibility-matrix.md),
 and [reproduction steps](docs/wp/WP01/P0/reproduction.md).
 
 Additional workloads are available for image and video textures and for the

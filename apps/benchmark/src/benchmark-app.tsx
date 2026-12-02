@@ -174,7 +174,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
 function BenchmarkScreen({ onMedia }: { onMedia: () => void }) {
   const { width } = useWindowDimensions();
   const stageWidth = Math.max(1, Math.min(width - 32, 430));
-  const [host, setHost] = useState<Host>('canvas');
+  const [host, setHost] = useState<Host>('graphite');
   const [fixture, setFixture] = useState<Fixture>('mixed');
   const [draft, setDraft] = useState('');
   const latin = useFont(latinAsset, 10);

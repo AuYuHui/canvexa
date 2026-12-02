@@ -37,7 +37,7 @@ APK 位于 `apps/benchmark/android/app/build/outputs/apk/release/app-release.apk
 
 ## 操作
 
-1. 选 Mixed scene，分别切换 Canvas 与 GraphiteView。相同初始姿态应显示相同布局，拖拽平移和双指缩放应生效。
+1. 冷启动应默认打开 Mixed scene 和 GraphiteView。切换到 Canvas，确认相同初始姿态显示相同布局。两个宿主都应支持拖拽平移和双指缩放。
 2. 切换 Dense text，确认中英文标签和连接线。分别点 Run 25 s，等状态显示 Replay complete。5 s 后开始采样，Graphite 统计随 `[Canvexa M0]` 日志输出。在回放中点 Stall JS 500 ms 可触发一次有界阻塞。
 3. 点 Edit in place，然后点场景内的 TextInput。输入测试文本后关闭并再次打开，确认草稿和焦点路径。切换宿主重新做一遍。
 4. 在 GraphiteView 点 Fail next draw，等待面板报告录制停止。点 Remount，确认新视图恢复显示。分别让应用进入后台并恢复，记录是否重建、异常或掉草稿。
