@@ -11,7 +11,7 @@ import {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import type { SkPath } from 'react-native-skia';
+import type { SkPath, SkPicture } from 'react-native-skia';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { CONNECTOR_STEPS, WORLD_WIDTH } from '../fixtures/scene';
@@ -25,6 +25,7 @@ export interface Frame {
   measuring: boolean;
   ink: SkPath;
   inkRevision: number;
+  sdkContent?: { readonly picture: SkPicture; readonly revision: number };
 }
 
 const IDENTITY = { x: 0, y: 0, zoom: 1 };

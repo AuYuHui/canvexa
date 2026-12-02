@@ -1,9 +1,25 @@
 import { expect, test } from 'vitest';
 
-import { CanvasEngine, CanvasError } from '@canvexa/core';
+import { CanvasEngine, CanvasError, hitTest, panCamera, screenToWorld, zoomCameraAt } from '@canvexa/core';
 
 const matrix = (tx = 0, ty = 0) => ({ matrix: [1, 0, 0, 1, tx, ty] });
 const error = (code) => expect.objectContaining({ constructor: CanvasError, code });
+
+test('focal zoom preserves the hit point and hit testing uses local affine geometry', () => {
+  const engine = new CanvasEngine('camera');
+  engine.transaction('rotated rectangle', (tx) => tx.create({
+    id: 'item', type: 'rect', transform: { matrix: [0, 1, -1, 1, 100, 0] },
+  }));
+  const pose = panCamera({ x: 0, y: 0, zoom: 2 }, [11, -17]);
+  const anchor = [171, 83];
+  const world = screenToWorld(pose, anchor);
+  expect(world).toStrictEqual([80, 50]);
+  expect(hitTest(engine.scene, world)).toBe('item');
+  const closer = zoomCameraAt(pose, anchor, 4);
+  expect(screenToWorld(closer, anchor)).toStrictEqual(world);
+  expect(zoomCameraAt(closer, anchor, 8).zoom).toBe(32);
+  expect(hitTest(engine.scene, [43, 30])).toBeNull();
+});
 
 test('failed candidates, duplicate sibling orders, nested writes and escaped transactions are atomic', () => {
   const engine = new CanvasEngine('drawing');

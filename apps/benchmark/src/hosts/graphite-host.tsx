@@ -92,7 +92,7 @@ export function GraphiteHost({
     if (
       !shouldInject && last?.x === pose.x && last.y === pose.y &&
       last.scale === pose.scale && last.connector === pose.connector &&
-      last.inkRevision === pose.inkRevision
+      last.inkRevision === pose.inkRevision && last.sdkContent?.revision === pose.sdkContent?.revision
     ) return;
 
     const pending = ctx.pendingFrames;
@@ -123,7 +123,7 @@ export function GraphiteHost({
       canvas.clear(clearColor);
       canvas.translate(pose.x, pose.y);
       canvas.scale(pose.scale, pose.scale);
-      canvas.drawPicture(scene.content);
+      canvas.drawPicture(pose.sdkContent?.picture ?? scene.content);
       const connector = scene.connectors[pose.connector];
       if (connector) canvas.drawPicture(connector);
       if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);

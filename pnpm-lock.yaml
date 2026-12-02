@@ -240,6 +240,12 @@ importers:
 
   apps/benchmark:
     dependencies:
+      '@canvexa/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@canvexa/example-card':
+        specifier: workspace:*
+        version: link:../../packages/example-card
       expo:
         specifier: 'catalog:'
         version: 58.1.0(@babel/core@7.29.16(supports-color@8.1.1))(react-native-worklets@0.13.0(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)

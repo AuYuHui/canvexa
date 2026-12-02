@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { CanvasEngine, CanvasError, TransformSessions } from '@canvexa/core';
+import { CanvasEngine, CanvasError, hitTest, TransformSessions } from '@canvexa/core';
 import { exampleCard } from '@canvexa/example-card';
 
 const type = exampleCard.type;
@@ -149,8 +149,9 @@ for (const order of ['receipt-first', 'scene-first']) {
     const engine = makeExample();
     const chain = new TransformSessions('pointer', engine.scene);
     const visibleX = () => {
-      const { scene, worldOffset } = chain.preview;
-      return scene.elements.left.worldMatrix[4] + worldOffset[0];
+      const { elements } = chain.preview.effectiveScene;
+      expect(elements.wire.draw[0].from).toStrictEqual(elements.left.ports.find(({ id }) => id === 'out').position);
+      return elements.left.worldMatrix[4];
     };
     const initial = visibleX();
     const first = chain.start(engine.captureTransform('left'));
@@ -190,6 +191,29 @@ for (const order of ['receipt-first', 'scene-first']) {
     expect(engine.scene.elements.left.worldMatrix[4]).toBe(initial);
   });
 }
+
+test('group preview moves the draw geometry, hit bounds and connector endpoints as one snapshot', () => {
+  const engine = makeExample();
+  const chain = new TransformSessions('pointer', engine.scene);
+  const baseline = engine.scene;
+  const id = chain.start(engine.captureTransform('row'));
+  chain.update(id, [12, 120]);
+  const { effectiveScene } = chain.preview;
+  const left = effectiveScene.elements.left;
+  expect(left.worldMatrix.slice(4)).toStrictEqual([37, 160]);
+  expect(hitTest(effectiveScene, [50, 185])).toBe('left');
+  expect(hitTest(effectiveScene, [50, 65])).not.toBe('left');
+  expect(effectiveScene.elements.wire.draw[0]).toMatchObject({ from: [165, 187], to: [337, 187] });
+  expect(hitTest(effectiveScene, [251, 187])).toBe('wire');
+  expect(effectiveScene.elements.photo).toBe(baseline.elements.photo);
+  expect(engine.scene).toBe(baseline);
+
+  expect(() => chain.update(id, [1_000_000, 0])).toThrow(error('INVALID_GEOMETRY'));
+  expect(chain.preview.effectiveScene).toBe(effectiveScene);
+  chain.cancel(id);
+  expect(chain.preview.effectiveScene).toBe(baseline);
+  expect(hitTest(chain.preview.effectiveScene, [50, 65])).toBe('left');
+});
 
 test('document replacement rejects stale publications and a busy chain preserves its eight ended sessions', () => {
   const engine = makeExample();

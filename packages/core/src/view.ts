@@ -1,0 +1,91 @@
+import { invert, point, rectangle, transform } from './math.js';
+import { connectorGeometry } from './scene.js';
+import type { CameraPose, Endpoint, Point, Rect, SceneSnapshot } from './types.js';
+import { check, dictionary } from './validation.js';
+
+const MIN_ZOOM = 1 / 64;
+const MAX_ZOOM = 32;
+
+function camera(x: number, y: number, zoom: number): CameraPose {
+  check(Number.isFinite(x) && Number.isFinite(y) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM,
+    'INVALID_CAMERA', 'Invalid camera pose');
+  return Object.freeze({ x, y, zoom });
+}
+
+export function screenToWorld(pose: CameraPose, [x, y]: Point): Point {
+  check(pose.zoom >= MIN_ZOOM && pose.zoom <= MAX_ZOOM, 'INVALID_CAMERA', 'Invalid camera zoom');
+  return point([(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom]);
+}
+
+export function panCamera(pose: CameraPose, [dx, dy]: Point): CameraPose {
+  return camera(pose.x + dx, pose.y + dy, pose.zoom);
+}
+
+export function zoomCameraAt(pose: CameraPose, anchor: Point, factor: number): CameraPose {
+  check(Number.isFinite(factor) && factor > 0, 'INVALID_CAMERA', 'Invalid zoom factor');
+  const [x, y] = screenToWorld(pose, anchor);
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pose.zoom * factor));
+  return camera(anchor[0] - x * zoom, anchor[1] - y * zoom, zoom);
+}
+
+export function translatePreview(scene: SceneSnapshot, targetId: string, [dx, dy]: Point): SceneSnapshot {
+  if (dx === 0 && dy === 0) return scene;
+  const elements = dictionary(scene.elements);
+  const moved = new Set<string>();
+  for (const id of scene.order) {
+    const element = scene.elements[id];
+    if (id !== targetId && (element.parentId === null || !moved.has(element.parentId))) continue;
+    moved.add(id);
+    const [a, b, c, d, x, y] = element.worldMatrix;
+    const worldBounds = element.worldBounds;
+    elements[id] = Object.freeze({
+      ...element,
+      worldMatrix: transform({ matrix: [a, b, c, d, x + dx, y + dy] }).matrix,
+      worldBounds: worldBounds && rectangle([worldBounds[0] + dx, worldBounds[1] + dy, worldBounds[2], worldBounds[3]]),
+      ports: Object.freeze(element.ports.map((port) => Object.freeze({
+        ...port, position: point([port.position[0] + dx, port.position[1] + dy]),
+      }))),
+    });
+  }
+  const endpointPosition = (endpoint: Endpoint) =>
+    'point' in endpoint ? endpoint.point : elements[endpoint.elementId].ports.find(({ id }) => id === endpoint.portId)?.position;
+  for (const id of scene.order) {
+    const element = elements[id];
+    if (!element.connection || element.status !== 'ready') continue;
+    const { source, target } = element.connection;
+    const touchesMoved = [source, target].some((end) => !('point' in end) && moved.has(end.elementId));
+    if (!touchesMoved) continue;
+    const from = endpointPosition(source);
+    const to = endpointPosition(target);
+    if (from && to) elements[id] = Object.freeze({ ...element, ...connectorGeometry(from, to) });
+  }
+  return Object.freeze({ ...scene, elements: Object.freeze(elements) });
+}
+
+function contains([left, top, width, height]: Rect, x: number, y: number): boolean {
+  return x >= left && x <= left + width && y >= top && y <= top + height;
+}
+
+export function hitTest(scene: SceneSnapshot, worldPoint: Point): string | null {
+  const [x, y] = point(worldPoint);
+  for (let index = scene.order.length - 1; index >= 0; index -= 1) {
+    const element = scene.elements[scene.order[index]];
+    if (!element.worldBounds || !element.bounds) continue;
+    if (element.connection) {
+      const line = element.draw[0];
+      if (line?.kind !== 'line') continue;
+      const [ax, ay] = line.from;
+      const [bx, by] = line.to;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const magnitude = dx * dx + dy * dy;
+      const t = magnitude ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / magnitude)) : 0;
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= line.width / 2) return element.id;
+      continue;
+    }
+    if (!contains(element.worldBounds, x, y)) continue;
+    const [a, b, c, d, tx, ty] = invert(element.worldMatrix);
+    if (contains(element.bounds, a * x + c * y + tx, b * x + d * y + ty)) return element.id;
+  }
+  return null;
+}

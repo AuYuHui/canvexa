@@ -88,6 +88,8 @@ export interface SceneStamp {
 
 export interface SceneElement extends PreparedElement {
   readonly id: string;
+  readonly parentId: string | null;
+  readonly connection?: { readonly source: Endpoint; readonly target: Endpoint };
   readonly elementGeneration: number;
   readonly worldMatrix: Matrix2D;
   readonly worldBounds: Rect | null;
@@ -99,6 +101,12 @@ export interface SceneSnapshot {
   readonly stamp: SceneStamp;
   readonly elements: Readonly<Record<string, SceneElement>>;
   readonly order: readonly string[];
+}
+
+export interface CameraPose {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
 }
 
 export interface ElementInput {

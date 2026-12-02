@@ -12,6 +12,14 @@ const unknown: PreparedElement = Object.freeze({
   draw: Object.freeze([Object.freeze({ kind: 'rect' as const, rect: unknownBounds, fill: '#848a96' })]),
 });
 
+export function connectorGeometry(from: Point, to: Point) {
+  const bounds = boundsOfPoints([from, to]);
+  return {
+    bounds, worldBounds: bounds,
+    draw: Object.freeze([Object.freeze({ kind: 'line' as const, from, to, color: '#617089', width: 2 })]),
+  };
+}
+
 interface ProjectInput {
   elements: Readonly<Record<string, ElementRecord>>;
   assets: Readonly<Record<string, AssetRecord>>;
@@ -98,7 +106,7 @@ export function projectScene({ elements, assets, definitions, generations, measu
       const elementGeneration = generations.get(id);
       check(elementGeneration, 'INVALID_GENERATION', 'Missing element generation');
       resolved[id] = Object.freeze({
-        ...prepared, id, elementGeneration, worldMatrix, worldBounds,
+        ...prepared, id, parentId, elementGeneration, worldMatrix, worldBounds,
         ports: Object.freeze((prepared.ports ?? []).map((port) =>
           Object.freeze({ ...port, position: transformPoint(worldMatrix, port.position) }))),
         status: available ? 'ready' : 'unknown',
@@ -138,14 +146,14 @@ export function projectScene({ elements, assets, definitions, generations, measu
     }
     const elementGeneration = generations.get(record.id);
     check(elementGeneration, 'INVALID_GENERATION', 'Missing connector generation');
-    const points: readonly [Point, Point] | null = from.position && to.position ? [from.position, to.position] : null;
-    const bounds = points && boundsOfPoints(points);
+    const ready = from.position && to.position;
+    const geometry = from.position && to.position
+      ? connectorGeometry(from.position, to.position)
+      : { bounds: null, worldBounds: null, draw: Object.freeze([]) };
     resolved[record.id] = Object.freeze({
-      id: record.id, elementGeneration, status: points ? 'ready' : 'waiting-for-port',
-      worldMatrix: identity, bounds, worldBounds: bounds, ports: Object.freeze([]),
-      draw: Object.freeze(points ? [Object.freeze({
-        kind: 'line' as const, from: points[0], to: points[1], color: '#617089', width: 2,
-      })] : []),
+      ...geometry, id: record.id, parentId: null, connection: Object.freeze({ source, target }),
+      elementGeneration, status: ready ? 'ready' : 'waiting-for-port',
+      worldMatrix: identity, ports: Object.freeze([]),
     });
   }
 

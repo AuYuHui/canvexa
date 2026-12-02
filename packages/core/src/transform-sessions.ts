@@ -1,6 +1,7 @@
 import { point } from './math.js';
 import type { Point, ScenePublication, SceneSnapshot, TransformCommand, TransformGuard, TransformReceipt } from './types.js';
-import { check, id } from './validation.js';
+import { CanvasError, check, id } from './validation.js';
+import { translatePreview } from './view.js';
 
 interface Session {
   id: number;
@@ -11,6 +12,7 @@ interface Session {
 
 export interface TransformPreview {
   readonly scene: SceneSnapshot;
+  readonly effectiveScene: SceneSnapshot;
   readonly elementId: string | null;
   readonly worldOffset: Point;
   readonly pending: number;
@@ -22,6 +24,7 @@ const MAX_SESSIONS = 8;
 /** Ordered preview consumption for a single element's translation chain. */
 export class TransformSessions {
   #scene: SceneSnapshot;
+  #effectiveScene: SceneSnapshot;
   #guard: TransformGuard | undefined;
   #sequence = 0;
   #sessionId = 0;
@@ -32,18 +35,13 @@ export class TransformSessions {
     id(originId, 'origin ID');
     this.#originId = originId;
     this.#scene = scene;
+    this.#effectiveScene = scene;
   }
 
   get preview(): TransformPreview {
-    let x = 0;
-    let y = 0;
-    for (const { delta } of this.#sessions) {
-      x += delta[0];
-      y += delta[1];
-    }
-    const worldOffset: Point = Object.freeze([x, y]);
     return Object.freeze({
-      scene: this.#scene, elementId: this.#guard?.chain[0].id ?? null, worldOffset, pending: this.#sessions.length,
+      scene: this.#scene, effectiveScene: this.#effectiveScene, elementId: this.#guard?.chain[0].id ?? null,
+      worldOffset: this.#offset(), pending: this.#sessions.length,
     });
   }
 
@@ -67,7 +65,13 @@ export class TransformSessions {
   }
 
   update(id: number, delta: Point): void {
-    this.#active(id).delta = point(delta, 'world displacement');
+    const active = this.#active(id);
+    const next = point(delta, 'world displacement');
+    const offset = this.#offset(next);
+    const target = this.#guard?.chain[0].id;
+    check(target, 'INVALID_GUARD', 'Transform has no target');
+    this.#effectiveScene = translatePreview(this.#scene, target, offset);
+    active.delta = next;
   }
 
   end(id: number): void {
@@ -78,6 +82,7 @@ export class TransformSessions {
     this.#active(id);
     this.#sessions.pop();
     if (!this.#sessions.length) this.#guard = undefined;
+    this.#refreshPreview();
   }
 
   nextCommand(): TransformCommand | null {
@@ -117,6 +122,7 @@ export class TransformSessions {
       else {
         this.#sessions.shift();
         this.#guard = this.#sessions.length ? joined.receipt.target : undefined;
+        this.#refreshPreview();
       }
       return joined.receipt;
     }
@@ -131,6 +137,7 @@ export class TransformSessions {
       if (!stable) this.#clear();
     }
     this.#scene = scene;
+    this.#refreshPreview();
     return null;
   }
 
@@ -150,5 +157,27 @@ export class TransformSessions {
   #clear() {
     this.#sessions = [];
     this.#guard = undefined;
+    this.#effectiveScene = this.#scene;
+  }
+
+  #offset(last?: Point): Point {
+    let x = 0;
+    let y = 0;
+    for (const [index, session] of this.#sessions.entries()) {
+      const [dx, dy] = last && index === this.#sessions.length - 1 ? last : session.delta;
+      x += dx;
+      y += dy;
+    }
+    return Object.freeze([x, y]);
+  }
+
+  #refreshPreview() {
+    const target = this.#guard?.chain[0].id;
+    try {
+      this.#effectiveScene = target ? translatePreview(this.#scene, target, this.#offset()) : this.#scene;
+    } catch (error) {
+      if (!(error instanceof CanvasError) || (error.code !== 'INVALID_GEOMETRY' && error.code !== 'INVALID_TRANSFORM')) throw error;
+      this.#clear();
+    }
   }
 }

@@ -23,6 +23,7 @@ import { CanvasHost } from './hosts/canvas-host';
 import { GraphiteHost, type ProducerStats } from './hosts/graphite-host';
 import { useBenchmarkCamera } from './probes/camera';
 import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
+import { SdkBenchmark } from './sdk-benchmark';
 
 type Host = 'canvas' | 'graphite';
 
@@ -171,7 +172,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft }: StageProps
   );
 }
 
-function BenchmarkScreen({ onMedia }: { onMedia: () => void }) {
+function BenchmarkScreen({ onMedia, onSdk }: { onMedia: () => void; onSdk: () => void }) {
   const { width } = useWindowDimensions();
   const stageWidth = Math.max(1, Math.min(width - 32, 430));
   const [host, setHost] = useState<Host>('graphite');
@@ -208,6 +209,7 @@ function BenchmarkScreen({ onMedia }: { onMedia: () => void }) {
           onPress={() => setFixture('vector-2000')} />
         <Control label="5,000 shapes" testID="fixture-vector-5000" selected={fixture === 'vector-5000'}
           onPress={() => setFixture('vector-5000')} />
+        <Control label="M1 SDK" testID="open-sdk" onPress={onSdk} />
       </View>
       {!Skia.gpu.isAvailable ? (
         <Text accessibilityRole="alert" style={styles.message} testID="gpu-unavailable">
@@ -224,12 +226,15 @@ function BenchmarkScreen({ onMedia }: { onMedia: () => void }) {
 }
 
 export function BenchmarkApp() {
-  const [media, setMedia] = useState(false);
+  const [screen, setScreen] = useState<'benchmark' | 'media' | 'sdk'>('benchmark');
+  const goBack = () => setScreen('benchmark');
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <StatusBar barStyle="light-content" />
-        {media ? <MediaBenchmark onBack={() => setMedia(false)} /> : <BenchmarkScreen onMedia={() => setMedia(true)} />}
+        {screen === 'media' && <MediaBenchmark onBack={goBack} />}
+        {screen === 'sdk' && <SdkBenchmark onBack={goBack} />}
+        {screen === 'benchmark' && <BenchmarkScreen onMedia={() => setScreen('media')} onSdk={() => setScreen('sdk')} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

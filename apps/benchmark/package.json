@@ -4,13 +4,16 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "start": "expo start --dev-client",
-    "ios": "expo run:ios",
-    "android": "expo run:android",
-    "bundle": "expo export --platform ios --platform android",
+    "start": "pnpm run build-sdk && expo start --dev-client",
+    "ios": "pnpm run build-sdk && expo run:ios",
+    "android": "pnpm run build-sdk && expo run:android",
+    "bundle": "pnpm run build-sdk && expo export --platform ios --platform android",
+    "build-sdk": "pnpm --filter @canvexa/example-card... run build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@canvexa/core": "workspace:*",
+    "@canvexa/example-card": "workspace:*",
     "expo": "catalog:",
     "expo-asset": "58.0.21",
     "expo-build-properties": "58.0.12",

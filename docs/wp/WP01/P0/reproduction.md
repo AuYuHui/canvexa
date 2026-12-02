@@ -12,6 +12,7 @@ pnpm benchmark:bundle
 iOS Release 模拟器构建可从 `apps/benchmark` 执行以下命令。真机需要可用的本地签名配置。
 
 ```sh
+pnpm run build-sdk
 pnpm exec expo run:ios --configuration Release --device --no-bundler
 ```
 
@@ -19,6 +20,7 @@ Android Release APK 可在生成原生工程后构建。下面以 ARM64 为运�
 
 ```sh
 # 从 apps/benchmark 执行
+pnpm run build-sdk
 pnpm exec expo prebuild --platform android --no-install
 cd android
 ./gradlew app:assembleRelease -PreactNativeArchitectures=arm64-v8a
