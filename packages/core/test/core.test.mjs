@@ -1,35 +1,34 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 
 import { CanvasEngine, CanvasError } from '@canvexa/core';
 
 const matrix = (tx = 0, ty = 0) => ({ matrix: [1, 0, 0, 1, tx, ty] });
-const error = (code) => (failure) => failure instanceof CanvasError && failure.code === code;
+const error = (code) => expect.objectContaining({ constructor: CanvasError, code });
 
 test('failed candidates, duplicate sibling orders, nested writes and escaped transactions are atomic', () => {
   const engine = new CanvasEngine('drawing');
   const original = engine.document;
   const scene = engine.scene;
-  assert.throws(() => engine.transaction('broken batch', (tx) => {
+  expect(() => engine.transaction('broken batch', (tx) => {
     tx.create({ id: 'fine', type: 'rect' });
     tx.create({ id: 'bad', type: 'rect', parentId: 'missing' });
-  }), error('INVALID_TREE'));
-  assert.throws(() => engine.transaction('order collision', (tx) => {
+  })).toThrow(error('INVALID_TREE'));
+  expect(() => engine.transaction('order collision', (tx) => {
     tx.create({ id: 'a', type: 'rect', order: '1' });
     tx.create({ id: 'b', type: 'rect', order: '1' });
-  }), error('INVALID_ORDER'));
-  assert.throws(() => engine.transaction('nested', () => engine.undo()), error('ENGINE_BUSY'));
-  assert.throws(() => engine.transaction('async', async (tx) => {
+  })).toThrow(error('INVALID_ORDER'));
+  expect(() => engine.transaction('nested', () => engine.undo())).toThrow(error('ENGINE_BUSY'));
+  expect(() => engine.transaction('async', async (tx) => {
     tx.create({ id: 'premature', type: 'group' });
     await Promise.resolve();
     tx.create({ id: 'too-late', type: 'group' });
-  }), error('ASYNC_TRANSACTION'));
-  assert.equal(engine.document, original);
-  assert.equal(engine.scene, scene);
-  assert.equal(engine.canUndo, false);
+  })).toThrow(error('ASYNC_TRANSACTION'));
+  expect(engine.document).toBe(original);
+  expect(engine.scene).toBe(scene);
+  expect(engine.canUndo).toBe(false);
   let commands;
-  assert.equal(engine.transaction('no-op', (tx) => { commands = tx; }), null);
-  assert.throws(() => commands.remove('fine'), error('TRANSACTION_CLOSED'));
+  expect(engine.transaction('no-op', (tx) => { commands = tx; })).toBe(null);
+  expect(() => commands.remove('fine')).toThrow(error('TRANSACTION_CLOSED'));
 });
 
 test('nested affine reparent is lossless and failed transforms leave revision and history untouched', () => {
@@ -40,20 +39,21 @@ test('nested affine reparent is lossless and failed transforms leave revision an
     tx.create({ id: 'rect', type: 'rect', parentId: 'inner', transform: { matrix: [2, 0, 0.5, 1, 9, 7] } });
   });
   const original = engine.scene.elements.rect.worldMatrix;
-  assert.throws(() => engine.transaction('cycle', (tx) => tx.reparent('outer', 'inner')), error('INVALID_TREE'));
-  assert.throws(() => engine.transaction('ill-conditioned', (tx) => tx.setTransform('rect', {
+  expect(() => engine.transaction('cycle', (tx) => tx.reparent('outer', 'inner'))).toThrow(error('INVALID_TREE'));
+  expect(() => engine.transaction('ill-conditioned', (tx) => tx.setTransform('rect', {
     matrix: [1, 0, 0, 1e-7, 0, 0],
-  })), error('INVALID_TRANSFORM'));
-  assert.throws(() => engine.transaction('geometry outside numeric domain', (tx) => tx.setTransform('rect', matrix(-1_000_000, 0))),
-    error('INVALID_GEOMETRY'));
+  }))).toThrow(error('INVALID_TRANSFORM'));
+  expect(() => engine.transaction('geometry outside numeric domain', (tx) => {
+    tx.setTransform('rect', matrix(-1_000_000, 0));
+  })).toThrow(error('INVALID_GEOMETRY'));
   engine.transaction('reparent', (tx) => tx.reparent('rect', null));
-  assert.deepEqual(engine.scene.elements.rect.worldMatrix, original);
-  assert.equal(engine.document.documentRevision, 2);
-  assert.equal(engine.undo().stamp.documentRevision, 3);
-  assert.equal(engine.document.elements.rect.parentId, 'inner');
-  assert.deepEqual(engine.scene.elements.rect.worldMatrix, original);
-  assert.equal(engine.redo().stamp.documentRevision, 4);
-  assert.equal(engine.document.elements.rect.parentId, null);
+  expect(engine.scene.elements.rect.worldMatrix).toStrictEqual(original);
+  expect(engine.document.documentRevision).toBe(2);
+  expect(engine.undo().stamp.documentRevision).toBe(3);
+  expect(engine.document.elements.rect.parentId).toBe('inner');
+  expect(engine.scene.elements.rect.worldMatrix).toStrictEqual(original);
+  expect(engine.redo().stamp.documentRevision).toBe(4);
+  expect(engine.document.elements.rect.parentId).toBe(null);
 });
 
 test('only the dispatcher writes immutable author data and JSON round-trips through a new document generation', () => {
@@ -61,20 +61,21 @@ test('only the dispatcher writes immutable author data and JSON round-trips thro
   const props = { width: 123, height: 40, fill: '#123456', info: ['safe'] };
   engine.transaction('add rect', (tx) => tx.create({ id: '__proto__', type: 'rect', props }));
   props.info.push('changed');
-  assert.deepEqual(engine.document.elements.__proto__.props.info, ['safe']);
-  assert.throws(() => engine.document.elements.__proto__.props.info.push('write'), TypeError);
+  expect(engine.document.elements.__proto__.props.info).toStrictEqual(['safe']);
+  expect(() => engine.document.elements.__proto__.props.info.push('write')).toThrow(TypeError);
   const guard = engine.captureTransform('__proto__');
   const encoded = engine.save();
   const oldScene = engine.scene;
   const malformed = JSON.parse(encoded);
   malformed.elements.__proto__.parentId = '__proto__';
-  assert.throws(() => engine.replaceDocument(JSON.stringify(malformed)), error('INVALID_TREE'));
-  assert.equal(engine.scene, oldScene);
+  expect(() => engine.replaceDocument(JSON.stringify(malformed))).toThrow(error('INVALID_TREE'));
+  expect(engine.scene).toBe(oldScene);
   engine.replaceDocument(encoded);
-  assert.equal(engine.save(), encoded);
-  assert.equal(engine.scene.stamp.documentGeneration, oldScene.stamp.documentGeneration + 1);
-  assert.equal(engine.canUndo, false);
-  assert.throws(() => engine.commitTransform({ originId: 'touch', sequence: 1, guard, delta: [1, 0] }), error('STALE_DOCUMENT'));
+  expect(engine.save()).toBe(encoded);
+  expect(engine.scene.stamp.documentGeneration).toBe(oldScene.stamp.documentGeneration + 1);
+  expect(engine.canUndo).toBe(false);
+  expect(() => engine.commitTransform({ originId: 'touch', sequence: 1, guard, delta: [1, 0] }))
+    .toThrow(error('STALE_DOCUMENT'));
 });
 
 test('asset references are validated in the same transaction and undo restores the pair', () => {
@@ -83,16 +84,16 @@ test('asset references are validated in the same transaction and undo restores t
     tx.create({ id: 'photo', type: 'image', props: { assetId: 'asset', width: 96, height: 48 } });
     tx.putAsset({ id: 'asset', contentId: 'local-photo', uri: 'asset:local-photo', version: 1 });
   });
-  assert.throws(() => engine.transaction('orphan image', (tx) => tx.removeAsset('asset')), error('UNKNOWN_ASSET'));
+  expect(() => engine.transaction('orphan image', (tx) => tx.removeAsset('asset'))).toThrow(error('UNKNOWN_ASSET'));
   const removed = engine.transaction('delete image and asset', (tx) => {
     tx.remove('photo');
     tx.removeAsset('asset');
   });
-  assert.deepEqual(removed.changed, ['photo']);
-  assert.deepEqual(removed.assetsChanged, ['asset']);
+  expect(removed.changed).toStrictEqual(['photo']);
+  expect(removed.assetsChanged).toStrictEqual(['asset']);
   engine.undo();
-  assert.equal(engine.scene.elements.photo.draw[0].assetId, 'asset');
-  assert.equal(engine.document.assets.asset.version, 1);
+  expect(engine.scene.elements.photo.draw[0].assetId).toBe('asset');
+  expect(engine.document.assets.asset.version).toBe(1);
 });
 
 test('sequenced commits deduplicate, rebase unrelated changes and reject a recreated identity', () => {
@@ -103,31 +104,31 @@ test('sequenced commits deduplicate, rebase unrelated changes and reject a recre
   });
   const guard = engine.captureTransform('item');
   const request = { originId: 'touch', sequence: 1, guard, delta: [120, 40] };
-  assert.throws(() => engine.commitTransform({ ...request, sequence: 2 }), error('SEQUENCE_GAP'));
+  expect(() => engine.commitTransform({ ...request, sequence: 2 })).toThrow(error('SEQUENCE_GAP'));
   engine.transaction('add unrelated', (tx) => tx.create({ id: 'other', type: 'text' }));
   const accepted = engine.commitTransform(request);
-  assert.equal(accepted.status, 'rebased');
-  assert.equal(accepted.stamp.documentRevision, 3);
-  assert.equal(engine.commitTransform(request), accepted);
-  assert.deepEqual(engine.document.elements.item.transform.matrix.slice(4), [60, 20]);
-  assert.deepEqual(engine.scene.elements.item.worldMatrix.slice(4), [120, 40]);
-  assert.deepEqual(engine.getPublication().coverage, [{ receipt: accepted, disposition: 'incorporated' }]);
+  expect(accepted.status).toBe('rebased');
+  expect(accepted.stamp.documentRevision).toBe(3);
+  expect(engine.commitTransform(request)).toBe(accepted);
+  expect(engine.document.elements.item.transform.matrix.slice(4)).toStrictEqual([60, 20]);
+  expect(engine.scene.elements.item.worldMatrix.slice(4)).toStrictEqual([120, 40]);
+  expect(engine.getPublication().coverage).toStrictEqual([{ receipt: accepted, disposition: 'incorporated' }]);
 
   const previous = engine.captureTransform('item');
   const recreated = engine.transaction('replace item using same ID', (tx) => {
     tx.remove('item');
     tx.create({ id: 'item', type: 'rect', parentId: 'group', transform: matrix(60, 20) });
   });
-  assert.deepEqual(recreated.revoked, [{ id: 'item', elementGeneration: previous.chain[0].elementGeneration }]);
-  assert.equal(engine.getPublication().coverage[0].disposition, 'superseded');
+  expect(recreated.revoked).toStrictEqual([{ id: 'item', elementGeneration: previous.chain[0].elementGeneration }]);
+  expect(engine.getPublication().coverage[0].disposition).toBe('superseded');
   const rejected = engine.commitTransform({ ...request, sequence: 2, guard: previous });
-  assert.equal(rejected.status, 'rejected');
-  assert.equal(rejected.reason, 'TRANSFORM_CONFLICT');
-  assert.equal(engine.acknowledgeTransform(accepted), true);
-  assert.equal(engine.acknowledgeTransform(accepted), false);
-  assert.throws(() => engine.commitTransform(request), error('STALE_SEQUENCE'));
-  assert.equal(engine.undo().stamp.documentRevision, 5);
-  assert.notEqual(engine.scene.elements.item.elementGeneration, previous.chain[0].elementGeneration);
+  expect(rejected.status).toBe('rejected');
+  expect(rejected.reason).toBe('TRANSFORM_CONFLICT');
+  expect(engine.acknowledgeTransform(accepted)).toBe(true);
+  expect(engine.acknowledgeTransform(accepted)).toBe(false);
+  expect(() => engine.commitTransform(request)).toThrow(error('STALE_SEQUENCE'));
+  expect(engine.undo().stamp.documentRevision).toBe(5);
+  expect(engine.scene.elements.item.elementGeneration).not.toBe(previous.chain[0].elementGeneration);
 });
 
 test('receipt and history capacity are bounded without discarding pending accepted commands', () => {
@@ -135,21 +136,21 @@ test('receipt and history capacity are bounded without discarding pending accept
   engine.transaction('seed', (tx) => tx.create({ id: 'item', type: 'rect' }));
   const start = engine.captureTransform('item');
   for (let sequence = 1; sequence <= 64; sequence += 1) {
-    assert.equal(engine.commitTransform({
+    expect(engine.commitTransform({
       originId: 'touch', sequence, guard: engine.captureTransform('item'), delta: [1, 0],
-    }).status, 'accepted');
+    }).status).toBe('accepted');
   }
   const request = { originId: 'touch', sequence: 65, guard: engine.captureTransform('item'), delta: [1, 0] };
-  assert.throws(() => engine.commitTransform(request), error('ENGINE_BUSY'));
-  assert.equal(engine.getPublication().coverage.length, 64);
+  expect(() => engine.commitTransform(request)).toThrow(error('ENGINE_BUSY'));
+  expect(engine.getPublication().coverage.length).toBe(64);
   const receipt = engine.commitTransform({ ...request, sequence: 1, guard: start });
-  assert.equal(receipt.stamp.documentRevision, 2);
+  expect(receipt.stamp.documentRevision).toBe(2);
   engine.acknowledgeTransform(receipt);
-  assert.equal(engine.commitTransform(request).status, 'accepted');
-  assert.equal(engine.document.elements.item.transform.matrix[4], 65);
-  for (let i = 0; i < 64; i += 1) assert.ok(engine.undo());
-  assert.equal(engine.undo(), null);
-  assert.equal(engine.document.elements.item.transform.matrix[4], 1);
+  expect(engine.commitTransform(request).status).toBe('accepted');
+  expect(engine.document.elements.item.transform.matrix[4]).toBe(65);
+  for (let i = 0; i < 64; i += 1) expect(engine.undo()).toBeTruthy();
+  expect(engine.undo()).toBe(null);
+  expect(engine.document.elements.item.transform.matrix[4]).toBe(1);
 });
 
 test('seeded affine edits and reparent operations reconstruct the same scene from author JSON', () => {
@@ -180,11 +181,11 @@ test('seeded affine edits and reparent operations reconstruct the same scene fro
       const before = engine.scene.elements[target].worldMatrix;
       engine.transaction('reparent', (tx) => tx.reparent(target, 'group-' + random(5)));
       const after = engine.scene.elements[target].worldMatrix;
-      assert.ok(after.every((value, index) => Math.abs(value - before[index]) < 1e-8));
+      expect(after.every((value, index) => Math.abs(value - before[index]) < 1e-8)).toBeTruthy();
     } else {
       engine.transaction('transform', (tx) => tx.setTransform(target, matrix(random(300) - 150, random(300) - 150)));
     }
     reloaded.replaceDocument(engine.save());
-    assert.deepEqual(projection(reloaded.scene), projection(engine.scene));
+    expect(projection(reloaded.scene)).toStrictEqual(projection(engine.scene));
   }
 });

@@ -1,12 +1,11 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
+import { expect, test } from 'vitest';
 
 import { CanvasEngine, CanvasError, TransformSessions } from '@canvexa/core';
 import { exampleCard } from '@canvexa/example-card';
 
 const type = exampleCard.type;
 const at = (x, y) => ({ matrix: [1, 0, 0, 1, x, y] });
-const error = (code) => (failure) => failure instanceof CanvasError && failure.code === code;
+const error = (code) => expect.objectContaining({ constructor: CanvasError, code });
 const source = { elementId: 'left', portId: 'out' };
 const target = { elementId: 'right', portId: 'in' };
 
@@ -30,13 +29,13 @@ function makeExample() {
 test('external card, nested group, image, port, connector, edit, history and JSON share the SDK entry point', () => {
   const engine = makeExample();
   const sceneBefore = engine.scene;
-  assert.deepEqual(sceneBefore.elements.wire.draw[0].from, [153, 67]);
-  assert.deepEqual(sceneBefore.elements.wire.draw[0].to, [325, 67]);
+  expect(sceneBefore.elements.wire.draw[0].from).toStrictEqual([153, 67]);
+  expect(sceneBefore.elements.wire.draw[0].to).toStrictEqual([325, 67]);
   const receipt = engine.commitTransform({
     originId: 'pointer', sequence: 1, guard: engine.captureTransform('left'), delta: [24, 8],
   });
-  assert.equal(receipt.status, 'accepted');
-  assert.deepEqual(engine.scene.elements.wire.draw[0].from, [177, 75]);
+  expect(receipt.status).toBe('accepted');
+  expect(engine.scene.elements.wire.draw[0].from).toStrictEqual([177, 75]);
   engine.acknowledgeTransform(receipt);
   const session = engine.beginTextEdit('left');
   const text = 'A longer label that expands the external card';
@@ -45,68 +44,68 @@ test('external card, nested group, image, port, connector, edit, history and JSO
   session.commit();
   const { bounds, ports, semantics } = engine.scene.elements.left;
   const out = ports.find((port) => port.id === 'out');
-  assert.ok(bounds[2] > sceneBefore.elements.left.bounds[2]);
-  assert.equal(semantics.label, 'A longer label that expands the external card');
-  assert.deepEqual(engine.scene.elements.wire.draw[0].from, out.position);
+  expect(bounds[2] > sceneBefore.elements.left.bounds[2]).toBeTruthy();
+  expect(semantics.label).toBe('A longer label that expands the external card');
+  expect(engine.scene.elements.wire.draw[0].from).toStrictEqual(out.position);
   engine.undo();
-  assert.deepEqual(engine.scene.elements.wire.draw[0].from, [177, 75]);
+  expect(engine.scene.elements.wire.draw[0].from).toStrictEqual([177, 75]);
   engine.redo();
   const serialized = engine.save();
   const consumer = new CanvasEngine('other-instance');
   consumer.register(exampleCard);
   consumer.replaceDocument(serialized);
-  assert.equal(consumer.save(), serialized);
-  assert.deepEqual(consumer.scene.order, engine.scene.order);
-  assert.deepEqual(consumer.scene.elements.wire.draw, engine.scene.elements.wire.draw);
-  assert.deepEqual(consumer.scene.elements.left.worldBounds, engine.scene.elements.left.worldBounds);
+  expect(consumer.save()).toBe(serialized);
+  expect(consumer.scene.order).toStrictEqual(engine.scene.order);
+  expect(consumer.scene.elements.wire.draw).toStrictEqual(engine.scene.elements.wire.draw);
+  expect(consumer.scene.elements.left.worldBounds).toStrictEqual(engine.scene.elements.left.worldBounds);
 });
 
 test('losing a port or ancestor retires edges atomically and undo uses new generations', () => {
   const engine = makeExample();
-  assert.throws(() => engine.transaction('bad direction', (tx) => tx.connect('bad-direction', target, source)),
-    error('INVALID_CONNECTION'));
+  expect(() => engine.transaction('bad direction', (tx) => tx.connect('bad-direction', target, source)))
+    .toThrow(error('INVALID_CONNECTION'));
   const priorWire = engine.scene.elements.wire.elementGeneration;
   const update = engine.transaction('Remove output port', (tx) => tx.setProps('left', {
     label: 'First card', allowOutput: false,
   }));
-  assert.deepEqual(update.changed, ['left', 'wire']);
-  assert.deepEqual(update.revoked, [{ id: 'wire', elementGeneration: priorWire }]);
-  assert.equal(engine.document.elements.wire, undefined);
+  expect(update.changed).toStrictEqual(['left', 'wire']);
+  expect(update.revoked).toStrictEqual([{ id: 'wire', elementGeneration: priorWire }]);
+  expect(engine.document.elements.wire).toBe(undefined);
   engine.undo();
-  assert.notEqual(engine.scene.elements.wire.elementGeneration, priorWire);
+  expect(engine.scene.elements.wire.elementGeneration).not.toBe(priorWire);
   engine.transaction('Delete parent group', (tx) => tx.remove('frame'));
-  assert.deepEqual(engine.scene.order, ['background']);
+  expect(engine.scene.order).toStrictEqual(['background']);
   engine.undo();
-  assert.equal(engine.scene.elements.wire.status, 'ready');
+  expect(engine.scene.elements.wire.status).toBe('ready');
 });
 
 test('unknown and future definitions preserve raw author data; v1 migration runs inside load', () => {
   const engine = makeExample();
   const serialized = engine.save();
   engine.unregister(type);
-  assert.equal(engine.document.documentRevision, 1);
-  assert.equal(engine.scene.elements.left.status, 'unknown');
-  assert.equal(engine.scene.elements.wire.status, 'waiting-for-port');
-  assert.equal(engine.save(), serialized);
+  expect(engine.document.documentRevision).toBe(1);
+  expect(engine.scene.elements.left.status).toBe('unknown');
+  expect(engine.scene.elements.wire.status).toBe('waiting-for-port');
+  expect(engine.save()).toBe(serialized);
   engine.register(exampleCard);
-  assert.equal(engine.scene.elements.wire.status, 'ready');
+  expect(engine.scene.elements.wire.status).toBe('ready');
   const future = JSON.parse(serialized);
   future.elements.left.version = 99;
   future.elements.left.props = { future: ['open', { format: 'unknown' }] };
   engine.replaceDocument(JSON.stringify(future));
-  assert.deepEqual(JSON.parse(engine.save()), future);
-  assert.equal(engine.scene.elements.left.status, 'unknown');
+  expect(JSON.parse(engine.save())).toStrictEqual(future);
+  expect(engine.scene.elements.left.status).toBe('unknown');
   const v1 = JSON.parse(serialized);
   v1.elements.left = { ...v1.elements.left, version: 1, props: { title: 'Old card', custom: 'kept' } };
   engine.replaceDocument(JSON.stringify(v1));
   const migrated = engine.document.elements.left;
-  assert.equal(migrated.version, 2);
-  assert.equal(migrated.props.label, 'Old card');
-  assert.equal(migrated.props.custom, 'kept');
+  expect(migrated.version).toBe(2);
+  expect(migrated.props.label).toBe('Old card');
+  expect(migrated.props.custom).toBe('kept');
   const candidate = engine.document;
   v1.elements.left.props = { title: 77 };
-  assert.throws(() => engine.replaceDocument(JSON.stringify(v1)), error('MIGRATION_FAILED'));
-  assert.equal(engine.document, candidate);
+  expect(() => engine.replaceDocument(JSON.stringify(v1))).toThrow(error('MIGRATION_FAILED'));
+  expect(engine.document).toBe(candidate);
 });
 
 test('an extension cannot publish malformed geometry or embed executable objects in its prepared descriptors', () => {
@@ -118,12 +117,12 @@ test('an extension cannot publish malformed geometry or embed executable objects
     prepare: () => ({ bounds: [0, 0, 16, 16], draw: [{ kind: 'rect', fill: () => 'bad', rect: [0, 0, 16, 16] }] }),
   });
   const scene = engine.scene;
-  assert.throws(() => engine.transaction('failed external geometry', (tx) => {
+  expect(() => engine.transaction('failed external geometry', (tx) => {
     tx.create({ id: 'good', type });
     tx.create({ id: 'bad', type: 'example.invalid' });
-  }), error('PREPARE_FAILED'));
-  assert.equal(engine.scene, scene);
-  assert.equal(engine.save(), saved);
+  })).toThrow(error('PREPARE_FAILED'));
+  expect(engine.scene).toBe(scene);
+  expect(engine.save()).toBe(saved);
 });
 
 test('late measurement updates card geometry, visual, port and connector in one publication without a history entry', () => {
@@ -131,19 +130,18 @@ test('late measurement updates card geometry, visual, port and connector in one 
   const baseline = engine.scene.stamp;
   const saved = engine.document;
   const oldGuard = engine.captureTransform('left');
-  assert.equal(engine.applyMeasurements(baseline, { left: [176, 40] }), true);
+  expect(engine.applyMeasurements(baseline, { left: [176, 40] })).toBe(true);
   const { left, wire } = engine.scene.elements;
-  assert.deepEqual(left.bounds, [0, 0, 204, 60]);
-  assert.deepEqual(left.draw[0].rect, left.bounds);
-  assert.deepEqual(left.ports[1].position, [229, 70]);
-  assert.deepEqual(wire.draw[0].from, [229, 70]);
-  assert.equal(engine.scene.stamp.metricsRevision, baseline.metricsRevision + 1);
-  assert.equal(engine.document, saved);
-  assert.equal(engine.applyMeasurements(baseline, { left: [230, 40] }), false);
-  assert.equal(engine.commitTransform({ originId: 'pointer', sequence: 1, guard: oldGuard, delta: [10, 0] }).status,
-    'rejected');
-  assert.equal(engine.undo().label, 'Undo Create scene');
-  assert.equal(engine.scene.elements.left, undefined);
+  expect(left.bounds).toStrictEqual([0, 0, 204, 60]);
+  expect(left.draw[0].rect).toStrictEqual(left.bounds);
+  expect(left.ports[1].position).toStrictEqual([229, 70]);
+  expect(wire.draw[0].from).toStrictEqual([229, 70]);
+  expect(engine.scene.stamp.metricsRevision).toBe(baseline.metricsRevision + 1);
+  expect(engine.document).toBe(saved);
+  expect(engine.applyMeasurements(baseline, { left: [230, 40] })).toBe(false);
+  expect(engine.commitTransform({ originId: 'pointer', sequence: 1, guard: oldGuard, delta: [10, 0] }).status).toBe('rejected');
+  expect(engine.undo().label).toBe('Undo Create scene');
+  expect(engine.scene.elements.left).toBe(undefined);
 });
 
 for (const order of ['receipt-first', 'scene-first']) {
@@ -163,33 +161,33 @@ for (const order of ['receipt-first', 'scene-first']) {
     const second = chain.start(engine.captureTransform('left'));
     chain.update(second, [8, 0]);
     chain.end(second);
-    assert.equal(chain.nextCommand(), null);
-    assert.equal(visibleX(), initial + 20);
+    expect(chain.nextCommand()).toBe(null);
+    expect(visibleX()).toBe(initial + 20);
 
     const receipt = engine.commitTransform(firstCommand);
     if (order === 'receipt-first') {
-      assert.equal(chain.receiveReceipt(receipt), null);
-      assert.equal(chain.preview.scene.stamp.documentRevision, receipt.stamp.documentRevision - 1);
+      expect(chain.receiveReceipt(receipt)).toBe(null);
+      expect(chain.preview.scene.stamp.documentRevision).toBe(receipt.stamp.documentRevision - 1);
     }
-    assert.equal(chain.receivePublication({ scene: engine.scene, coverage: [] }), null);
-    assert.equal(visibleX(), initial + 20);
+    expect(chain.receivePublication({ scene: engine.scene, coverage: [] })).toBe(null);
+    expect(visibleX()).toBe(initial + 20);
     const settled = chain.receivePublication(engine.getPublication());
-    assert.equal(settled, receipt);
-    if (order === 'scene-first') assert.equal(chain.receiveReceipt(receipt), null);
-    assert.equal(engine.acknowledgeTransform(settled), true);
-    assert.equal(visibleX(), initial + 20);
-    assert.deepEqual(chain.preview.worldOffset, [8, 0]);
+    expect(settled).toBe(receipt);
+    if (order === 'scene-first') expect(chain.receiveReceipt(receipt)).toBe(null);
+    expect(engine.acknowledgeTransform(settled)).toBe(true);
+    expect(visibleX()).toBe(initial + 20);
+    expect(chain.preview.worldOffset).toStrictEqual([8, 0]);
 
     const secondReceipt = engine.commitTransform(chain.nextCommand());
-    assert.equal(secondReceipt.sequence, 2);
-    assert.equal(chain.receivePublication(engine.getPublication()), secondReceipt);
-    assert.equal(engine.acknowledgeTransform(secondReceipt), true);
-    assert.equal(chain.preview.pending, 0);
-    assert.equal(visibleX(), initial + 20);
-    assert.equal(engine.undo().label, 'Undo Translate left');
-    assert.equal(engine.scene.elements.left.worldMatrix[4], initial + 12);
-    assert.equal(engine.undo().label, 'Undo Translate left');
-    assert.equal(engine.scene.elements.left.worldMatrix[4], initial);
+    expect(secondReceipt.sequence).toBe(2);
+    expect(chain.receivePublication(engine.getPublication())).toBe(secondReceipt);
+    expect(engine.acknowledgeTransform(secondReceipt)).toBe(true);
+    expect(chain.preview.pending).toBe(0);
+    expect(visibleX()).toBe(initial + 20);
+    expect(engine.undo().label).toBe('Undo Translate left');
+    expect(engine.scene.elements.left.worldMatrix[4]).toBe(initial + 12);
+    expect(engine.undo().label).toBe('Undo Translate left');
+    expect(engine.scene.elements.left.worldMatrix[4]).toBe(initial);
   });
 }
 
@@ -198,41 +196,43 @@ test('document replacement rejects stale publications and a busy chain preserves
   const chain = new TransformSessions('pointer', engine.scene);
   const guard = engine.captureTransform('left');
   for (let i = 0; i < 8; i += 1) chain.end(chain.start(guard));
-  assert.throws(() => chain.start(guard), error('ENGINE_BUSY'));
+  expect(() => chain.start(guard)).toThrow(error('ENGINE_BUSY'));
   const receipt = engine.commitTransform(chain.nextCommand());
   const publication = engine.getPublication();
   engine.replaceDocument(engine.save());
-  assert.equal(chain.receivePublication(engine.getPublication()), null);
-  assert.equal(chain.preview.pending, 0);
-  assert.equal(chain.receiveReceipt(receipt), null);
-  assert.equal(chain.receivePublication(publication), null);
-  assert.equal(chain.preview.scene.stamp.documentGeneration, engine.scene.stamp.documentGeneration);
+  expect(chain.receivePublication(engine.getPublication())).toBe(null);
+  expect(chain.preview.pending).toBe(0);
+  expect(chain.receiveReceipt(receipt)).toBe(null);
+  expect(chain.receivePublication(publication)).toBe(null);
+  expect(chain.preview.scene.stamp.documentGeneration).toBe(engine.scene.stamp.documentGeneration);
 });
 
 test('text edits preserve composing drafts, reject stale routes and commit one author transaction', () => {
   const engine = makeExample();
   const edit = engine.beginTextEdit('left');
   const routeEpoch = edit.snapshot.routeEpoch;
-  assert.throws(() => engine.beginTextEdit('right'), error('ENGINE_BUSY'));
-  assert.equal(edit.receive({ routeEpoch, sequence: 1, text: '拼', selection: [1, 1], composing: 'active' }), true);
-  assert.throws(() => edit.commit(), error('EDIT_COMPOSING'));
-  assert.equal(engine.document.elements.left.props.label, 'First card');
-  assert.equal(edit.receive({ routeEpoch, sequence: 1, text: 'older', selection: [5, 5], composing: 'inactive' }), false);
+  expect(() => engine.beginTextEdit('right')).toThrow(error('ENGINE_BUSY'));
+  expect(edit.receive({ routeEpoch, sequence: 1, text: '拼', selection: [1, 1], composing: 'active' })).toBe(true);
+  expect(() => edit.commit()).toThrow(error('EDIT_COMPOSING'));
+  expect(engine.document.elements.left.props.label).toBe('First card');
+  expect(edit.receive({ routeEpoch, sequence: 1, text: 'older', selection: [5, 5], composing: 'inactive' })).toBe(false);
   engine.transaction('other element during composition', (tx) => tx.setProps('right', {
     label: 'Changed elsewhere', allowOutput: true,
   }));
-  assert.equal(edit.snapshot.draft, '拼');
+  expect(edit.snapshot.draft).toBe('拼');
   edit.receive({ routeEpoch, sequence: 2, text: '拼音', selection: [2, 2], composing: 'inactive' });
   const commit = edit.commit();
-  assert.equal(commit.stamp.documentRevision, 3);
-  assert.equal(engine.document.elements.left.props.label, '拼音');
+  expect(commit.stamp.documentRevision).toBe(3);
+  expect(engine.document.elements.left.props.label).toBe('拼音');
 
   const reopened = engine.beginTextEdit('left');
-  assert.equal(reopened.receive({ routeEpoch, sequence: 3, text: 'outdated mount', selection: [0, 0], composing: 'inactive' }), false);
+  expect(reopened.receive({
+    routeEpoch, sequence: 3, text: 'outdated mount', selection: [0, 0], composing: 'inactive',
+  })).toBe(false);
   reopened.cancel();
-  assert.throws(() => reopened.commit(), error('EDIT_NOT_ACTIVE'));
-  assert.equal(engine.undo().label, 'Undo Edit text');
-  assert.equal(engine.document.elements.left.props.label, 'First card');
+  expect(() => reopened.commit()).toThrow(error('EDIT_NOT_ACTIVE'));
+  expect(engine.undo().label).toBe('Undo Edit text');
+  expect(engine.document.elements.left.props.label).toBe('First card');
 });
 
 test('changing the same text elsewhere or recreating an edited element preserves the unresolved draft', () => {
@@ -241,16 +241,16 @@ test('changing the same text elsewhere or recreating an edited element preserves
   const change = { sequence: 1, text: 'my draft', selection: [3, 3], composing: 'active' };
   edit.receive({ ...change, routeEpoch: edit.snapshot.routeEpoch });
   engine.transaction('external update', (tx) => tx.setProps('left', { label: 'External', allowOutput: true }));
-  assert.equal(edit.snapshot.state, 'conflicted');
-  assert.equal(edit.snapshot.draft, 'my draft');
-  assert.throws(() => edit.commit(), error('EDIT_NOT_ACTIVE'));
+  expect(edit.snapshot.state).toBe('conflicted');
+  expect(edit.snapshot.draft).toBe('my draft');
+  expect(() => edit.commit()).toThrow(error('EDIT_NOT_ACTIVE'));
   const newEdit = engine.beginTextEdit('left');
   newEdit.receive({ ...change, routeEpoch: newEdit.snapshot.routeEpoch });
   engine.transaction('recreate same ID', (tx) => {
     tx.remove('left');
     tx.create({ id: 'left', type, parentId: 'row' });
   });
-  assert.equal(newEdit.snapshot.state, 'suspended');
-  assert.equal(newEdit.snapshot.draft, 'my draft');
-  assert.equal(engine.document.elements.left.props.label, 'Untitled');
+  expect(newEdit.snapshot.state).toBe('suspended');
+  expect(newEdit.snapshot.draft).toBe('my draft');
+  expect(engine.document.elements.left.props.label).toBe('Untitled');
 });

@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc",
-    "test": "node --test"
+    "test": "pnpm --workspace-root run test packages/core/test"
   },
   "devDependencies": {
     "typescript": "catalog:"

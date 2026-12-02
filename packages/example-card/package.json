@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "pnpm --workspace-root run test packages/example-card/test"
   },
   "dependencies": {
     "@canvexa/core": "workspace:*"
