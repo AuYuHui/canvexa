@@ -1,0 +1,71 @@
+import type { AssetRecord, CanvasDocument, ElementRecord } from './types.js';
+import type { Draft } from './document.js';
+
+interface Change<T> {
+  id: string;
+  before: T | undefined;
+  after: T | undefined;
+}
+
+export interface HistoryEntry {
+  label: string;
+  elements: Change<ElementRecord>[];
+  assets: Change<AssetRecord>[];
+  recreated: ReadonlySet<string>;
+  size: number;
+}
+
+function changes<T>(before: Readonly<Record<string, T>>, after: Readonly<Record<string, T>>, force?: ReadonlySet<string>) {
+  const entries: Change<T>[] = [];
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (force?.has(id) || before[id] !== after[id] && JSON.stringify(before[id]) !== JSON.stringify(after[id])) {
+      entries.push({ id, before: before[id], after: after[id] });
+    }
+  }
+  return entries;
+}
+
+export function changeSet(label: string, before: CanvasDocument, after: Draft): HistoryEntry {
+  const recreated = new Set([...after.removed].filter((id) => before.elements[id] && after.elements[id]));
+  const elements = changes(before.elements, after.elements, recreated);
+  const assets = changes(before.assets, after.assets);
+  const size = JSON.stringify({ label, elements, assets }).length;
+  return { label, elements, assets, recreated, size };
+}
+
+export function applyHistory(draft: Draft, entry: HistoryEntry, direction: 'before' | 'after') {
+  const apply = <T>(records: Record<string, T>, entries: Change<T>[]) => {
+    for (const entry of entries) {
+      const value = entry[direction];
+      if (value === undefined) delete records[entry.id];
+      else records[entry.id] = value;
+    }
+  };
+  apply(draft.elements, entry.elements);
+  apply(draft.assets, entry.assets);
+  for (const id of entry.recreated) draft.removed.add(id);
+}
+
+export class History {
+  private past: HistoryEntry[] = [];
+  private next: HistoryEntry[] = [];
+
+  get undo() { return this.past.at(-1); }
+  get redo() { return this.next.at(-1); }
+
+  record(entry: HistoryEntry) {
+    this.next = [];
+    this.past.push(entry);
+    let size = this.past.reduce((sum, change) => sum + change.size, 0);
+    while (this.past.length > 1 && (this.past.length > 64 || size > 8_388_608)) {
+      size -= this.past.shift()!.size;
+    }
+  }
+
+  move(direction: 'undo' | 'redo') {
+    const from = direction === 'undo' ? this.past : this.next;
+    const to = direction === 'undo' ? this.next : this.past;
+    const entry = from.pop();
+    if (entry) to.push(entry);
+  }
+}

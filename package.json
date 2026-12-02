@@ -8,6 +8,7 @@
   "scripts": {
     "lint": "oxlint --deny-warnings .",
     "typecheck": "pnpm --recursive run typecheck",
+    "test": "pnpm --recursive run build && pnpm --recursive run test",
     "benchmark:ios": "pnpm --filter @canvexa/benchmark run ios",
     "benchmark:android": "pnpm --filter @canvexa/benchmark run android",
     "benchmark:bundle": "pnpm --filter @canvexa/benchmark run bundle"

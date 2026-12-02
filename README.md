@@ -29,3 +29,7 @@ and [reproduction steps](docs/wp/WP01/P0/reproduction.md).
 
 Additional workloads are available for image and video textures and for the
 2,000 / 5,000 shape comparison. See [stress workloads](docs/profiles/stress.md).
+
+The M1 TypeScript core and the example extension are under `packages/`.
+Run `pnpm test` to exercise the public entry points locally. See the
+[M1 implementation and verification record](docs/profiles/m1.md).
