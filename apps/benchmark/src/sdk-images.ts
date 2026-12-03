@@ -11,7 +11,7 @@ import thumbnails from '../assets/media/thumbnails.json';
 import b03Thumbnails from '../assets/media/b03-thumbnails.json';
 import b03Originals from '../assets/media/b03-originals.json';
 import { hasDistinctThumbnail, ImageCache, IMAGE_CACHE_LIMITS, imageRequests, isOriginalImageKey, sameCanvasSceneStamp,
-  type ImageCacheLimits, type ImageRequest, type ImageSnapshot, type LoadedImage } from '@canvexa/react-native/interaction';
+  type CanvasResourceLedger, type ImageCacheLimits, type ImageRequest, type ImageSnapshot, type LoadedImage } from '@canvexa/react-native/interaction';
 
 let decodeRuntime: ReturnType<typeof createWorkletRuntime> | undefined;
 
@@ -110,7 +110,7 @@ export function preloadedTile(asset: AssetRecord): boolean {
 }
 
 export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, tile: SkImage,
-  { bytes, encodedBytes }: Partial<Pick<ImageCacheLimits, 'bytes' | 'encodedBytes'>> = {}, adaptive = false) {
+  { bytes, encodedBytes }: Partial<Pick<ImageCacheLimits, 'bytes' | 'encodedBytes'>> = {}, adaptive = false, ledger?: CanvasResourceLedger) {
   const atlas = useSharedValue(empty);
   const [status, setStatus] = useState({ ready: 0, originals: 0, pending: 0, failed: 0, prefetch: emptyPrefetch });
   const cache = useRef<ImageCache<SkImage> | null>(null);
@@ -168,7 +168,7 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
       const keys = Object.keys(snapshot.images);
       const originals = keys.filter(isOriginalImageKey).length;
       setStatus({ ready: keys.length - originals, originals, pending: snapshot.pending, failed: snapshot.failed, prefetch: snapshot.prefetch ?? emptyPrefetch });
-    }, { ...IMAGE_CACHE_LIMITS, bytes: bytes ?? IMAGE_CACHE_LIMITS.bytes, encodedBytes });
+    }, { ...IMAGE_CACHE_LIMITS, bytes: bytes ?? IMAGE_CACHE_LIMITS.bytes, encodedBytes }, ledger);
     cache.current = store;
     return () => {
       mounted = false;
@@ -176,7 +176,7 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
       atlas.set(empty);
       cache.current = null;
     };
-  }, [atlas, tile, bytes, encodedBytes]);
+  }, [atlas, tile, bytes, encodedBytes, ledger]);
   useEffect(sync, [document, bytes, encodedBytes, sync, tile]);
   return { atlas, status, requestOriginals, requestViewportImages, pinImages };
 }

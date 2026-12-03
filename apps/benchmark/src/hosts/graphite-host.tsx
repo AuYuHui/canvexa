@@ -1,6 +1,6 @@
 import type { SceneStamp } from '@canvexa/core';
 import { activeGraphiteDevice, describeCanvasContent, drawCanvasPasses, drawCanvasRulers, recordGraphiteFrame, scheduleCanvasFrame,
-  useCanvasGpuGeneration, type CanvasFramePlan, type RecordingStage } from '@canvexa/react-native';
+  useCanvasGpuGeneration, type CanvasFramePlan, type RecordingStage, type RecordingTimings } from '@canvexa/react-native';
 import { useEffect, useRef } from 'react';
 import { PixelRatio, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -38,7 +38,7 @@ export interface ProducerStats {
 
 export type SdkFrameSample = { readonly pending: number } & (
   | { readonly draw: null; readonly producerHeld?: true }
-  | { readonly draw: SdkDrawCounts; readonly recordAndSubmitMs: number; readonly submittedAt: number }
+  | { readonly draw: SdkDrawCounts; readonly recordAndSubmitMs: number; readonly submittedAt: number; readonly timings?: RecordingTimings }
 );
 
 const EMPTY_STATS: ProducerStats = {
@@ -231,7 +231,7 @@ function GraphiteBenchmarkProducer({
       if (marker !== null && pose.sdkContent) {
         drawPresentationMarker(canvas, width, height, pose.sdkContent.scene.stamp, marker);
       }
-    }), injection);
+    }), injection, !!producerHoldUntil);
     if (!result.ok) {
       failed.set(true);
       unsettledRecording.set(result.unsettledRecording);
@@ -246,7 +246,7 @@ function GraphiteBenchmarkProducer({
       const draw = result.value;
       if (onSdkFrameSample && draw) {
         const submittedAt = performance.now();
-        onSdkFrameSample(pose.sdkContent, { pending, draw, submittedAt, recordAndSubmitMs: submittedAt - start });
+        onSdkFrameSample(pose.sdkContent, { pending, draw, submittedAt, recordAndSubmitMs: submittedAt - start, timings: result.timings });
       }
       if (onSdkSubmit) onSdkSubmit(pose.sdkContent);
       if (onProbeSubmitted && marker !== null && marker !== previousMarker) {

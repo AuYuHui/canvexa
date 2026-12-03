@@ -21,9 +21,9 @@ import {
   type SdkScene, type UiHitFailure,
 } from '@canvexa/react-native';
 import {
-  acceptsReconnect, acknowledgeDefinitionInstallation, carryUiHitPrograms, consumeDelivery, dragOffset,
-  emptyCanvasScene, emptyDragQueue, nearestReconnectPort, nextDragCommand, previewCanvasConnection, reconnectAutoPan, SceneHandoff,
-  sameCanvasSceneStamp, type CanvasTouchSession, type ConnectPreview, type Delivery,
+  acceptsReconnect, acknowledgeDefinitionInstallation, carryUiHitPrograms, consumeDelivery, decodeCanvasSceneSnapshot, dragOffset,
+  emptyCanvasScene, emptyDragQueue, encodeCanvasSceneSnapshot, nearestReconnectPort, nextDragCommand, previewCanvasConnection, reconnectAutoPan, SceneHandoff,
+  sameCanvasSceneStamp, type CanvasSceneSnapshotTransfer, type CanvasTouchSession, type ConnectPreview, type Delivery,
   type PreparedDefinitionInstallation, type SceneConnectionPort,
 } from '@canvexa/react-native/interaction';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -61,6 +61,7 @@ interface AuthorPublication {
 type AuthorUpdate = ({ readonly kind: 'publish'; readonly scene: SdkScene; readonly tool: ActiveCanvasTool | null;
   readonly extensionRevision: number } & AuthorPublication)
   | { readonly kind: 'activate-definition'; readonly request: number; readonly installId: number };
+type InitialPublication = { readonly snapshot: CanvasSceneSnapshotTransfer; readonly tool: ActiveCanvasTool | null; readonly extensionRevision: number };
 type DefinitionInstallation = PreparedDefinitionInstallation & { readonly request: number };
 interface PendingDefinition {
   readonly request: number;
@@ -128,8 +129,8 @@ export function useConsumerCanvas(width: number) {
     tool: null, toolSequence: 0, holdSequence: 0, extensionRevision: engine.extensionRevision,
     selectedConnection: null, editingRoute: null, reconnect: null, reconnectSequence: 0, connectSequence: 0 });
   const authorUpdates = useSharedValue<AuthorUpdate | null>(null);
-  const { slot: firstPublication, send: sendFirst, close: closeFirst } = useSceneHandoffMailbox<AuthorUpdate>();
-  const [startup] = useState(() => new SceneHandoff<AuthorUpdate>(sendFirst, undefined, {
+  const { slot: firstPublication, send: sendFirst, close: closeFirst } = useSceneHandoffMailbox<InitialPublication>();
+  const [startup] = useState(() => new SceneHandoff<InitialPublication>(sendFirst, undefined, {
     acknowledgeMs: 700, recoveryMs: 1500, query: () => {}, retry: sendFirst,
     stalled: () => setStatus('Initial canvas installation timed out'),
     failed: (_, stage, error) => setStatus(`${stage}: ${String(error)}`),
@@ -146,7 +147,7 @@ export function useConsumerCanvas(width: number) {
   useEffect(() => {
     const lifetime = startupLifetime.current;
     const epoch = ++lifetime.epoch;
-    if (!startup.stats.sent) startup.publishLatest(() => ({ kind: 'publish', scene: prepareCanvasScene(engine, { selectionTools: true }),
+    if (!startup.stats.sent) startup.publishLatest(() => ({ snapshot: encodeCanvasSceneSnapshot(prepareCanvasScene(engine, { selectionTools: true })),
       tool: engine.activeTool, extensionRevision: engine.extensionRevision }));
     return () => queueMicrotask(() => {
       if (lifetime.epoch !== epoch) return;
@@ -438,8 +439,7 @@ export function useConsumerCanvas(width: number) {
 
   useAnimatedReaction(() => ({ update: authorUpdates.get(), initial: firstPublication.get() }), ({ update: latest, initial }) => {
     'worklet';
-    const update = latest ?? initial?.value;
-    if (!update) return;
+    if (!latest && !initial) return;
     if (latest) authorUpdates.set(null);
     const current = state.get();
     if (initial) {
@@ -449,6 +449,16 @@ export function useConsumerCanvas(width: number) {
         return;
       }
     }
+    let update = latest;
+    if (!update && initial) {
+      try {
+        const { snapshot, ...metadata } = initial.value;
+        update = { kind: 'publish', scene: decodeCanvasSceneSnapshot(snapshot), ...metadata };
+      } catch {
+        return;
+      }
+    }
+    if (!update) return;
     let scene: SdkScene;
     let delivery: Delivery | undefined;
     if (update.kind === 'activate-definition') {

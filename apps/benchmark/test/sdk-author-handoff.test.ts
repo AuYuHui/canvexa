@@ -26,7 +26,7 @@ it('bootstraps with a full candidate and only builds a delta after its matching 
     transport.handoff.publishOrdered({ kind: 'replace', scene: scene(1), retainEditor: false });
     transport.handoff.publishLatest(() => publish(2));
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ serial: 1, value: { kind: 'replace', scene: scene(1) } });
+    expect(sent[0]).toMatchObject({ serial: 1, value: { kind: 'replace', snapshot: { stamp: scene(1).stamp } } });
     transport.consume({ serial: 1, stamp, appliedAt: Date.now(), applied: true }, 'direct');
     expect(sent[1]).toMatchObject({ serial: 2, value: { kind: 'delta', delta: { base: stamp, stamp: scene(2).stamp } } });
   } finally {
@@ -48,7 +48,7 @@ it('refreshes an expired matching delta once, then falls back to the coalesced s
     transport.recover(1, 0, 'expired-delta', 10_002);
     expect(sent).toHaveLength(2);
     transport.recover(1, 1, 'expired-delta', 10_003);
-    expect(sent[2]).toMatchObject({ serial: 1, value: { kind: 'replace', scene: scene(3) } });
+    expect(sent[2]).toMatchObject({ serial: 1, value: { kind: 'replace', snapshot: { stamp: scene(3).stamp } } });
     transport.consume({ serial: 1, stamp: scene(3).stamp, appliedAt: Date.now(), applied: true }, 'direct');
     expect(transport.handoff.stats.awaitingUI).toBe(0);
   } finally {
@@ -69,7 +69,7 @@ it.each([
   try {
     transport.handoff.publishLatest(() => publish(2, exerciseSnapshot));
     transport.recover(1, 0, reason, 10_001);
-    expect(sent[1]).toMatchObject({ serial: 1, value: { kind: 'replace', scene: scene(2) } });
+    expect(sent[1]).toMatchObject({ serial: 1, value: { kind: 'replace', snapshot: { stamp: scene(2).stamp } } });
   } finally {
     transport.handoff.stopRecovery();
     info.mockRestore();

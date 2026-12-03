@@ -168,6 +168,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
   const probe = usePresentationProbe();
   const { effectPhase, observeEffect } = useB10EffectProbe(probe.sample);
   const {
+    resourceLedger,
     frame, gesture, camera, navigateCamera, requestCameraPlayback, document, status, transferBusy, imageStatus, prepareMs, zoom, motionLabel, editor, selectedIds, gridEnabled,
     requestCamera, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
     groupPath, requestGroupEditing,
@@ -195,7 +196,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
   }, [cold]);
   const canExport = mode === 'export' || mode === 'advanced-paint' || mode === 'container-clips' || mode === 'svg'
     || mode === 'image-crop' || mode === 'path-edit';
-  const exports = useSdkExports(engine, tile, pinImages, canExport);
+  const exports = useSdkExports(engine, tile, pinImages, canExport, resourceLedger);
   const { stall, armed, report, onSubmit } = useSdkStall();
   const { onFrame: onTopologyFrame, summary } = useTopologyProbe(topologyProfile, topologyFixture);
   const b03 = useB03Probe(hasImageLoad, imageProfile);

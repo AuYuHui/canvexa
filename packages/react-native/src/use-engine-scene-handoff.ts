@@ -7,10 +7,12 @@ import { applyCanvasSceneDelta, canActivateCanvasScene, CANVAS_SCENE_DELTA_LIMIT
   prepareCanvasSceneDelta, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
 import { SceneHandoff } from './scene-handoff.js';
 import { useSceneHandoffMailbox } from './scene-handoff-mailbox.js';
+import { decodeCanvasSceneSnapshot, encodeCanvasSceneSnapshot, type CanvasSceneSnapshotTransfer } from './scene-snapshot-transfer.js';
+import { SceneResourceLifecycle } from './scene-resource-lifecycle.js';
 import { prepareCanvasScene } from './sdk-scene-prepare.js';
 import type { CanvasSceneOptions, SdkPreparationCache, SdkScene } from './sdk-scene-types.js';
 
-type Projection = { readonly scene: SdkScene } | { readonly delta: CanvasSceneDelta; readonly sentAt: number };
+type Projection = { readonly snapshot: CanvasSceneSnapshotTransfer } | { readonly delta: CanvasSceneDelta; readonly sentAt: number };
 type Receipt = { readonly serial: number; readonly stamp: SceneStamp; readonly applied: boolean };
 
 export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<CanvasSceneOptions, 'cache'> | undefined,
@@ -27,19 +29,26 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
   useEffect(() => { reporter.update(onFault); }, [onFault, reporter]);
   const cache = useRef<SdkPreparationCache>({ pictures: new Map(), strokes: new Map() });
   const [transport] = useState(() => {
+    const resources = new SceneResourceLifecycle();
     let base: SdkScene | null = null;
     let awaiting: { serial: number; scene: SdkScene; delta: boolean } | null = null;
+    const dispatch = (serial: number, scene: SdkScene, delta: CanvasSceneDelta | null) => {
+      const snapshot = delta ? undefined : encodeCanvasSceneSnapshot(scene);
+      resources.publish(serial, scene, snapshot);
+      if (delta) send({ serial, value: { delta, sentAt: Date.now() } });
+      else if (snapshot) send({ serial, value: { snapshot } });
+    };
     const handoff = new SceneHandoff<SdkScene>(({ serial, value }) => {
       const delta = base && prepareCanvasSceneDelta(base, value);
       awaiting = { serial, scene: value, delta: !!delta };
-      send({ serial, value: delta ? { delta, sentAt: Date.now() } : { scene: value } });
+      dispatch(serial, value, delta);
     }, undefined, {
       acknowledgeMs: 700, recoveryMs: 1500,
       query: (serial) => query.set(serial),
       retry: ({ serial, value }) => {
         if (awaiting?.serial !== serial) return;
         awaiting.delta = false;
-        send({ serial, value: { scene: value } });
+        dispatch(serial, value, null);
       },
       stalled: () => reporter.report('sceneHandoff', 'Scene installation acknowledgement timed out'),
       failed: (_serial, stage, error) => reporter.report(`sceneHandoff:${stage}`, String(error)),
@@ -50,16 +59,22 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       confirm(receipt: Receipt) {
         if (awaiting?.serial !== receipt.serial || !sameCanvasSceneStamp(awaiting.scene.stamp, receipt.stamp)) return;
         base = receipt.applied ? awaiting.scene : null;
+        resources.complete(receipt.serial, receipt.applied);
         awaiting = null;
         handoff.consume(receipt.serial);
       },
       recover(serial: number) {
         if (awaiting?.serial !== serial || !awaiting.delta) return;
         awaiting.delta = false;
-        send({ serial, value: { scene: awaiting.scene } });
+        try {
+          dispatch(serial, awaiting.scene, null);
+        } catch (error) {
+          reporter.report('sceneHandoff:recovery', String(error));
+        }
       },
       retire() {
         handoff.close();
+        resources.close();
         awaiting = null;
         base = null;
       },
@@ -78,8 +93,20 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       return;
     }
     const current = active.get();
-    const scene = 'scene' in value ? value.scene : current && !canvasSceneDeltaExpired(value.sentAt, Date.now(), CANVAS_SCENE_DELTA_LIMITS.ageMs)
-      ? applyCanvasSceneDelta(current, value.delta) : null;
+    if ('snapshot' in value && current && !canActivateCanvasScene(current.stamp, value.snapshot.stamp)) {
+      const receipt = { serial, stamp: value.snapshot.stamp, applied: false };
+      lastReceipt.set(receipt);
+      scheduleOnRN(confirm, receipt);
+      return;
+    }
+    let scene: SdkScene | null;
+    try {
+      scene = 'snapshot' in value ? decodeCanvasSceneSnapshot(value.snapshot)
+        : current && !canvasSceneDeltaExpired(value.sentAt, Date.now(), CANVAS_SCENE_DELTA_LIMITS.ageMs)
+          ? applyCanvasSceneDelta(current, value.delta) : null;
+    } catch {
+      return;
+    }
     if (!scene) {
       if (requestedSnapshot.get() !== serial) {
         requestedSnapshot.set(serial);

@@ -1,6 +1,10 @@
 export { acknowledgeDefinitionInstallation, type PreparedDefinitionInstallation } from './definition-installation.js';
 export { carryUiHitPrograms } from './ui-hit-runtime.js';
 export { SceneHandoff, type SceneHandoffEnvelope, type SceneHandoffRecovery } from './scene-handoff.js';
+export { SceneResourceLifecycle } from './scene-resource-lifecycle.js';
+export { CanvasResourceLedger, type CanvasResourceDescription, type CanvasResourceHolder, type CanvasResourceLease } from './resource-ledger.js';
+export { CANVAS_SNAPSHOT_TRANSFER_LIMITS, decodeCanvasSceneSnapshot, encodeCanvasSceneSnapshot,
+  type CanvasSceneSnapshotTransfer } from './scene-snapshot-transfer.js';
 export { applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canvasNodeTransformGuard, canvasSceneDeltaExpired, prepareCanvasSceneDelta,
   canActivateCanvasScene, emptyCanvasScene, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
 export { measureCanvasScenePayload } from './scene-payload.js';

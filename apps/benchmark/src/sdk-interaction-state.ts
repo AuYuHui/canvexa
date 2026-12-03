@@ -12,7 +12,7 @@ import { Easing } from 'react-native-reanimated';
 import { type SvgAction } from './sdk-svg-io';
 import { type TransferAction } from './sdk-transfer';
 import {
-  dragOffset, sameCanvasSceneStamp, type CanvasSceneDelta, type Delivery, type DragQueue,
+  dragOffset, sameCanvasSceneStamp, type CanvasSceneDelta, type CanvasSceneSnapshotTransfer, type Delivery, type DragQueue,
   type PreparedDefinitionInstallation,
 } from '@canvexa/react-native/interaction';
 import { acceptsReconnect, nearestReconnectPort, type ReconnectPreview } from '@canvexa/react-native/interaction';
@@ -68,12 +68,15 @@ export type AuthorUpdate =
   | { kind: 'fault'; scene: SdkScene };
 export type AuthorMessage = AuthorUpdate | { kind: 'activate-definition'; requestId: number; installId: number };
 type SceneReplacement = Extract<AuthorUpdate, { kind: 'replace' }>;
-export type AuthorWireMessage = AuthorMessage | Omit<SceneReplacement, 'kind' | 'scene'> & {
+type SnapshotMessage<Update> = Update extends AuthorUpdate ? Omit<Update, 'scene'> & { snapshot: CanvasSceneSnapshotTransfer } : never;
+export type AuthorWireMessage = Exclude<AuthorMessage, AuthorUpdate> | SnapshotMessage<AuthorUpdate> | Omit<SceneReplacement, 'kind' | 'scene'> & {
   kind: 'delta'; delta: CanvasSceneDelta; enqueuedAt: number; attempt: 0 | 1;
 };
 export type SnapshotRecoveryReason = 'expired-delta' | 'missed-baseline';
 export type AcknowledgementRoute = 'direct' | 'query' | 'redelivery';
-export type SceneAcknowledgement = { readonly serial: number; readonly stamp: SceneStamp; readonly appliedAt: number; readonly applied: boolean };
+export type SceneAcknowledgement = { readonly serial: number; readonly stamp: SceneStamp; readonly appliedAt: number; readonly applied: boolean;
+  readonly phases?: { readonly serializeMs: number; readonly transportAndMaterializeMs: number | null;
+    readonly decodeMs: number; readonly validateMs: number; readonly installAndActivateMs: number } };
 export type ProjectionProbe = 'normal' | 'expired-delta' | 'missing-ack';
 export const sceneStalledStatus = 'Scene confirmation pending · Editing paused';
 export type DefinitionInstallation = PreparedDefinitionInstallation & { readonly requestId: number };

@@ -12,7 +12,7 @@ export { CanvasSelectionToolbar, type CanvasSelectionToolbarProps } from './sele
 export { CanvasInspector, type CanvasInspectorProps } from './canvas-inspector.js';
 export { CanvasMiniMap, CanvasScrollbars, type CanvasMiniMapProps, type CanvasScrollbarsProps } from './camera-widgets.js';
 export { CANVAS_RULER_INSETS, drawCanvasRulers } from './canvas-rulers.js';
-export { recordGraphiteFrame, GRAPHITE_PENDING_LIMIT, type RecordingStage } from './graphite-recording.js';
+export { recordGraphiteFrame, GRAPHITE_PENDING_LIMIT, type RecordingStage, type RecordingTimings } from './graphite-recording.js';
 export { decodeCanvasImage } from './image-decode.js';
 export { createSkiaExportRenderer, type SkiaExportRendererOptions } from './sdk-export.js';
 export { registerCanvasShaderEffect } from './shader-effect.js';

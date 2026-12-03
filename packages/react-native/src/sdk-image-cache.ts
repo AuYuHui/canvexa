@@ -1,5 +1,6 @@
 import type { AssetRecord, CanvasDocument, Rect, SceneSnapshot, SceneStamp } from '@canvexa/core';
 import { ENCODED_IMAGE_BUDGET, EncodedImageBudget } from './encoded-image-budget.js';
+import type { CanvasResourceLedger, CanvasResourceLease } from './resource-ledger.js';
 
 const assetLimit = 128;
 export const IMAGE_CACHE_LIMITS = Object.freeze({ assets: assetLimit, bytes: 64 * 1024 * 1024, concurrent: 3 });
@@ -9,6 +10,7 @@ export type ImageLoadPriority = 'required' | 'prefetch';
 export interface ImageRequest {
   readonly key: string;
   readonly asset: AssetRecord;
+  readonly documentGeneration?: number;
 }
 
 export function imageKey(stamp: SceneStamp, asset: AssetRecord): string {
@@ -32,14 +34,14 @@ export function imageRequests(scene: SceneSnapshot, document: CanvasDocument, or
   for (const id of scene.imageAssetIds ?? []) {
     const asset = document.assets[id];
     const key = imageKey(scene.stamp, asset);
-    if ((!keys || keys.has(key)) && !requests.has(key)) requests.set(key, { key, asset });
+    if ((!keys || keys.has(key)) && !requests.has(key)) requests.set(key, { key, asset, documentGeneration: scene.stamp.documentGeneration });
   }
   const base = [...requests.values()];
   for (const key of new Set(originals)) {
     if (base.length >= assetLimit) break;
     const request = requests.get(key);
     if (request && hasDistinctThumbnail(request.asset)) {
-      base.push({ key: originalImageKey(key), asset: { ...request.asset, thumbnailUri: undefined } });
+      base.push({ ...request, key: originalImageKey(key), asset: { ...request.asset, thumbnailUri: undefined } });
     }
   }
   return base;
@@ -92,6 +94,8 @@ type Entry<T> = {
   failed?: 'source' | 'budget';
   budgetDenied?: boolean;
   published?: true;
+  cacheLease?: CanvasResourceLease;
+  exportLease?: CanvasResourceLease;
 };
 
 type RasterWaiter = { bytes: number; satisfy: (granted: boolean) => void };
@@ -136,6 +140,7 @@ export class ImageCache<T> {
       admitEncoded: ImageEncodedAdmission<T>, priority: ImageLoadPriority) => Promise<LoadedImage<T>>,
     private readonly publish: (snapshot: ImageSnapshot<T>) => void,
     private readonly limits: ImageCacheLimits = IMAGE_CACHE_LIMITS,
+    private readonly ledger?: CanvasResourceLedger,
   ) {
     this.#encoded = new EncodedImageBudget(limits.encodedBytes ?? ENCODED_IMAGE_BUDGET.bytes, limits.encodedWaitMs ?? ENCODED_IMAGE_BUDGET.waitMs);
   }
@@ -212,9 +217,14 @@ export class ImageCache<T> {
     this.#visibleKeys = visible;
     this.#omitted = omitted;
     for (const [key, entry] of this.#entries) {
-      if (wanted.has(key)) continue;
+      if (wanted.has(key)) {
+        this.#account(entry);
+        continue;
+      }
       this.#entries.delete(key);
       entry.controller?.abort();
+      entry.cacheLease?.release('image evicted');
+      entry.exportLease?.release('export no longer pins image');
       // Published images may still be referenced by a recorded frame. Retire the cache reference only.
       if (!entry.published) entry.result?.discard();
       this.#bytes -= entry.result?.bytes ?? 0;
@@ -236,6 +246,24 @@ export class ImageCache<T> {
     this.#settleWaiters();
     this.#start();
     if (changed) this.#report();
+  }
+
+  #account(entry: Entry<T>): void {
+    const documentGeneration = entry.request.documentGeneration;
+    const result = entry.result;
+    if (!this.ledger || !result || documentGeneration === undefined) return;
+    const identity = typeof result.image === 'object' && result.image !== null ? result.image : result;
+    const description = { kind: 'image' as const, owner: 'decode' as const, documentGeneration,
+      size: { source: 'estimated' as const, bytes: result.bytes } };
+    entry.cacheLease ??= this.ledger.retain(identity, description,
+      { runtime: 'rn', stage: 'prepared', purpose: 'image cache', documentGeneration });
+    if (this.#pin?.requests.has(entry.request.key)) {
+      entry.exportLease ??= this.ledger.retain(identity, description,
+        { runtime: 'export', stage: 'active', purpose: 'export image pin', documentGeneration });
+    } else if (entry.exportLease) {
+      entry.exportLease.release('export pin ended');
+      entry.exportLease = undefined;
+    }
   }
 
   get #prefetchRasterBudget(): number {
@@ -408,6 +436,7 @@ export class ImageCache<T> {
         entry.failed = 'budget';
       } else {
         entry.result = loaded;
+        this.#account(entry);
         this.#bytes += loaded.bytes;
         this.#peakRasterBytes = Math.max(this.#peakRasterBytes, this.#bytes + this.#reservedBytes - reserved);
         this.#maxDecodeMs = Math.max(this.#maxDecodeMs, loaded.decodeMs ?? 0);

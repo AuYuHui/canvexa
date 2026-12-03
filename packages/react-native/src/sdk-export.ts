@@ -113,10 +113,11 @@ async function rasterize(api: typeof Skia, frame: SdkRenderFrame, settings: Rast
 export interface SkiaExportRendererOptions {
   readonly pinImages: (requests: readonly ImageRequest[]) => ImagePin<SkImage> | null;
   readonly bootstrapImage?: (asset: AssetRecord) => SkImage | null;
+  readonly resourceLedger?: import('./resource-ledger.js').CanvasResourceLedger;
 }
 
 /** Creates a shared-budget Skia raster export worker for PNG, JPEG and WebP. */
-export function createSkiaExportRenderer({ pinImages, bootstrapImage }: SkiaExportRendererOptions): ExportRenderer {
+export function createSkiaExportRenderer({ pinImages, bootstrapImage, resourceLedger }: SkiaExportRendererOptions): ExportRenderer {
   return {
     id: 'skia-v3-raster', fonts: ['Skia platform default'], formats: ['png', 'jpeg', 'webp'],
     async render(snapshot, signal) {
@@ -124,6 +125,9 @@ export function createSkiaExportRenderer({ pinImages, bootstrapImage }: SkiaExpo
       running = true;
       let pin: ImagePin<SkImage> | null = null;
       let scene: SdkScene | undefined;
+      const { documentGeneration } = snapshot.stamp;
+      const lease = resourceLedger?.retain(snapshot, { kind: 'export', owner: 'rn', size: null, documentGeneration },
+        { runtime: 'export', stage: 'pending', purpose: 'frozen export snapshot', documentGeneration });
       try {
         const embedded = new Map<string, SkImage>();
         for (const asset of snapshot.assets) {
@@ -134,7 +138,8 @@ export function createSkiaExportRenderer({ pinImages, bootstrapImage }: SkiaExpo
           const key = imageKey(snapshot.stamp, asset);
           const distinct = hasDistinctThumbnail(asset);
           return { id: asset.id, request: distinct
-            ? { key: originalImageKey(key), asset: { ...asset, thumbnailUri: undefined } } : { key, asset } };
+            ? { key: originalImageKey(key), asset: { ...asset, thumbnailUri: undefined }, documentGeneration }
+            : { key, asset, documentGeneration } };
         });
         let images: Record<string, SkImage> = {};
         let missing: string[] = [];
@@ -150,6 +155,7 @@ export function createSkiaExportRenderer({ pinImages, bootstrapImage }: SkiaExpo
           imageAtlas: { images, thumbnails: {}, revision: 0, pending: 0, failed: missing.length, residentBytes: 0,
             peakInFlight: 0, elapsedMs: 0, maxDecodeMs: 0 } };
         const { width, height, region, scale, format, jpegQuality, webpQuality } = snapshot;
+        lease?.move({ runtime: 'export', stage: 'in-flight', purpose: 'frozen export snapshot', documentGeneration });
         const worker = runtime ??= createWorkletRuntime({ name: 'Canvexa export', enableEventLoop: true, enableNetworking: false });
         const bytes = await new Promise<Uint8Array>((resolve, reject) => {
           scheduleOnRuntime(worker, rasterize, Skia, frame, { width, height, region, scale, format, jpegQuality, webpQuality }, (data, failure) => {
@@ -163,7 +169,10 @@ export function createSkiaExportRenderer({ pinImages, bootstrapImage }: SkiaExpo
         try {
           if (scene) disposeExportScene(scene);
         } finally {
-          try { pin?.release(); } finally { running = false; }
+          try { pin?.release(); } finally {
+            lease?.release('export job ended');
+            running = false;
+          }
         }
       }
     },

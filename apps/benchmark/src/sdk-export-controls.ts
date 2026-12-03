@@ -17,10 +17,11 @@ const options = {
 
 export function useSdkExports(
   engine: CanvasEngine, tile: SkImage, pinImages: SkiaExportRendererOptions['pinImages'], enabled: boolean,
+  resourceLedger: SkiaExportRendererOptions['resourceLedger'],
 ) {
   const exporter = useMemo(() => enabled ? new CanvasExporter(createSkiaExportRenderer({
-    pinImages, bootstrapImage: (asset) => preloadedTile(asset) ? tile : null,
-  })) : null, [enabled, pinImages, tile]);
+    pinImages, resourceLedger, bootstrapImage: (asset) => preloadedTile(asset) ? tile : null,
+  })) : null, [enabled, pinImages, resourceLedger, tile]);
   const active = useRef<ExportJob | null>(null);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState('');

@@ -3,7 +3,7 @@ import {
   type Point, type PreparedDefinitionUpdate,
 } from '@canvexa/core';
 import { exampleCardVariants } from '@canvexa/example-card';
-import { useSceneHandoffMailbox } from '@canvexa/react-native';
+import { useSceneHandoffMailbox, type RecordingTimings } from '@canvexa/react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PixelRatio } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
@@ -16,8 +16,8 @@ import type { SdkFrameSample } from './hosts/graphite-host';
 import { useSdkCamera } from './sdk-camera';
 import {
   acknowledgeDefinitionInstallation, consumeDelivery, dragOffset, emptyDragQueue, nextDragCommand,
-  applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canActivateCanvasScene, canvasSceneDeltaExpired, emptyCanvasScene,
-  sameCanvasSceneStamp, type ImageCacheLimits,
+  applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canActivateCanvasScene, canvasSceneDeltaExpired, decodeCanvasSceneSnapshot, emptyCanvasScene,
+  sameCanvasSceneStamp, SceneResourceLifecycle, type ImageCacheLimits,
 } from '@canvexa/react-native/interaction';
 import { gridLevel } from './sdk-grid';
 import {
@@ -63,7 +63,8 @@ export function useSdkInteraction(
   const preparationCache = useRef<SdkPreparationCache>({ pictures: new Map(), strokes: new Map() });
   const prepare = useCallback(() => prepareWithCache(preparationCache.current), [prepareWithCache]);
   const [document, setDocument] = useState(engine.document);
-  const { atlas, status: imageStatus, requestOriginals, pinImages } = useSdkImages(engine, document, tile, imageBudgets);
+  const [resources] = useState(() => new SceneResourceLifecycle());
+  const { atlas, status: imageStatus, requestOriginals, pinImages } = useSdkImages(engine, document, tile, imageBudgets, false, resources.ledger);
   const [status, setStatus] = useState('');
   const [transferBusy, setTransferBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
@@ -101,7 +102,7 @@ export function useSdkInteraction(
     createAuthorHandoff(null, engine, sendPublication, (serial) => acknowledgementProbe.set(serial), (stalled) => {
       transportStalled.set(stalled);
       setStatus((previous) => stalled ? sceneStalledStatus : previous === sceneStalledStatus ? '' : previous);
-    }));
+    }, resources));
   const consumedPublication = useSharedValue<SceneAcknowledgement | null>(null);
   const dropNextAcknowledgement = useSharedValue(false);
   const requestedRecovery = useSharedValue<{ serial: number; attempt: 0 | 1 } | null>(null);
@@ -212,9 +213,10 @@ export function useSdkInteraction(
     write();
   }, [dropNextAcknowledgement, engine, handoff, lodRun, pausePublication, prepare, pressureTarget, producerHoldUntil, state]);
 
-  const reportProjectionSubmission = useCallback((documentRevision: number, delayMs: number, producerHolds: number, maxNativePending: number) => {
+  const reportProjectionSubmission = useCallback((documentRevision: number, delayMs: number, producerHolds: number,
+    maxNativePending: number, phases?: RecordingTimings) => {
     console.info('[Canvexa B07 projection]', JSON.stringify({ event: 'submitted', documentRevision, afterReleaseMs: delayMs,
-      producerHolds, maxNativePending }));
+      producerHolds, maxNativePending, phases }));
     setProjectionPressure('recovered');
   }, []);
 
@@ -227,7 +229,7 @@ export function useSdkInteraction(
       pressureTarget.set(null);
       state.set({ ...state.get(), locked: lodRun.get() !== null });
       scheduleOnRN(reportProjectionSubmission, target.documentRevision, sample.submittedAt - target.releasedAt,
-        target.producerHolds, maxNativePending);
+        target.producerHolds, maxNativePending, sample.timings);
       return;
     }
     pressureTarget.set({ ...target, maxNativePending,
@@ -385,8 +387,12 @@ export function useSdkInteraction(
         return;
       }
       const received = envelope.value;
+      const measure = 'pressure' in received && !!received.pressure;
+      let decodeMs = 0;
+      let validateMs = 0;
       let message: AuthorMessage;
       if (received.kind === 'delta') {
+        const started = measure ? performance.now() : 0;
         const now = Date.now();
         const expired = canvasSceneDeltaExpired(received.enqueuedAt, now, CANVAS_SCENE_DELTA_LIMITS.ageMs);
         const activeScene = state.get().scene;
@@ -400,11 +406,32 @@ export function useSdkInteraction(
           }
           return;
         }
+        if (measure) decodeMs = performance.now() - started;
         message = { kind: 'replace', scene, retainEditor: received.retainEditor, select: received.select, pressure: received.pressure };
+      } else if ('snapshot' in received) {
+        const { snapshot, ...update } = received;
+        const started = measure ? performance.now() : 0;
+        if (!canActivateCanvasScene(state.get().scene.stamp, snapshot.stamp)) {
+          publication.set(null);
+          const acknowledgement = { serial: envelope.serial, stamp: state.get().scene.stamp, appliedAt: Date.now(), applied: false };
+          consumedPublication.set(acknowledgement);
+          scheduleOnRN(consumePublication, acknowledgement, 'direct');
+          return;
+        }
+        if (measure) validateMs = performance.now() - started;
+        try {
+          message = { ...update, scene: decodeCanvasSceneSnapshot(snapshot) };
+          if (measure) decodeMs = performance.now() - started - validateMs;
+        } catch {
+          publication.set(null);
+          // Keep the active content and let the same-serial recovery path request one fresh delivery.
+          return;
+        }
       } else {
         message = received;
       }
       let applied = false;
+      const installStarted = measure ? performance.now() : 0;
       try {
         const before = state.get();
         let update: AuthorUpdate;
@@ -464,7 +491,9 @@ export function useSdkInteraction(
         dispatch({ ...current, scene: update.scene, drag, moved, selection, groupScope, layout, controlIndex, revision: current.revision + 1 });
         applied = true;
       } finally {
-        const acknowledgement = { serial: envelope.serial, stamp: state.get().scene.stamp, appliedAt: Date.now(), applied };
+        const acknowledgement: SceneAcknowledgement = { serial: envelope.serial, stamp: state.get().scene.stamp, appliedAt: Date.now(), applied,
+          ...(measure ? { phases: { serializeMs: envelope.serializeMs, transportAndMaterializeMs: envelope.transportAndMaterializeMs,
+            decodeMs, validateMs, installAndActivateMs: performance.now() - installStarted } } : {}) };
         consumedPublication.set(acknowledgement);
         if (publication.get()?.serial === envelope.serial) publication.set(null);
         if (dropNextAcknowledgement.get()) {
@@ -531,6 +560,7 @@ export function useSdkInteraction(
   });
 
   return {
+    resourceLedger: resources.ledger,
     frame, gesture, camera, navigateCamera, requestCameraPlayback, document, status, transferBusy, imageStatus, prepareMs, zoom, motionLabel, editor, selectedIds, gridEnabled,
     requestCamera, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
     groupPath, requestGroupEditing,
