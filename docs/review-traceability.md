@@ -18,3 +18,7 @@
 | R12 数值、布局、导出、语义 | §7–8、§13、§16 | REV-19/20 | IMPLEMENTED · [仿射与重建逻辑](../packages/core/test/core.test.mjs) | 极端数值域的运行证据、布局编辑事务、导出快照与资源 pin、真实读屏焦点 |
 
 原位编辑、呈现等平台能力以各自 WP 的设备和支持模式为准。当前尚无覆盖整行退出范围的 VERIFIED 记录。
+
+- R01／R02／R04 增补轻量启动、同队列稀疏及紧凑全量、失败后保持旧版本、安装确认，以及 Android B07 过期基线与丢确认恢复。实际呈现及既定全链路退出条件继续核对。[场景交接](architecture/scene-handoff.md) · [B07 分段](wp/WP11/P0/h2-transfer-profile.md)
+- R08／R12 增补应用层场景、Picture、图像和冻结导出 pin 的持有与退出用例。驱动释放、原生宿主与历史快照等联合账本仍不完整。[生命周期](architecture/resource-lifecycle.md) · [H1 验收](wp/WP11/P0/h1-acceptance.md)
+- R10／R11 已复验 Android B07 分段及目标窗口读回、独立 Android Release 归档消费和真机默认 CanvasView 同进程生命周期。受控 CanvasView 保存重载已由模拟器复验。双端实际有效帧继续按 REV-17/18 验收。[H1 独立消费](wp/WP11/P0/h1-acceptance.md) · [H2 真机](wp/WP11/P0/h2-transfer-profile.md)

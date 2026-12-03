@@ -53,6 +53,8 @@ Android 进程冷启 5 次，加载到正常画面 284–339 ms，首次条纹�
 
 ## 里程碑签收
 
+H1–H2 最新候选保留完整场景和现有三层 Graphite 路径。Android B02 四轮后静置的 Native Heap Alloc 净增 29,458 KiB。Android B07 全量提交诊断在独立与混合负载的六次样本中为 772–830 ms，独立轮均读回目标 stamp。Android 同进程混合负载完成 30 分钟，最终 PSS 净增 123,672 KiB，H1-02 为 FAIL。iOS 真机运行及双端首个有效实际呈现保持 BLOCKED。[场景交接](../architecture/scene-handoff.md) · [资源契约](../architecture/resource-lifecycle.md) · [H1 验收](../wp/WP11/P0/h1-acceptance.md) · [B07 分段记录](../wp/WP11/P0/h2-transfer-profile.md)
+
 M0 技术准入、M1 纵向闭环及 M2 SDK 发布沿用各自的发布证据。M0 仍缺关联输入与有效内容的呈现证据及设备资源预算。M1 仍缺 B05 双端完整逐帧与输入法验收。M2 还依赖 M0/M1、性能与长稳门槛、独立 Release 消费和 WP17.P0 签收。阶段性真机证据进入 WP01，历史模拟器证据保持原记录。[M0](../wp/WP01/P0/acceptance.md) · [M1](../profiles/m1.md) · [M2](p0.md)
 
 ## 代码行数

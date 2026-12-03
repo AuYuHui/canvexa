@@ -56,3 +56,5 @@ Android API 35 真机的同一 **Mixed scene** 对四个边界各执行一次注
 **M0 真机验收待完成。** 生产宿主已选定为 `SkiaGraphiteView`。当前已有 B01 双端真机双宿主对照、Android 真实软键盘提交和四阶段诊断恢复，以及 iPhone 按实际呈现退出编辑。剩余门槛见上表。[复现步骤](reproduction.md)
 
 2026-12-03 架构强化复测新增双端 B02/B06 观测、B05 交接与 B10 进程冷启结果。Android 长稳因资源增长与场景未就绪失败，B07 的全量恢复仍高于 1 秒，M0 保持 BLOCKED。[当前验收记录](../../../releases/architecture-hardening.md)
+
+H1–H2 最新 `a2530e4` 在 Android 验证 B02 完整首帧与同进程二十轮。B07 的独立和混合全量提交诊断样本均低于 1 秒，独立样本匹配目标版本的窗口读回。Android 混合长稳因最终 PSS 净增超标为 FAIL，iOS 同候选实机运行保持 BLOCKED。M0 保持 BLOCKED。[H1 资源与长稳](../../WP11/P0/h1-acceptance.md) · [H2 B07 分段](../../WP11/P0/h2-transfer-profile.md)

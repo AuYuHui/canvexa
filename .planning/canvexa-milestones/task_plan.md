@@ -133,3 +133,4 @@
 - iPhone B02 五轮 drawable P95 均为 25.004 ms。B06 队列深度 1 与 2 的 P95 接近。Android B07 普通和丢确认恢复降低至约 390 ms，刻意走全量恢复仍为 2.423 s。
 - Android 混合长稳约 12 分钟后无法继续正常推进。显式退役场景、缓存和交接队列后，独立 B02/B03 的反复挂载仍复现 Native Heap 增长。B05 连续逐帧与 B10 真机完整重置矩阵也未满足。M0、M1、M2 保持 BLOCKED。[实现、检查和原始证据](../../docs/releases/architecture-hardening.md)
 - P0 的 15 个 FUNC 分组与 P1 的 18 个发布条目已根据 Leafer 和 xyflow 官方行为逐项核对，所有新增范围继续冻结。[功能审计](../../docs/releases/leafer-xyflow-audit.md)
+- H1–H2 在 `970620b` 基线上接入轻量启动、紧凑全量快照和部分 Ledger。`a2530e4` 的 Android B02 四次退出静置后净增约 29 MiB，B07 独立全量提交为 772／830 ms。Android 同进程混合负载完成 30 分钟，最终 PSS 净增 123,672 KiB，H1-02 为 FAIL。iOS 真机与实际呈现继续 BLOCKED，H3 正式迁移门槛未满足，M0、M1、M2 保持 BLOCKED。[H1](../../docs/wp/WP11/P0/h1-acceptance.md) · [H2](../../docs/wp/WP11/P0/h2-transfer-profile.md)
