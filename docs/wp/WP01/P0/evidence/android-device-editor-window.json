@@ -1,0 +1,96 @@
+{
+  "recordedAt": "2026-12-03T05:29:03+00:00",
+  "device": {
+    "model": "23049RAD8C",
+    "osVersion": "15",
+    "api": 35,
+    "gpu": "Adreno 725"
+  },
+  "configuration": "Release",
+  "apkSha256": "2910c1631ab8d69330d38c1c20e0c8b0a773a4096e92a18c94dee1e154de0b03",
+  "fixture": "M1 SDK",
+  "input": {
+    "nativeImeVisible": true,
+    "inputMethod": "com.sohu.inputmethod.sogou.xiaomi",
+    "draft": "Source card Android Device",
+    "submit": "Physical device soft IME action tapped",
+    "editorRemoved": true,
+    "revisionAfterReload": 2
+  },
+  "observation": "Matching canvas TextureView and application window buffer pixels",
+  "events": [
+    {
+      "event": "prepared-scene",
+      "documentRevision": 1,
+      "sceneRevision": 1,
+      "pictureBuilds": 7,
+      "strokeBuilds": 0,
+      "visualPictureBuilds": 6,
+      "visualPicturesReused": 0,
+      "policyPicturesReused": 0
+    },
+    {
+      "event": "window-scene-observed",
+      "documentId": "m1-graphite",
+      "documentGeneration": 2,
+      "documentRevision": 1,
+      "sceneRevision": 1,
+      "registryRevision": 2,
+      "metricsRevision": 0,
+      "id": 1,
+      "attempt": 2,
+      "textureReadbackMs": 2.435729,
+      "windowCopyMs": 2.743385,
+      "requestMs": 68.59468698501587
+    },
+    {
+      "event": "prepared-scene",
+      "documentRevision": 2,
+      "sceneRevision": 2,
+      "pictureBuilds": 3,
+      "strokeBuilds": 0,
+      "visualPictureBuilds": 2,
+      "visualPicturesReused": 4,
+      "policyPicturesReused": 0
+    },
+    {
+      "event": "window-scene-observed",
+      "documentId": "m1-graphite",
+      "documentGeneration": 2,
+      "documentRevision": 2,
+      "sceneRevision": 2,
+      "registryRevision": 2,
+      "metricsRevision": 0,
+      "id": 2,
+      "routeEpoch": 1,
+      "attempt": 2,
+      "textureReadbackMs": 1.011667,
+      "windowCopyMs": 1.266354,
+      "requestMs": 69.30713605880737
+    },
+    {
+      "event": "prepared-scene",
+      "documentRevision": 2,
+      "sceneRevision": 1,
+      "pictureBuilds": 7,
+      "strokeBuilds": 0,
+      "visualPictureBuilds": 6,
+      "visualPicturesReused": 0,
+      "policyPicturesReused": 0
+    },
+    {
+      "event": "window-scene-observed",
+      "documentId": "m1-graphite",
+      "documentGeneration": 3,
+      "documentRevision": 2,
+      "sceneRevision": 1,
+      "registryRevision": 2,
+      "metricsRevision": 0,
+      "id": 3,
+      "attempt": 2,
+      "textureReadbackMs": 1.644271,
+      "windowCopyMs": 3.045156,
+      "requestMs": 61.09807300567627
+    }
+  ]
+}

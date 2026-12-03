@@ -3,9 +3,9 @@ import { connectorBounds, connectorDecorations, connectorLabelAppearance, connec
 import { isCustomConnectorRouteKey, prepareConnectorRoute, type ConnectorGroupRoute, type ConnectorRouteBoundary,
   type ConnectorRouteDefinition } from './connector-route.js';
 import { isConnector, MAX_DEPTH, type elementLocks } from './document.js';
-import { createLayoutResolver, flowsIn } from './layout.js';
+import { createLayoutResolver, flowsIn, type LayoutRegistry } from './layout.js';
 import { equalTransform, identity, multiply, point, rectangle, transform, transformBounds, transformPoint } from './math.js';
-import { connectorProps, normalizeStrokePath, type Definitions } from './registry.js';
+import { connectorProps, normalizeStrokePath } from './registry.js';
 import { shapeBounds } from './shape.js';
 import type {
   ConnectorAnchor, ConnectorDecorations, DrawInstruction, ElementRecord, Endpoint, Matrix2D, Point, Rect,
@@ -121,10 +121,9 @@ function projectNormal([a, b, c, d]: Matrix2D, [x, y]: Point): Point {
   return point([nx / length, ny / length], 'world port normal');
 }
 
-interface ProjectInput {
+interface ProjectInput extends LayoutRegistry {
   elements: Readonly<Record<string, ElementRecord>>;
   assets: Readonly<Record<string, AssetRecord>>;
-  definitions: Definitions;
   connectorRoutes: ReadonlyMap<string, ConnectorRouteDefinition>;
   generations: ReadonlyMap<string, number>;
   locks: ReturnType<typeof elementLocks>;
@@ -139,7 +138,8 @@ function checkLocalPoint([x, y]: Point, bounds: Rect | null) {
     'INVALID_GEOMETRY', 'Draw instruction exceeds its declared bounds');
 }
 
-export function projectScene({ elements, assets, definitions, connectorRoutes, generations, locks, hiddenByCollapse, measurements, stamp, canPrune }: ProjectInput) {
+export function projectScene({ elements, assets, definitions, connectorRoutes, layoutPlugins, effectPlugins, generations, locks,
+  hiddenByCollapse, measurements, stamp, canPrune }: ProjectInput) {
   const children = new Map<string | null, ElementRecord[]>();
   const orderedIds: string[] = [];
   const connectors: ElementRecord[] = [];
@@ -162,7 +162,7 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, g
       check(siblings[i].order !== siblings[i - 1].order, 'INVALID_ORDER', 'Sibling order keys must be unique');
     }
   }
-  const layoutResolver = createLayoutResolver(elements, definitions, ({ id }) => measurements.get(id), MAX_DEPTH, children);
+  const layoutResolver = createLayoutResolver(elements, { definitions, layoutPlugins, effectPlugins }, ({ id }) => measurements.get(id), MAX_DEPTH, children);
 
   const visit = (parentId: string | null, depth: number) => {
     const siblings = children.get(parentId);
@@ -265,10 +265,12 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, g
       const hasLockedDescendant = locks.ancestors.has(id);
       resolved[id] = Object.freeze({
         ...prepared, draw: draws, id, parentId, elementGeneration, worldMatrix, worldBounds,
+        ...(available && definition.inspector ? { inspector: definition.inspector } : {}),
         ...(available && definition.runtimeHit ? { runtimeHit: definition.runtimeHit } : {}),
         ...(available && definition.nativeInput ? { nativeInput: definition.nativeInput } : {}),
         ...(layoutMatrix ? { layoutMatrix } : {}),
         ...(layoutDragDisabled ? { layoutDragDisabled: true } : {}),
+        ...(layoutResolver.usedFallback(id) ? { layoutPluginUnavailable: true } : {}),
         ...(locked ? { locked: true } : {}),
         ...(hasLockedDescendant ? { hasLockedDescendant: true } : {}),
         ...(worldClipBounds ? { worldClipBounds } : {}),

@@ -25,6 +25,13 @@ xcodebuild -workspace CanvexaBenchmark.xcworkspace -scheme CanvexaBenchmark \
   ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build
 ```
 
+如果预构建 React Native Core 的网络探测失败，CocoaPods 可能回退到源码构建。预构建 Expo 框架仍会在启动时查找 `React.framework`。本地 Release 复现可以使用与锁定 React Native 版本一致的原始发布缓存，并确认生成的 `.app/Frameworks` 包含 `React.framework`。
+
+```sh
+cached_core="$PWD/Pods/ReactNativeCore-artifacts/reactnative-core-0.88.1-release.tar.gz"
+RCT_TESTONLY_RNCORE_TARBALL_PATH="$cached_core" pod update React-Core-prebuilt --no-repo-update
+```
+
 Android Release APK 可在生成原生工程后构建。下面以 ARM64 为运行目标。
 
 ```sh
@@ -59,3 +66,31 @@ APK 位于 `apps/benchmark/android/app/build/outputs/apk/release/app-release.apk
 9. 重新进入 **M1 SDK**，点连线中部的 **Depends on**，确认连线和标签框高亮、文档仍为 Revision 1。点空白清除高亮后拖动 Source card，核对标签位置随连线移动。撤销拖拽，再次点选标签并保存重载，确认原位置和箭头恢复且高亮已清除。 [标签、箭头与点选回归](../../../profiles/m1.md#标签箭头与点选回归)
 10. 点选 **Depends on** 后，拖动 Target card 入端手柄至 Alternate card 入端。相容时预览为绿色，松手提交一次。撤销后将同一手柄拖至 Source card 的输出端，确认预览为红色且松手恢复原连线。源端可同样拖至 Alternate card 的输出端。 [拖拽重接回归](../../../profiles/m1.md#拖拽重接回归)
 11. 在 iPhone 真机安装签名 Release 后，以 `--canvexa-probe-editor-handoff` 替换第 8 步的启动参数。诊断在前台打开 Source card 的 TextInput，使用预置文本，在收到实际焦点后调用 blur。对照顺序为 `editor-focused`、`drawable-scene-presented` 及 `editor-overlay-removed`。呈现样本须关联同一 `routeEpoch`、场景 `2:2`、当前 Surface／GPU 代际和有效 Metal 呈现时刻，且 `editorRetired` 为 `true`。单独用键盘 **Done** 验收真实输入与交接期间的覆盖连续性。
+
+## B01 真机固定回放
+
+iPhone 安装签名 Release 并解锁后，在仓库根目录运行以下命令。默认交替两种宿主的顺序，每种采集五次。每次均使用与 **Run 25 s** 相同的相机回放。输出包含每次原生录制日志、压缩后的 drawable 时间序列，以及逐次、最差一次和合并分布。
+
+```sh
+python3 apps/benchmark/tools/record-ios-b01.py --device "$CANVEXA_IPHONE" --output "$CANVEXA_B01_OUT"
+```
+
+Android 安装 Release 后打开 **B01 Basic**，先确认目标宿主已被选中。开始 32 s trace 后立即点 **Run 25 s**，等设备完成录制再拉取文件。
+
+```sh
+adb -s "$CANVEXA_ANDROID" shell perfetto --background-wait --txt -c - \
+  -o /data/misc/perfetto-traces/canvexa-b01.pftrace <<'TRACE'
+buffers { size_kb: 16384 fill_policy: RING_BUFFER }
+data_sources { config { name: "android.surfaceflinger.frametimeline" } }
+duration_ms: 32000
+TRACE
+```
+
+回放结束并完成 trace 写盘后执行以下命令。
+
+```sh
+adb -s "$CANVEXA_ANDROID" pull /data/misc/perfetto-traces/canvexa-b01.pftrace
+adb -s "$CANVEXA_ANDROID" shell 'logcat -d --pid "$(pidof dev.canvexa.benchmark)" -v epoch' | rg 'Canvexa M0.*replay'
+```
+
+Trace Processor 的 `clock_snapshot` 中，按 `REALTIME` 行的 `ts + (日志时间戳 - clock_value)` 转换回放起点，切出第 5 至第 25 秒。以 `actual_frame_timeline_slice` 的应用 `MainActivity` 层 `display_frame_token` 连接到 SurfaceFlinger 的 display slice，取区间内不同 token 的 `ts + dur`。应用窗口层样本与画布真实内容的关联、触摸、冷态仍分开验收。[真机 B01 样本](../../../profiles/b01.md)

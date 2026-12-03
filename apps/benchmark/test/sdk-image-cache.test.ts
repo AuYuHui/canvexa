@@ -203,3 +203,73 @@ test('fits and crops in source pixels while keeping author bounds stable', () =>
     [100, 40, 200, 100], [10, 20, 100, 100],
   ]);
 });
+
+test('warms only one thumbnail at a time, publishes on promotion and preserves an urgent slot', async () => {
+  const jobs: { key: string; priority: string; done: (image: LoadedImage<string>) => void }[] = [];
+  const frames: ImageSnapshot<string>[] = [];
+  const cache = new ImageCache<string>((asset, _signal, _raster, _encoded, priority) => new Promise((done) =>
+    jobs.push({ key: asset.id, priority, done })), (frame) => frames.push(frame), { assets: 8, bytes: 256, concurrent: 3 });
+  const request = (key: string) => ({ key, asset: { id: key, contentId: key, uri: 'asset:large/' + key, thumbnailUri: 'asset:thumb/' + key, version: 1 } });
+  const a = request('a'), b = request('b'), c = request('c'), d = request('d');
+  cache.sync([a], [b, c]);
+  expect(jobs.map(({ key, priority }) => [key, priority])).toEqual([['a', 'required'], ['b', 'prefetch']]);
+  cache.sync([a, d], [b, c]);
+  expect(jobs[2]).toMatchObject({ key: 'd', priority: 'required' });
+  const before = frames.at(-1)?.visibleRevision;
+  jobs[1].done({ image: 'warm', bytes: 16, thumbnail: true, discard: vi.fn() });
+  await Promise.resolve();
+  expect(frames.at(-1)).toMatchObject({ visibleRevision: before, images: {}, prefetch: { ready: 1, bytes: 16, hits: 0 } });
+  cache.sync([a, d, b], []);
+  expect(frames.at(-1)).toMatchObject({ images: { b: 'warm' }, thumbnails: { b: true }, prefetch: { hits: 1 } });
+  expect(jobs.filter(({ key }) => key === 'b')).toHaveLength(1);
+});
+
+test('cancels stale forecasts and discards a late decode without publishing the result', async () => {
+  const { cache, request, requests, frames } = loader({ assets: 5, bytes: 128, concurrent: 3 });
+  const candidate = request('candidate');
+  cache.sync([], [{ ...candidate, asset: { ...candidate.asset, thumbnailUri: 'asset:thumb' } }]);
+  expect(requests).toHaveLength(1);
+  cache.sync([]);
+  expect(requests[0].signal.aborted).toBe(true);
+  const discard = vi.fn();
+  requests[0].resolve({ image: 'late', bytes: 8, thumbnail: true, discard });
+  await Promise.resolve();
+  expect(discard).toHaveBeenCalledOnce();
+  expect(frames.at(-1)).toMatchObject({ images: {}, prefetch: { ready: 0, cancelled: 1 } });
+});
+
+test('retires resident speculative pixels before refusing a required raster reservation', async () => {
+  const frames: ImageSnapshot<string>[] = [];
+  const dispose = vi.fn();
+  const cache = new ImageCache<string>(async (asset, _signal, admit, _encoded, priority) => {
+    const bytes = priority === 'prefetch' ? 12 : 120;
+    const image = await admit(bytes, async () => ({ image: asset.id, bytes, thumbnail: priority === 'prefetch', discard: dispose }));
+    if (!image) throw new Error('No raster');
+    return image;
+  }, (frame) => frames.push(frame), { assets: 8, bytes: 128, concurrent: 3 });
+  const asset = (key: string) => ({ key, asset: { id: key, contentId: key, version: 1, uri: 'asset:' + key, thumbnailUri: 'asset:thumb/' + key } });
+  cache.sync([], [asset('forecast')]);
+  await vi.waitFor(() => expect(frames.at(-1)?.prefetch?.ready).toBe(1));
+  cache.sync([asset('urgent')], [asset('forecast')]);
+  await vi.waitFor(() => expect(frames.at(-1)).toMatchObject({ images: { urgent: 'urgent' }, failed: 0, residentBytes: 120,
+    peakRasterBytes: 120, prefetch: { ready: 0, bytes: 0 } }));
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+test('excludes visible source fallbacks from the speculative thumbnail budget', async () => {
+  const { cache, request, requests, frames } = loader({ assets: 5, bytes: 128, concurrent: 3 });
+  const candidate = request('candidate');
+  const withThumbnailUri = { ...candidate, asset: { ...candidate.asset, thumbnailUri: 'asset:thumb' } };
+  cache.sync([withThumbnailUri]);
+  requests[0].resolve({ image: 'fallback', bytes: 8, discard: vi.fn() });
+  await Promise.resolve();
+  expect(frames.at(-1)?.images).toEqual({ candidate: 'fallback' });
+  cache.sync([], [withThumbnailUri]);
+  expect(frames.at(-1)).toMatchObject({ images: {}, residentBytes: 0, prefetch: { ready: 0, bytes: 0 } });
+  cache.sync([], [withThumbnailUri]);
+  const discard = vi.fn();
+  requests[1].resolve({ image: 'fallback', bytes: 8, discard });
+  await Promise.resolve();
+  expect(discard).toHaveBeenCalledOnce();
+  expect(frames.at(-1)).toMatchObject({ images: {}, residentBytes: 0, prefetch: { ready: 0, bytes: 0 } });
+});

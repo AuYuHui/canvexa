@@ -1,0 +1,296 @@
+{
+  "platform": "ios",
+  "simulator": "iPhone 18 Pro Max Simulator, iOS 27.0",
+  "configuration": "Release",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "recordedAt": "2026-12-03T04:41:44+00:00",
+  "artifact": {
+    "kind": "Hermes main.jsbundle",
+    "sha256": "0c959c9a18603deafd9d57ba8ee1d67447c1c88b853091650a6fbbea5e19d97b"
+  },
+  "fixture": {
+    "documentNodes": 10000,
+    "effectLayers": 8,
+    "encodedBudgetBytes": 147456,
+    "animationIntervalFloorMillis": 320
+  },
+  "pressureRun": [
+    {
+      "event": "demand",
+      "quality": "pressure",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 2143773116.6666672,
+      "loggedElapsedMillis": 0
+    },
+    {
+      "event": "draw",
+      "imageDraws": 4,
+      "originalDraws": 0,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 0
+    },
+    {
+      "event": "media-frame",
+      "revision": 9,
+      "readyAssets": 2,
+      "updatedAssets": [
+        "gif"
+      ],
+      "constrained": true,
+      "at": 2143773567.769125,
+      "loggedElapsedMillis": 446
+    },
+    {
+      "event": "demand",
+      "quality": "saturated",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 1,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.01171875
+      },
+      "sampledAt": 2143773600.0000005,
+      "loggedElapsedMillis": 480
+    },
+    {
+      "event": "media-frame",
+      "revision": 10,
+      "readyAssets": 2,
+      "updatedAssets": [
+        "gif"
+      ],
+      "constrained": true,
+      "at": 2143774201.085958,
+      "loggedElapsedMillis": 1080
+    },
+    {
+      "event": "media-frame",
+      "revision": 11,
+      "readyAssets": 2,
+      "updatedAssets": [
+        "webp"
+      ],
+      "constrained": true,
+      "at": 2143774234.245583,
+      "loggedElapsedMillis": 1113
+    },
+    {
+      "event": "demand",
+      "quality": "recovering",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 2143774533.3333337,
+      "loggedElapsedMillis": 1413
+    },
+    {
+      "event": "media-frame",
+      "revision": 12,
+      "readyAssets": 2,
+      "updatedAssets": [
+        "gif"
+      ],
+      "constrained": true,
+      "at": 2143774535.08625,
+      "loggedElapsedMillis": 1414
+    },
+    {
+      "event": "demand",
+      "quality": "normal",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 2,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 2143774716.6666672,
+      "loggedElapsedMillis": 1601
+    },
+    {
+      "event": "draw",
+      "imageDraws": 4,
+      "originalDraws": 2,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 1668
+    }
+  ],
+  "constrainedMediaPublications": {
+    "gif": 3,
+    "webp": 1
+  },
+  "constrainedGifIntervalsMillis": [
+    633.3,
+    334.0
+  ],
+  "staticPixelCrop": [
+    48,
+    390,
+    1272,
+    837
+  ],
+  "effectPixelCrop": [
+    48,
+    1209,
+    1272,
+    1335
+  ],
+  "changedPixels": {
+    "staticSaturatedVsNormal": 198955,
+    "staticRecoveredVsNormal": 0,
+    "effectsSaturatedVsNormal": 0,
+    "effectsRecoveredVsNormal": 0
+  },
+  "authorEdit": {
+    "event": "author-edit",
+    "label": "Mark B",
+    "quality": "saturated",
+    "revision": 6,
+    "at": 2143816780.626166,
+    "latestSampledQualityAtEdit": {
+      "event": "demand",
+      "quality": "saturated",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.01171875
+      },
+      "sampledAt": 2143815916.666667
+    },
+    "reloadedStatus": "Mark B · Revision 6",
+    "pressureWindow": [
+      {
+        "event": "demand",
+        "quality": "pressure",
+        "required": 2,
+        "prefetch": 0,
+        "originals": 0,
+        "pressure": {
+          "nativePending": 1,
+          "stagingWaiting": 1,
+          "visiblePending": 0,
+          "rasterRatio": 0.030029296875
+        },
+        "sampledAt": 2143815433.3333335,
+        "loggedElapsedMillis": 0
+      },
+      {
+        "event": "demand",
+        "quality": "saturated",
+        "required": 2,
+        "prefetch": 0,
+        "originals": 0,
+        "pressure": {
+          "nativePending": 0,
+          "stagingWaiting": 1,
+          "visiblePending": 0,
+          "rasterRatio": 0.01171875
+        },
+        "sampledAt": 2143815916.666667,
+        "loggedElapsedMillis": 480
+      },
+      {
+        "event": "author-edit",
+        "label": "Mark B",
+        "quality": "saturated",
+        "revision": 6,
+        "at": 2143816780.626166,
+        "loggedElapsedMillis": 1343
+      },
+      {
+        "event": "demand",
+        "quality": "saturated",
+        "required": 2,
+        "prefetch": 0,
+        "originals": 0,
+        "pressure": {
+          "nativePending": 1,
+          "stagingWaiting": 0,
+          "visiblePending": 0,
+          "rasterRatio": 0.030029296875
+        },
+        "sampledAt": 2143817694.2890422,
+        "loggedElapsedMillis": 2248
+      },
+      {
+        "event": "demand",
+        "quality": "recovering",
+        "required": 2,
+        "prefetch": 0,
+        "originals": 0,
+        "pressure": {
+          "nativePending": 0,
+          "stagingWaiting": 0,
+          "visiblePending": 0,
+          "rasterRatio": 0.030029296875
+        },
+        "sampledAt": 2143817950.0000007,
+        "loggedElapsedMillis": 2499
+      },
+      {
+        "event": "demand",
+        "quality": "normal",
+        "required": 2,
+        "prefetch": 0,
+        "originals": 2,
+        "pressure": {
+          "nativePending": 0,
+          "stagingWaiting": 0,
+          "visiblePending": 0,
+          "rasterRatio": 0.030029296875
+        },
+        "sampledAt": 2143818133.3333337,
+        "loggedElapsedMillis": 2700
+      }
+    ]
+  },
+  "ui": {
+    "initialMedia": "GIF ready · WebP ready",
+    "initialTier": "Images 4 · Originals 2 · Placeholders 0",
+    "afterPressure": "Images 4 · Originals 2 · Placeholders 0",
+    "edited": "Mark B · Revision 2",
+    "reloaded": "Mark B · Revision 2",
+    "undo": "Mark B · Revision 4"
+  },
+  "captures": {
+    "normal": {
+      "file": "ios-b07-mixed-normal.png",
+      "sha256": "c487a8a97a4dfd404f9aa4c38ead95da72c57028abe69afa1d086dd3d5cf0d95"
+    },
+    "saturated": {
+      "file": "ios-b07-mixed-saturated.png",
+      "sha256": "86f27a0aa31134aa0be5f26373e7c2ad09d76453bb2080f0c724f7d17e2fbca0"
+    },
+    "recovered": {
+      "file": "ios-b07-mixed-recovered.png",
+      "sha256": "31d29e6d66e72b97a2488a441ad404787cf229caed8f7e8976c325ff70590cf1"
+    },
+    "author-edit": {
+      "file": "ios-b07-mixed-author-edit.png",
+      "sha256": "df61d7c316db33e2ec2fe78ef8104dbb74204a97c0d5510ad6e4cc0311811ac1"
+    }
+  }
+}

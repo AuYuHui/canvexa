@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { CanvasEngine, getCanvasSemanticNode, locateCanvasSemanticCursor, projectCanvasSemantics } from '@canvexa/core';
+import { CanvasEngine, getCanvasSemanticNode, getCanvasSemanticRelations, locateCanvasSemanticCursor,
+  navigateCanvasSemanticCursor, projectCanvasSemantics } from '@canvexa/core';
 
 test('public semantic descriptors sort into a read-only projection and route editable actions only to eligible targets', () => {
   const engine = new CanvasEngine('semantic-descriptor');
@@ -52,4 +53,36 @@ test('a cursor survives clipping, leaves revoked identities, and returns to the 
   engine.replaceDocument(engine.save());
   expect(locateCanvasSemanticCursor(read(), cursor)).toBe(0);
   expect(locateCanvasSemanticCursor([], cursor)).toBe(-1);
+});
+
+test('keyboard navigation follows reading order, directed relations and stable identities', () => {
+  const engine = new CanvasEngine('keyboard-relations');
+  engine.register({
+    type: 'sample.relationship', version: 1, defaults: { label: 'Link' }, schema: () => true,
+    prepare: ({ label }) => ({
+      bounds: [0, 0, 24, 16], draw: [{ kind: 'rect', rect: [0, 0, 24, 16], fill: '#d1e2f3' }],
+      semantics: { label, role: 'button', relatedIds: ['source', 'hidden', 'target'] },
+    }),
+  });
+  engine.transaction('Seed relations', (tx) => {
+    tx.create({ id: 'source', type: 'rect', order: 'a' });
+    tx.create({ id: 'target', type: 'rect', order: 'b' });
+    tx.create({ id: 'hidden', type: 'rect', order: 'c', props: { width: 10, height: 10, fill: '#cbd6e2', opacity: 0 } });
+    tx.create({ id: 'edge', type: 'sample.relationship', order: 'd' });
+  });
+  const read = () => projectCanvasSemantics(engine.scene, engine.document.elements);
+  const focusedId = (cursor) => read()[locateCanvasSemanticCursor(read(), cursor)].elementId;
+  const first = navigateCanvasSemanticCursor(read(), null, 'first');
+  expect(focusedId(first)).toBe('source');
+  expect(navigateCanvasSemanticCursor(read(), first, 'previous')).toBe(first);
+  expect(focusedId(navigateCanvasSemanticCursor(read(), first, 'next'))).toBe('target');
+  const edge = navigateCanvasSemanticCursor(read(), first, 'related-first');
+  expect(focusedId(edge)).toBe('edge');
+  expect(getCanvasSemanticRelations(read(), read()[edge.index]).map(({ elementId }) => elementId)).toEqual(['source', 'target']);
+  expect(focusedId(navigateCanvasSemanticCursor(read(), edge, 'related-first'))).toBe('source');
+  expect(focusedId(navigateCanvasSemanticCursor(read(), edge, 'related-last'))).toBe('target');
+  expect(navigateCanvasSemanticCursor(read(), edge, 'last')).toBe(edge);
+  engine.transaction('Remove focused edge', (tx) => tx.remove('edge'));
+  expect(focusedId(navigateCanvasSemanticCursor(read(), edge, 'related-last'))).toBe('target');
+  expect(navigateCanvasSemanticCursor([], edge, 'first')).toBeNull();
 });

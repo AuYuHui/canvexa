@@ -3,7 +3,7 @@ import {
   getEditableCanvasPath, getElementDrawBounds,
   hitAffineClip, hitAffineRect, hitAffineShape, hitCompositeRegion, hitConnector, imageCropHandles, imageCropRect,
   isScenePointVisible, localPoint, multiplyMatrix2D, pathControlHandles, sameEndpoint, sameRuntimeHit, shapeBounds, shapeLayerBounds, singleShape,
-  type AssetRecord, type CanvasEngine, type CanvasImageCrop, type CompositeHitRegion, type ConnectorAnchor, type ConnectorDecorations, type ConnectorRoute,
+  type AssetRecord, type CanvasEngine, type CanvasImageCrop, type CanvasLodThresholds, type CompositeHitRegion, type ConnectorAnchor, type ConnectorDecorations, type ConnectorRoute,
   type ConnectorControlHandle, type ConnectorControlPreview, type ConnectorGroupRoute, type ConnectorRouteBoundary, type ConnectorRoutePlan,
   type ConnectorStyle,
   type DrawInstruction, type Endpoint, type ImageCropGesture, type ImageCropPreview, type ImagePaint, type Matrix2D,
@@ -12,18 +12,38 @@ import {
   type SnapGuideSegment, type StrokePath, type TransformGuard,
 } from '@canvexa/core';
 import {
-  BlendMode, ClipOp, FillType, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkColor, type SkImage,
-  type SkColorFilter, type SkImageFilter, type SkPaint, type SkPath, type SkPathBuilder, type SkPicture,
+  BlendMode, ClipOp, FillType, FilterMode, MipmapMode, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkColor, type SkImage,
+  type SkColorFilter, type SkImageFilter, type SkPaint, type SkPath, type SkPathBuilder, type SkPicture, type SkShader,
+  type SkTypefaceFontProvider,
 } from 'react-native-skia';
+import { PixelRatio } from 'react-native';
+import { CANVAS_ANIMATED_IMAGE_LIMITS, type AnimatedImageSnapshot, type AnimatedImageSource } from './animated-image-playback.js';
 import type { ConnectPreview, ReconnectPreview, SceneConnectionPort } from './sdk-reconnect.js';
 import { sameCanvasSceneStamp } from './scene-delta.js';
 import { canvasGroupAllows, type CanvasGroupScope } from './sdk-group-editing.js';
 import { hasDistinctThumbnail, imageKey, imageRectangles, originalImageKey, type ImageSnapshot } from './sdk-image-cache.js';
 import { paintCanvasParagraph } from './sdk-paragraph.js';
+import { drawCanvasAppearance, type CanvasAppearancePreview, type CanvasAppearanceProgram } from './sdk-appearance-playback.js';
+import { canvasNodeRaster, type CanvasRasterFrame, type CanvasRasterSource } from './sdk-raster-plan.js';
+import { prepareCanvasRasterSource } from './sdk-raster-source.js';
+import { canvasLodLevel, type CanvasLodState } from './sdk-render-lod.js';
 import { mapSelectionPoint, selectionControls, selectionSkewHandles, type SelectionAffine, type SnapGuides } from './sdk-selection-transform.js';
 import { nearestCanvasTextCaret, type CanvasTextCaret, type CanvasTextRange, type CanvasTextSelectionLayout } from './sdk-text-selection.js';
 import { buildViewIndex, overlapsView, queryViewIndex, type ViewIndex } from './sdk-view-index.js';
+import { createCanvasShapeShader } from './shader-effect.js';
 import { runUiHit, type UiHitProgram, type UiHitRuntime } from './ui-hit-runtime.js';
+
+const previewShaders = new WeakMap<NonNullable<ShapeDraw['shaderFill']>, SkShader>();
+const paragraphFontKeys = new WeakMap<SkTypefaceFontProvider, number>();
+let nextParagraphFontKey = 0;
+
+function getPreviewShader(shader: NonNullable<ShapeDraw['shaderFill']>): SkShader {
+  const retained = previewShaders.get(shader);
+  if (retained) return retained;
+  const prepared = createCanvasShapeShader(shader);
+  previewShaders.set(shader, prepared);
+  return prepared;
+}
 
 interface Connection {
   readonly route: ConnectorRoute;
@@ -62,9 +82,12 @@ interface Node {
   readonly blend?: ShapeEffects['blend'];
   readonly clip: { readonly bounds: Rect; readonly worldBounds: Rect; readonly path: SkPath; readonly shape?: ShapeMask } | null;
   readonly picture: SkPicture | null;
+  readonly lod?: readonly (CanvasLodThresholds & { readonly picture: SkPicture })[];
+  readonly rasterSource?: CanvasRasterSource;
   readonly imageParts: readonly ImagePart[] | null;
   readonly shape: ShapeDraw | null;
   readonly pathEditable?: true;
+  readonly previewShader?: SkShader;
   readonly pathControls?: readonly PathControlDefinition[];
   readonly imageCrop?: CanvasImageCrop;
   readonly ports: readonly Point[];
@@ -79,6 +102,7 @@ interface Node {
 type ImagePart = { readonly kind: 'picture'; readonly picture: SkPicture } | {
   readonly kind: 'image'; readonly key: string; readonly bootstrap: SkImage | null;
   readonly originalKey?: string;
+  readonly animatedKey?: string;
   readonly rect: Rect; readonly clip: SkPath | null; readonly fit?: ImagePaint['fit'];
   readonly crop?: Rect; readonly placeholder: SkColor;
 };
@@ -88,7 +112,11 @@ export interface SdkScene {
   readonly nodes: readonly Node[];
   readonly reconnectPorts: readonly SceneConnectionPort[];
   readonly hasVisualRegions: boolean;
+  readonly lodNodes?: readonly number[];
+  readonly rasterNodes?: readonly number[];
+  readonly imageNodes?: readonly number[];
   readonly viewIndex?: ViewIndex;
+  readonly animatedImages?: readonly { readonly index: number; readonly source: AnimatedImageSource }[];
   readonly runtimeHits?: readonly RuntimeHitDescriptor[];
   readonly uiHitPrograms?: readonly UiHitProgram[];
 }
@@ -96,13 +124,18 @@ export interface SdkScene {
 export interface SdkPreparationCache {
   pictures: ReadonlyMap<string, SkPicture>;
   strokes: ReadonlyMap<string, SkPath>;
+  policyPictures?: ReadonlyMap<string, SkPicture>;
 }
+
+const implicitPolicyPictures = new WeakMap<CanvasSceneSource, ReadonlyMap<string, SkPicture>>();
+const maximumPolicyPictures = 2048;
 
 export interface SdkPreparationCounts {
   readonly pictureBuilds: number;
   readonly strokeBuilds: number;
   readonly visualPictureBuilds: number;
   readonly visualPicturesReused: number;
+  readonly policyPicturesReused: number;
 }
 
 export interface SdkRenderFrame {
@@ -112,12 +145,16 @@ export interface SdkRenderFrame {
   readonly delta: Point;
   readonly dragActive: boolean;
   readonly selectedConnection: string | null;
+  readonly showPorts?: boolean;
   readonly selectedElements?: Readonly<Record<string, true>>;
+  readonly hoveredIndex?: number;
   readonly marquee?: Rect;
   readonly transformBox?: Rect;
   readonly skewHandles?: true;
   readonly affine?: SelectionAffine;
-  readonly penPreview?: { readonly origin: Point; readonly path: StrokePath; readonly width: number; readonly color: string };
+  readonly appearance?: CanvasAppearancePreview;
+  readonly penPreview?: { readonly origin: Point } & ({ readonly path: StrokePath; readonly width: number; readonly color: string }
+    | { readonly shape: ShapeDraw; readonly tail: Point });
   readonly pathControls?: { readonly index: number; readonly preview?: PathControlPreview };
   readonly textSelection?: { readonly layout: CanvasTextSelectionLayout; readonly range?: CanvasTextRange };
   readonly connectorControls?: { readonly id: string; readonly preview?: ConnectorControlPreview };
@@ -129,9 +166,13 @@ export interface SdkRenderFrame {
   readonly zoom: number;
   readonly revision: number;
   readonly imageAtlas?: ImageSnapshot<SkImage>;
+  readonly animatedImageAtlas?: AnimatedImageSnapshot<SkImage>;
   readonly viewport?: Rect;
   readonly imageDensityScale?: number;
+  readonly preferImageThumbnails?: boolean;
   readonly contentOnly?: true;
+  readonly lod?: CanvasLodState;
+  readonly raster?: CanvasRasterFrame;
   readonly topology?: {
     readonly active: boolean;
     readonly movedNodes: number;
@@ -150,6 +191,7 @@ export interface CanvasToolbarTarget {
 }
 
 export interface SdkDrawCounts {
+  readonly rasterDraws?: number;
   readonly rebuiltRoutes: number;
   readonly reusedRoutes: number;
   readonly candidateNodes: number;
@@ -202,6 +244,7 @@ export function createSdkPaints(api: typeof Skia) {
   textHandle.setColor(api.Color('#a8cdff'));
   textHandle.setAntiAlias(true);
   return { portPaint, translucentPortPaint, linePaint, handlePaint, marqueePaint,
+    appearancePaint: api.Paint(),
     pathEditPaint, cropShade, textHighlight, textHandle,
     imagePaint: api.Paint(), imageLayerPaint: api.Paint(), imageBackingPaint: api.Paint(), blendPaint: api.Paint() };
 }
@@ -266,15 +309,23 @@ function prepareShapePath(contours: readonly ShapeContour[], fillRule: ShapeDraw
   }
 }
 
-function drawShapeContent(canvas: SkCanvas, { contours, fill, gradientFill, fillRule, stroke, strokeContours }: ShapeDraw, paint: SkPaint) {
+function drawShapeContent(canvas: SkCanvas, { contours, fill, gradientFill, fillRule, stroke, strokeContours }: ShapeDraw, paint: SkPaint,
+  shader?: SkShader) {
   'worklet';
   const alignment = stroke?.alignment ?? 'center';
   const path = fill || gradientFill || !strokeContours || alignment !== 'center' ? prepareShapePath(contours, fillRule) : null;
   let dashed: SkPath | null = null;
   try {
     if ((fill || gradientFill) && path) {
-      paint.setColor(Skia.Color(fill ?? '#ffffff'));
-      if (gradientFill) {
+      paint.setColor(Skia.Color(shader ? '#ffffff' : fill ?? '#ffffff'));
+      if (shader) {
+        try {
+          paint.setShader(shader);
+          canvas.drawPath(path, paint);
+        } finally {
+          paint.setShader(null);
+        }
+      } else if (gradientFill) {
         const colors = gradientFill.stops.map(({ color }) => Skia.Color(color));
         const offsets = gradientFill.stops.map(({ offset }) => offset);
         const [a, b, c, d, x, y] = gradientFill.matrix ?? [1, 0, 0, 1, 0, 0];
@@ -335,11 +386,13 @@ const grayscaleMatrix = [
 ];
 const invertMatrix = [-1, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, -1, 0, 1, 0, 0, 0, 1, 0];
 
-function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint) {
+function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint, shader?: SkShader) {
   'worklet';
   const { effects, mask } = shape;
-  if (!mask && !effects?.shadow && !effects?.blur && !effects?.filter) {
-    drawShapeContent(canvas, shape, paint);
+  const matrix = effects?.colorMatrix ? [...effects.colorMatrix]
+    : effects?.filter === 'grayscale' ? grayscaleMatrix : effects?.filter === 'invert' ? invertMatrix : undefined;
+  if (!mask && !effects?.shadow && !effects?.blur && !matrix) {
+    drawShapeContent(canvas, shape, paint, shader);
     return;
   }
   const filters: SkImageFilter[] = [];
@@ -360,8 +413,8 @@ function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint) {
       const { offset, sigma, color } = effects.shadow;
       filters.push(Skia.ImageFilter.MakeDropShadow(...offset, sigma, sigma, Skia.Color(color), filters.at(-1) ?? null));
     }
-    if (effects?.filter) {
-      colorFilter = Skia.ColorFilter.MakeMatrix(effects.filter === 'grayscale' ? grayscaleMatrix : invertMatrix);
+    if (matrix) {
+      colorFilter = Skia.ColorFilter.MakeMatrix(matrix);
       filters.push(Skia.ImageFilter.MakeColorFilter(colorFilter, filters.at(-1) ?? null));
     }
     if (filters.length) {
@@ -370,7 +423,7 @@ function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint) {
       canvas.saveLayer(layer, Skia.XYWHRect(...shapeLayerBounds(shape)));
       layerSaved = true;
     }
-    drawShapeContent(canvas, shape, paint);
+    drawShapeContent(canvas, shape, paint, shader);
   } finally {
     if (layerSaved) canvas.restore();
     if (maskSaved) canvas.restore();
@@ -396,7 +449,9 @@ function prepareClip([x, y, width, height]: Rect, [a, b, c, d, tx, ty]: Matrix2D
   }
 }
 
-function preparePicture(draw: readonly DrawInstruction[], bounds: Rect | null, opacity = 1, origin?: Point): SkPicture | null {
+function preparePicture(
+  draw: readonly DrawInstruction[], bounds: Rect | null, opacity = 1, origin?: Point, fonts?: SkTypefaceFontProvider,
+): SkPicture | null {
   if (!draw.length || opacity === 0) return null;
   const recorder = Skia.PictureRecorder();
   const paint = Skia.Paint();
@@ -430,11 +485,13 @@ function preparePicture(draw: readonly DrawInstruction[], bounds: Rect | null, o
           drawStroke(canvas, item, paint);
           paint.setStyle(PaintStyle.Fill);
           break;
-        case 'shape':
-          drawShape(canvas, item, paint);
+        case 'shape': {
+          const shader = item.shaderFill ? createCanvasShapeShader(item.shaderFill) : undefined;
+          try { drawShape(canvas, item, paint, shader); } finally { shader?.dispose(); }
           break;
+        }
         case 'text':
-          paintCanvasParagraph(canvas, item, bounds);
+          paintCanvasParagraph(canvas, item, bounds, fonts && { fonts });
           break;
       }
     }
@@ -446,40 +503,65 @@ function preparePicture(draw: readonly DrawInstruction[], bounds: Rect | null, o
   }
 }
 
+/** Records appearance keyframes once on the author runtime. */
+export function prepareCanvasAppearance(engine: Pick<CanvasEngine, 'prepareAppearanceTimeline'>, elementId: string): CanvasAppearanceProgram | null {
+  const source = engine.prepareAppearanceTimeline(elementId);
+  if (!source) return null;
+  const { frames, opacity, ...identity } = source;
+  const recordings: CanvasAppearanceProgram['frames'][number][] = [];
+  try {
+    for (const { draw, ...time } of frames) {
+      const picture = preparePicture(draw, source.bounds, opacity);
+      if (!picture) throw new Error('Appearance keyframe produced no Picture');
+      recordings.push({ ...time, picture });
+    }
+    return { ...identity, frames: Object.freeze(recordings), pixelRatio: PixelRatio.get() };
+  } catch (error) {
+    for (const { picture } of recordings) picture.dispose();
+    throw error;
+  }
+}
+
 export type CanvasSceneSource = Pick<CanvasEngine, 'document' | 'scene'> & Partial<Pick<CanvasEngine, 'getConnections' | 'captureTransform'>>;
 
 export interface CanvasSceneOptions {
   readonly bootstrapImage?: (asset: AssetRecord) => SkImage | null;
+  /** A provider shared by the scene's paragraphs. Treat registrations as immutable after preparation. */
+  readonly paragraphFonts?: SkTypefaceFontProvider;
   readonly indexViewport?: boolean;
   readonly selectionTools?: boolean;
+  readonly prepareLod?: boolean;
+  readonly prepareRaster?: boolean;
   readonly cache?: SdkPreparationCache;
   readonly report?: (counts: SdkPreparationCounts) => void;
 }
 
 function prepareElementParts(
   element: CanvasEngine['scene']['elements'][string], engine: CanvasSceneSource, bootstrapImage: CanvasSceneOptions['bootstrapImage'],
-  recordVisual: (draw: readonly DrawInstruction[], visualKey: string) => SkPicture | null,
+  recordVisual: (draw: readonly DrawInstruction[], visualKey?: string) => SkPicture | null,
 ): ImagePart[] {
   const parts: ImagePart[] = [];
   let draws: DrawInstruction[] = [];
   const flush = (visualKey?: string) => {
     if (!draws.length) return;
-    const picture = visualKey === undefined ? preparePicture(draws, element.bounds) : recordVisual(draws, visualKey);
+    const picture = recordVisual(draws, visualKey);
     if (picture) parts.push({ kind: 'picture', picture });
     draws = [];
   };
-  const addImage = (rect: Rect, clip: SkPath | null, paint: ImagePaint, fill?: string) => {
+  const addImage = (rect: Rect, clip: SkPath | null, paint: ImagePaint, fill?: string, animatedKey?: string) => {
     const asset = engine.document.assets[paint.assetId];
     const key = imageKey(engine.scene.stamp, asset);
     parts.push({ kind: 'image', key, bootstrap: bootstrapImage?.(asset) ?? null,
       ...(hasDistinctThumbnail(asset) ? { originalKey: originalImageKey(key) } : {}),
+      ...(animatedKey ? { animatedKey } : {}),
       fit: paint.fit, crop: paint.crop, rect, clip, placeholder: Skia.Color(paint.placeholder ?? fill ?? defaultPlaceholder) });
   };
+  const animatedAsset = element.media?.kind === 'animated-image' ? engine.document.assets[element.media.assetId] : undefined;
   for (const [index, item] of element.draw.entries()) {
     const visualKey = element.visualKeys?.[index];
     if (item.kind === 'image') {
       flush();
-      addImage(item.rect, null, item);
+      addImage(item.rect, null, item, undefined, index === 0 && animatedAsset ? imageKey(engine.scene.stamp, animatedAsset) : undefined);
     } else if (item.kind === 'shape' && item.imageFill) {
       flush();
       addImage(shapeBounds({ ...item, stroke: undefined }), prepareShapePath(item.contours, item.fillRule), item.imageFill, item.fill);
@@ -494,32 +576,50 @@ function prepareElementParts(
 }
 
 export function prepareCanvasScene(
-  engine: CanvasSceneSource, { bootstrapImage, indexViewport = false, selectionTools = false, cache, report }: CanvasSceneOptions = {},
+  engine: CanvasSceneSource, { bootstrapImage, indexViewport = false, selectionTools = false, prepareLod = true, prepareRaster = true,
+    cache, report, paragraphFonts }: CanvasSceneOptions = {},
 ): SdkScene {
   const scene = engine.scene;
   const { order, elements, stamp } = scene;
   const indices = new Map(order.map((id, index) => [id, index]));
   const index = (id: string) => indices.get(id) ?? -1;
   const pictures = new Map<string, SkPicture>();
+  const policyPictures = new Map<string, SkPicture>();
+  const previousPolicyPictures = cache ? cache.policyPictures : implicitPolicyPictures.get(engine);
+  const lodNodes: number[] = [];
+  const rasterNodes: number[] = [];
+  const imageNodes: number[] = [];
   const strokes = new Map<string, SkPath>();
   let pictureBuilds = 0;
   let strokeBuilds = 0;
   let visualPictureBuilds = 0;
   let visualPicturesReused = 0;
-  const record = (draw: readonly DrawInstruction[], bounds: Rect | null, opacity = 1, origin?: Point, visual?: readonly unknown[]) => {
+  let policyPicturesReused = 0;
+  let fontKey = 0;
+  if (paragraphFonts) {
+    fontKey = paragraphFontKeys.get(paragraphFonts) ?? ++nextParagraphFontKey;
+    paragraphFontKeys.set(paragraphFonts, fontKey);
+  }
+  const record = (draw: readonly DrawInstruction[], bounds: Rect | null, opacity = 1, origin?: Point, visual?: readonly unknown[],
+    policyKey?: readonly unknown[] | null) => {
     if (!draw.length || opacity === 0) return null;
-    const key = cache && (indexViewport || visual) ? JSON.stringify([draw, bounds, opacity, origin, visual]) : '';
-    const retained = pictures.get(key) ?? cache?.pictures.get(key);
+    const next = policyKey ? policyPictures : pictures;
+    const previous = policyKey ? previousPolicyPictures : cache?.pictures;
+    const reusable = policyKey ? next.size < maximumPolicyPictures : policyKey !== null && cache && (indexViewport || visual);
+    const key = reusable ? JSON.stringify([draw, bounds, opacity, origin, policyKey, visual,
+      fontKey && draw.some((item) => item.kind === 'text') ? fontKey : 0]) : '';
+    const retained = key ? next.get(key) ?? previous?.get(key) : undefined;
     if (retained) {
-      pictures.set(key, retained);
+      next.set(key, retained);
       if (visual) visualPicturesReused += 1;
+      if (policyKey) policyPicturesReused += 1;
       return retained;
     }
-    const picture = preparePicture(draw, bounds, opacity, origin);
+    const picture = preparePicture(draw, bounds, opacity, origin, paragraphFonts);
     if (picture) {
       pictureBuilds += 1;
       if (visual) visualPictureBuilds += 1;
-      if (key) pictures.set(key, picture);
+      if (key) next.set(key, picture);
     }
     return picture;
   };
@@ -535,8 +635,14 @@ export function prepareCanvasScene(
     if (key) strokes.set(key, next);
     return next;
   };
-  const nodes = order.map((id): Node => {
+  const nodes = order.map((id, nodeIndex): Node => {
     const element = elements[id];
+    const recordSource = engine.document.elements[id];
+    const renderPolicy = element.renderPolicy;
+    const reusable = renderPolicy?.cache === 'picture' || renderPolicy?.cache === 'raster';
+    const pictureScope = reusable ? [stamp.documentId, stamp.documentGeneration, stamp.registryRevision,
+      stamp.metricsRevision, recordSource.type, recordSource.version, id, element.elementGeneration] : undefined;
+    const cacheKey = (unit: string | number) => renderPolicy?.cache === 'none' ? null : pictureScope && [...pictureScope, unit];
     const selectionBounds = selectionTools ? getElementDrawBounds(scene, id) : null;
     const transformBounds = selectionTools && element.effectiveOpacity !== 0 && element.draw.length ? element.worldBounds : null;
     const item = element.draw[0];
@@ -545,14 +651,28 @@ export function prepareCanvasScene(
       && getEditableCanvasImageCrop(engine, id);
     const labelBounds = connection?.decorations?.labelBounds;
     const useParts = element.visualKeys?.length || element.draw.some((item) => item.kind === 'image' || (item.kind === 'shape' && !!item.imageFill));
+    let part = 0;
     const imageParts = element.effectiveOpacity !== 0 && useParts ? prepareElementParts(element, engine, bootstrapImage, (draw, visualKey) => {
+      if (visualKey === undefined && !pictureScope) return preparePicture(draw, element.bounds, 1, undefined, paragraphFonts);
       const implicitWidth = draw.some((item) => item.kind === 'text' && item.maxWidth === undefined && !item.paragraph);
-      return record(draw, implicitWidth ? element.bounds : null, 1, undefined,
-        [stamp.documentGeneration, stamp.registryRevision, id, element.elementGeneration, visualKey]);
+      return record(draw, implicitWidth ? element.bounds : null, 1, undefined, visualKey === undefined ? undefined :
+        [stamp.documentGeneration, stamp.registryRevision, id, element.elementGeneration, visualKey],
+        cacheKey(visualKey === undefined ? `part:${part++}` : `visual:${visualKey}`));
     }) : null;
+    if (imageParts?.some((part) => part.kind === 'image' && (!part.bootstrap || !!part.originalKey))) imageNodes.push(nodeIndex);
     const blend = item?.kind === 'shape' ? item.effects?.blend : undefined;
     const opacity = element.effectiveOpacity ?? 1;
-    const picture = !connection && !imageParts ? record(element.draw, element.bounds, blend && opacity ? 1 : opacity) : null;
+    const pictureOpacity = blend && opacity ? 1 : opacity;
+    const picture = !connection && !imageParts ? record(element.draw, element.bounds, pictureOpacity, undefined, undefined, cacheKey('detail')) : null;
+    const rasterSource = prepareRaster && renderPolicy?.cache === 'raster' && opacity && !connection && !blend && !element.media
+      ? prepareCanvasRasterSource(element.draw, picture ? [picture] : (imageParts ?? []).flatMap((part) => part.kind === 'picture' ? [part.picture] : []), opacity)
+      : undefined;
+    if (rasterSource) rasterNodes.push(nodeIndex);
+    const lod = prepareLod && opacity ? renderPolicy?.lod?.map(({ enterBelowDp, exitAboveDp, draw }, tier) => ({
+      enterBelowDp, exitAboveDp, picture: record(draw, element.bounds, pictureOpacity, undefined, undefined, cacheKey(tier))!,
+    })) : undefined;
+    if (lod) lodNodes.push(nodeIndex);
+    const editablePath = selectionTools ? getEditableCanvasPath(engine, id) : null;
     let cullBounds: Rect | null = null;
     if (indexViewport && !connection && element.worldBounds && !element.draw.some((draw) => draw.kind === 'text')) {
       const [x, y, w, h] = element.worldBounds;
@@ -566,7 +686,7 @@ export function prepareCanvasScene(
     return {
       id,
       elementGeneration: element.elementGeneration,
-      group: engine.document.elements[id].type === 'group' && element.status === 'ready',
+      group: recordSource.type === 'group' && element.status === 'ready',
       ...(element.locked ? { locked: true } : {}),
       ...(element.hasLockedDescendant ? { hasLockedDescendant: true } : {}),
       parentIndex: element.parentId === null ? -1 : index(element.parentId),
@@ -586,10 +706,13 @@ export function prepareCanvasScene(
           : prepareClip(element.clip, element.worldMatrix),
       } : null,
       picture,
+      ...(lod ? { lod } : {}),
+      ...(rasterSource ? { rasterSource } : {}),
       imageParts,
       shape: singleShape(element.draw),
-      ...(selectionTools && getEditableCanvasPath(engine, id) ? { pathEditable: true as const,
+      ...(editablePath ? { pathEditable: true as const,
         ...(element.pathControls ? { pathControls: element.pathControls } : {}) } : {}),
+      ...(editablePath?.shaderFill ? { previewShader: getPreviewShader(editablePath.shaderFill) } : {}),
       ...(imageCrop ? { imageCrop } : {}),
       ports: opacity ? element.ports.map(({ position }) => position) : [],
       connectionIndices: (engine.getConnections?.(id) ?? []).filter((connectionId) => !elements[connectionId].hiddenByCollapse)
@@ -640,10 +763,21 @@ export function prepareCanvasScene(
   if (cache) {
     cache.pictures = pictures;
     cache.strokes = strokes;
-  }
-  report?.({ pictureBuilds, strokeBuilds, visualPictureBuilds, visualPicturesReused });
+    cache.policyPictures = policyPictures;
+  } else if (policyPictures.size || previousPolicyPictures) implicitPolicyPictures.set(engine, policyPictures);
+  report?.({ pictureBuilds, strokeBuilds, visualPictureBuilds, visualPicturesReused, policyPicturesReused });
+  const animatedImages = nodes.flatMap((node, index) => {
+    const media = elements[node.id].media;
+    const part = node.imageParts?.[0];
+    return media?.kind === 'animated-image' && part?.kind === 'image' && part.animatedKey
+      ? [{ index, source: { key: part.animatedKey, asset: engine.document.assets[media.assetId] } }] : [];
+  });
   return { stamp, nodes, reconnectPorts, hasVisualRegions: nodes.some((node) => !!node.visualHits),
-    ...(viewIndex ? { viewIndex } : {}), ...(scene.runtimeHits ? { runtimeHits: scene.runtimeHits } : {}) };
+    ...(lodNodes.length ? { lodNodes } : {}),
+    ...(rasterNodes.length ? { rasterNodes } : {}),
+    ...(imageNodes.length ? { imageNodes } : {}),
+    ...(viewIndex ? { viewIndex } : {}), ...(animatedImages.length ? { animatedImages } : {}),
+    ...(scene.runtimeHits ? { runtimeHits: scene.runtimeHits } : {}) };
 }
 
 function drawCropShade(canvas: SkCanvas, [x, y, w, h]: Rect, [left, top, width, height]: Rect, paint: SkPaint) {
@@ -655,8 +789,10 @@ function drawCropShade(canvas: SkCanvas, [x, y, w, h]: Rect, [left, top, width, 
 }
 
 function drawImageParts(canvas: SkCanvas, parts: readonly ImagePart[], atlas: ImageSnapshot<SkImage> | undefined,
+  animated: AnimatedImageSnapshot<SkImage> | undefined,
   density: { scale: Point; values: Record<string, number> } | null,
-  imagePaint: SkPaint, imageBackingPaint: SkPaint, cropWindow?: { crop: Rect; shade: SkPaint }): readonly [number, number, number] {
+  imagePaint: SkPaint, imageBackingPaint: SkPaint, cropWindow?: { crop: Rect; shade: SkPaint },
+  thumbnailsFirst = false): readonly [number, number, number] {
   'worklet';
   let imageDraws = 0;
   let originalDraws = 0;
@@ -670,7 +806,8 @@ function drawImageParts(canvas: SkCanvas, parts: readonly ImagePart[], atlas: Im
     if (!rect[2] || !rect[3]) continue;
     const base = atlas?.images[part.key] ?? part.bootstrap;
     const original = part.originalKey ? atlas?.images[part.originalKey] : undefined;
-    const image = original ?? base;
+    const current = part.animatedKey ? animated?.images[part.animatedKey] : undefined;
+    const image = current ?? (thumbnailsFirst && base && atlas?.thumbnails[part.key] ? base : original ?? base);
     if (density && part.originalKey && base && atlas?.thumbnails[part.key]) {
       const [src, dst] = imageRectangles(base.width(), base.height(), rect, cropWindow?.crop ?? part.crop, part.fit);
       const pixels = Math.max(density.scale[0] * dst[2] / src[2], density.scale[1] * dst[3] / src[3]);
@@ -689,7 +826,7 @@ function drawImageParts(canvas: SkCanvas, parts: readonly ImagePart[], atlas: Im
         cropWindow ? undefined : part.crop, cropWindow ? 'stretch' : part.fit);
       canvas.drawImageRect(image, Skia.XYWHRect(...source), Skia.XYWHRect(...destination), imagePaint);
       imageDraws += 1;
-      if (original) originalDraws += 1;
+      if (original && image === original && !current) originalDraws += 1;
     } else placeholderDraws += 1;
     if (cropWindow) drawCropShade(canvas, rect, cropWindow.crop, cropWindow.shade);
     if (part.clip) canvas.restore();
@@ -776,7 +913,7 @@ function textSelectionNode(scene: SdkScene, layout: CanvasTextSelectionLayout): 
   return node?.id === layout.elementId && node.elementGeneration === layout.elementGeneration && node.opacity ? node : null;
 }
 
-function textSelectionMatrix(matrix: Matrix2D, moved: boolean, [dx, dy]: Point, affine?: SelectionAffine): Matrix2D {
+function effectiveNodeMatrix(matrix: Matrix2D, moved: boolean, [dx, dy]: Point, affine?: SelectionAffine): Matrix2D {
   'worklet';
   if (!moved) return matrix;
   if (affine) return multiplyMatrix2D(affine.matrix, matrix);
@@ -790,7 +927,7 @@ export function hitCanvasTextCaret(
   'worklet';
   const node = textSelectionNode(scene, layout);
   if (!node) return null;
-  const local = localPoint(textSelectionMatrix(node.matrix, moved[layout.nodeIndex], delta, affine), ...pointer);
+  const local = localPoint(effectiveNodeMatrix(node.matrix, moved[layout.nodeIndex], delta, affine), ...pointer);
   const [x, y, width, height] = layout.bounds;
   if (!clampToText && (local[0] < x || local[0] > x + width || local[1] < y || local[1] > y + height
     || !insideClips(scene, node.clipChain, pointer, moved, delta, affine))) return null;
@@ -803,7 +940,7 @@ export function hitCanvasTextHandle(
   'worklet';
   const node = textSelectionNode(scene, layout);
   if (!node || range.start === range.end || !insideClips(scene, node.clipChain, pointer, moved, delta, affine)) return null;
-  const matrix = textSelectionMatrix(node.matrix, moved[layout.nodeIndex], delta, affine);
+  const matrix = effectiveNodeMatrix(node.matrix, moved[layout.nodeIndex], delta, affine);
   const anchor = mapSelectionPoint(matrix, [range.anchor.x, range.anchor.bottom]);
   const focus = mapSelectionPoint(matrix, [range.focus.x, range.focus.bottom]);
   const first = Math.hypot(pointer[0] - anchor[0], pointer[1] - anchor[1]);
@@ -930,6 +1067,61 @@ function toolbarNodeBounds(node: Node, world: Rect, local: Rect, moved: boolean,
   if (moved && affine) return projectedToolbarBounds(multiplyMatrix2D(affine.matrix, node.matrix), local);
   const [x, y] = position([world[0], world[1]], moved, delta);
   return [x, y, world[2], world[3]];
+}
+
+function intersectViewport([x, y, width, height]: Rect, [left, top, w, h]: Rect): Rect | null {
+  'worklet';
+  const a = Math.max(x, left), b = Math.max(y, top);
+  const right = Math.min(x + width, left + w), bottom = Math.min(y + height, top + h);
+  return right > a && bottom > b ? [a, b, right - a, bottom - b] : null;
+}
+
+export function visibleCanvasAnimatedImages({ scene, moved, delta, affine }: SdkRenderFrame, viewport: Rect): readonly AnimatedImageSource[] {
+  'worklet';
+  const sources = new Map<string, AnimatedImageSource>();
+  for (const { index, source } of scene.animatedImages ?? []) {
+    const node = scene.nodes[index];
+    if (sources.has(source.key) || !node.opacity || !node.worldBounds || !node.bounds) continue;
+    let visible = intersectViewport(viewport, toolbarNodeBounds(node, node.worldBounds, node.bounds, !!moved[index], delta, affine));
+    for (const ownerIndex of node.clipChain) {
+      if (!visible) break;
+      const clipOwner = scene.nodes[ownerIndex];
+      const clip = clipOwner.clip;
+      if (clip) visible = intersectViewport(visible, toolbarNodeBounds(clipOwner, clip.worldBounds, clip.bounds, !!moved[ownerIndex], delta, affine));
+    }
+    if (visible) sources.set(source.key, source);
+    if (sources.size >= CANVAS_ANIMATED_IMAGE_LIMITS.visible) break;
+  }
+  return [...sources.values()];
+}
+
+export function visibleCanvasImageKeys({ scene, moved, movedIndices, delta, affine }: SdkRenderFrame, viewport: Rect,
+  maximum: number, thumbnailsOnly = false, exclude: readonly string[] = []): readonly string[] {
+  'worklet';
+  if (!scene.imageNodes?.length || maximum <= 0) return [];
+  const candidates = scene.imageNodes.length <= 512 ? scene.imageNodes
+    : scene.viewIndex ? queryViewIndex(scene.viewIndex, viewport, movedIndices) : scene.imageNodes;
+  const keys = new Set<string>();
+  const blocked = new Set(exclude);
+  for (let i = 0; i < candidates.length && i < 1024 && keys.size < maximum; i += 1) {
+    const index = candidates[i];
+    const node = scene.nodes[index];
+    if (!node.opacity || !node.worldBounds || !node.bounds || !node.imageParts) continue;
+    let area = intersectViewport(viewport, toolbarNodeBounds(node, node.worldBounds, node.bounds, !!moved[index], delta, affine));
+    for (const ownerIndex of node.clipChain) {
+      if (!area) break;
+      const owner = scene.nodes[ownerIndex];
+      if (owner.clip) area = intersectViewport(area, toolbarNodeBounds(owner, owner.clip.worldBounds, owner.clip.bounds, !!moved[ownerIndex], delta, affine));
+    }
+    if (!area) continue;
+    const matrix = moved[index] ? effectiveNodeMatrix(node.matrix, true, delta, affine) : node.matrix;
+    for (const part of node.imageParts) {
+      if (part.kind !== 'image' || blocked.has(part.key) || (!part.originalKey && (thumbnailsOnly || part.bootstrap))) continue;
+      if (intersectViewport(area, projectedToolbarBounds(matrix, part.rect))) keys.add(part.key);
+      if (keys.size >= maximum) break;
+    }
+  }
+  return [...keys];
 }
 
 /** A world-space anchor from the active selected unit and the same transient pose used by its renderer. */
@@ -1151,14 +1343,15 @@ function drawCropControls(canvas: SkCanvas, scene: SdkScene, index: number, crop
 }
 
 export function drawSdkScene(
-  canvas: SkCanvas, { scene, moved, movedIndices, delta, selectedConnection, selectedElements, marquee, transformBox, affine,
-    reconnect, connecting, zoom, imageAtlas, viewport, imageDensityScale, snapGuides, snapGuideSegments, penPreview, contentOnly, pathControls,
-    skewHandles, cropControls, connectorControls, textSelection }: SdkRenderFrame,
+  canvas: SkCanvas, frame: SdkRenderFrame,
   countRoutes: boolean,
   paints?: ReturnType<typeof createSdkPaints>,
 ): SdkDrawCounts | null {
   'worklet';
-  const { portPaint, translucentPortPaint, linePaint, handlePaint, marqueePaint,
+  const { scene, moved, movedIndices, delta, selectedConnection, selectedElements, marquee, transformBox, affine, reconnect, connecting,
+    zoom, imageAtlas, animatedImageAtlas, viewport, imageDensityScale, snapGuides, snapGuideSegments, penPreview, contentOnly, pathControls,
+    skewHandles, cropControls, connectorControls, textSelection, showPorts = true } = frame;
+  const { portPaint, translucentPortPaint, linePaint, handlePaint, marqueePaint, appearancePaint,
     imagePaint, imageLayerPaint, imageBackingPaint, blendPaint, pathEditPaint, cropShade, textHighlight, textHandle } = paints ?? interactionPaints;
   let handles: readonly [Point | null, Point | null] | null = null;
   let routeHandles: readonly ConnectorControlHandle[] | undefined;
@@ -1169,11 +1362,13 @@ export function drawSdkScene(
   let imageDraws = 0;
   let originalDraws = 0;
   let placeholderDraws = 0;
+  let rasterDraws = 0;
   const imageDensities: Record<string, number> | undefined = imageDensityScale === undefined ? undefined : {};
   let clips = noClips;
   const editing = contentOnly ? undefined : pathControls;
   const cropping = contentOnly ? undefined : cropControls;
   const selectingText = !contentOnly && textSelection && textSelectionNode(scene, textSelection.layout) ? textSelection : undefined;
+  const appearance = !contentOnly && frame.appearance && sameCanvasSceneStamp(scene.stamp, frame.appearance.program.stamp) ? frame.appearance : undefined;
   const candidates = viewport && scene.viewIndex ? queryViewIndex(scene.viewIndex, viewport,
     editing?.preview ? [...movedIndices, editing.index] : movedIndices) : null;
   const total = candidates?.length ?? scene.nodes.length;
@@ -1243,6 +1438,12 @@ export function drawSdkScene(
       }
     }
     if (node.picture || node.imageParts) {
+      const animated = !preview && appearance?.program.id === node.id
+        && appearance.program.elementGeneration === node.elementGeneration ? appearance : undefined;
+      const lodPicture = node.lod?.[canvasLodLevel(frame, node, index) - 1]?.picture;
+      const placement = frame.raster && !preview && !lodPicture && !animated
+        ? canvasNodeRaster(frame, node, index, frame.raster.camera, frame.raster.pixelRatio) : null;
+      const raster = placement && frame.raster?.entries[placement.key];
       const matrix = affine && moved[index] ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
       const [a, b, c, d, x, y] = matrix;
       const [tx, ty] = position([x, y], moved[index] && !affine, delta);
@@ -1260,10 +1461,15 @@ export function drawSdkScene(
           imageLayerPaint.setAlphaf(node.opacity);
           canvas.saveLayer(imageLayerPaint, Skia.XYWHRect(...preview.bounds));
         }
-        drawShape(canvas, preview.shape, pathEditPaint);
+        drawShape(canvas, preview.shape, pathEditPaint, node.previewShader);
         if (layer) canvas.restore();
-      } else if (node.picture) canvas.drawPicture(node.picture);
-      if (node.imageParts) {
+      } else if (animated) drawCanvasAppearance(canvas, animated, appearancePaint, matrix, zoom);
+      else if (raster) {
+        canvas.drawImageRectOptions(raster.image, Skia.XYWHRect(0, 0, raster.width, raster.height), Skia.XYWHRect(...raster.rect),
+          FilterMode.Nearest, MipmapMode.None);
+        rasterDraws += 1;
+      } else if (lodPicture || node.picture) canvas.drawPicture((lodPicture ?? node.picture)!);
+      if (node.imageParts && !lodPicture && !raster && !animated) {
         if (!node.blend && node.opacity < 1) {
           imageLayerPaint.setAlphaf(node.opacity);
           canvas.saveLayer(imageLayerPaint, node.bounds ? Skia.XYWHRect(...node.bounds) : undefined);
@@ -1271,8 +1477,8 @@ export function drawSdkScene(
         const density = imageDensities && imageDensityScale !== undefined
           ? { scale: [Math.hypot(a, b) * imageDensityScale, Math.hypot(c, d) * imageDensityScale] as Point, values: imageDensities } : null;
         const crop = cropping?.index === index ? cropping.preview?.crop ?? node.imageCrop?.crop : undefined;
-        const counts = drawImageParts(canvas, node.imageParts, imageAtlas, density, imagePaint, imageBackingPaint,
-          crop ? { crop, shade: cropShade } : undefined);
+        const counts = drawImageParts(canvas, node.imageParts, imageAtlas, animatedImageAtlas, density, imagePaint, imageBackingPaint,
+          crop ? { crop, shade: cropShade } : undefined, frame.preferImageThumbnails);
         imageDraws += counts[0];
         originalDraws += counts[1];
         placeholderDraws += counts[2];
@@ -1286,7 +1492,7 @@ export function drawSdkScene(
     }
     if (selectingText?.layout.nodeIndex === index && selectingText.range) {
       const { anchor, focus, start, end } = selectingText.range;
-      const matrix = textSelectionMatrix(node.matrix, moved[index], delta, affine);
+      const matrix = effectiveNodeMatrix(node.matrix, moved[index], delta, affine);
       const caret = mapSelectionPoint(matrix, [focus.x, focus.bottom]);
       if (start === end) {
         linePaint.setColor(selectedLineColor);
@@ -1297,7 +1503,7 @@ export function drawSdkScene(
         canvas.drawCircle(...caret, 3.5 / zoom, textHandle);
       }
     }
-    if (!contentOnly && node.opacity > 0 && node.ports.length) {
+    if (!contentOnly && showPorts && node.opacity > 0 && node.ports.length) {
       const paint = node.opacity === 1 ? portPaint : translucentPortPaint;
       if (paint === translucentPortPaint) paint.setAlphaf(node.opacity);
       for (const port of node.ports) {
@@ -1322,12 +1528,23 @@ export function drawSdkScene(
     canvas.save();
     try {
       canvas.translate(...penPreview.origin);
-      linePaint.setColor(Skia.Color(penPreview.color));
-      linePaint.setStrokeWidth(penPreview.width);
-      drawStroke(canvas, penPreview.path, linePaint);
+      if ('shape' in penPreview) drawShape(canvas, penPreview.shape, pathEditPaint);
+      else {
+        linePaint.setColor(Skia.Color(penPreview.color));
+        linePaint.setStrokeWidth(penPreview.width);
+        drawStroke(canvas, penPreview.path, linePaint);
+      }
     } finally {
       canvas.restore();
     }
+  }
+  const hovered = !contentOnly && frame.hoveredIndex !== undefined ? scene.nodes[frame.hoveredIndex] : null;
+  if (hovered?.worldBounds && !frame.selectedElements?.[hovered.id]) {
+    for (const owner of hovered.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, delta);
+    handlePaint.setColor(Skia.Color('#ffcd66'));
+    handlePaint.setStrokeWidth(1.5 / zoom);
+    canvas.drawRect(Skia.XYWHRect(...hovered.worldBounds), handlePaint);
+    for (let exit = hovered.clipChain.length; exit > 0; exit -= 1) canvas.restore();
   }
   if (selectedIndices.length) {
     handlePaint.setColor(selectedLineColor);
@@ -1391,6 +1608,6 @@ export function drawSdkScene(
     handlePaint.setStrokeWidth(1 / zoom);
     canvas.drawRect(rect, handlePaint);
   }
-  return countRoutes ? { rebuiltRoutes, reusedRoutes, candidateNodes: total, paintedNodes, imageDraws, originalDraws, placeholderDraws,
+  return countRoutes ? { rebuiltRoutes, reusedRoutes, candidateNodes: total, paintedNodes, imageDraws, originalDraws, placeholderDraws, rasterDraws,
     imageDensities } : null;
 }

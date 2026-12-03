@@ -1,0 +1,316 @@
+{
+  "platform": "android",
+  "configuration": "Release",
+  "device": "Android arm64 emulator, API 36",
+  "recordedAt": "2026-12-03 04:16:45 UTC",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "bae774711b9eed432ab229c1c5f27b4d5956480717b67888eb566e52c6f01d6d"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "packagedHermesSha256": "23cdef0607dfd46d36180e09bf7c24b7d1a0e78622dd6fc627e738456b81f6c1"
+  },
+  "samples": {
+    "initial-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "canvas": {
+      "x": 42,
+      "y": 788,
+      "width": 996,
+      "height": 872
+    },
+    "initial": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271227740
+    },
+    "seek-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "seek-midpoint": {
+      "rgb": [
+        93,
+        74,
+        140
+      ],
+      "point": [
+        287,
+        209
+      ],
+      "at": 1796271229353
+    },
+    "route-preview-changed-pixels": 266,
+    "cancel-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "cancelled": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271230817
+    },
+    "takeover-author": {
+      "position": "Revision 2 · Source 248, 130",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "takeover": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        344,
+        228
+      ],
+      "at": 1796271232671
+    },
+    "before-stall-author": {
+      "position": "Revision 3 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "before-stall": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271234134
+    },
+    "stall-final": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271237475
+    },
+    "stall-early": {
+      "rgb": [
+        108,
+        70,
+        135
+      ],
+      "at": 1796271235990
+    },
+    "stall-submissions": "UI drag submissions during JS stall · 111",
+    "committed-author": {
+      "position": "Revision 4 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "committed": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271243807
+    },
+    "undo-author": {
+      "position": "Revision 5 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "undo": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271245067
+    },
+    "redo-author": {
+      "position": "Revision 6 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "redo": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271246044
+    },
+    "reload-author": {
+      "position": "Revision 6 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "reload": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271247340
+    },
+    "transform-regression": {
+      "original": "Revision 1 · Source 80, 110",
+      "seek": "Revision 1 · Source 80, 110",
+      "result": "Revision 2 · Source 224, 172"
+    },
+    "pixel-stall-final": {
+      "platform": "android",
+      "label": "stall-final",
+      "pixels": 868512,
+      "different": 701,
+      "above16": 678,
+      "mean": 0.0815456,
+      "max": 175
+    },
+    "pixel-redo": {
+      "platform": "android",
+      "label": "redo",
+      "pixels": 868512,
+      "different": 0,
+      "above16": 0,
+      "mean": 0,
+      "max": 0
+    },
+    "pixel-reload": {
+      "platform": "android",
+      "label": "reload",
+      "pixels": 868512,
+      "different": 6145,
+      "above16": 6129,
+      "mean": 0.6904848,
+      "max": 175
+    },
+    "pixel-areas-stall-final": {
+      "platform": "android",
+      "label": "stall-final",
+      "body": {
+        "pixels": 21696,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 4270,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      }
+    },
+    "pixel-areas-redo": {
+      "platform": "android",
+      "label": "redo",
+      "body": {
+        "pixels": 21696,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 4270,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      }
+    },
+    "pixel-areas-reload": {
+      "platform": "android",
+      "label": "reload",
+      "body": {
+        "pixels": 21696,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 4270,
+        "different": 75,
+        "above16": 75,
+        "mean": 1.90577674
+      }
+    },
+    "wire-reference": {
+      "platform": "android",
+      "wireColorPixels": 149,
+      "changedPixels": {
+        "stall-final": 0,
+        "redo": 0,
+        "reload": 0
+      }
+    }
+  },
+  "nativeStall": {
+    "start": 1796271223008,
+    "end": 1796271231010,
+    "finalPreview": 1796271224858,
+    "previewAtMs": 1850,
+    "framesSubmitted": 111,
+    "computedFrames": 169,
+    "takeover": [
+      1.082228086356446,
+      0.1969325351883577,
+      -0.1969325351883577,
+      1.082228086356446,
+      91.15094894230509,
+      -60.313895254747536
+    ],
+    "finalPreviewMatrix": [
+      1.1,
+      0,
+      0,
+      1.1,
+      114.1,
+      -20.900000000000006
+    ],
+    "authorCommits": 1
+  },
+  "captures": {
+    "appearance/android-initial.png": "58a333ceb9ade6e11062d19a46e54a1380ef353016ef5ae63aaac8f01ded84c7",
+    "appearance/android-seek-midpoint.png": "fa8e80ea7db992a3b36493f45b2ff18053846ad54952a59efc2a382ab1282372",
+    "appearance/android-takeover.png": "85a263f79bbe4f865cd04fc9b6f27aad132a3d6326370de2365a0026dcd76213",
+    "appearance/android-stall-in-progress.png": "75b44ab7ebc835a14ebaec8acf7775489afda9b3767b2baddad1ad86172046ed",
+    "appearance/android-stall-final.png": "554c5a31e56eeaa390653ff0c58f13e1a242352d9bf8da0b8d8647ef415c0a2c",
+    "appearance/android-committed.png": "fb94177bd55cc836ff3c1e5274feaab7fcdca10721a649b10c23b2d84024a4d2",
+    "appearance/android-reload.png": "e38e25bdbe5e19f2a524d30694d901151e1082dc65d9382fae017f1db84c6439"
+  },
+  "openGates": [
+    "physical-device frame and retention budgets",
+    "WP17.P1 release acceptance"
+  ]
+}

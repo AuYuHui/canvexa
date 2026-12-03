@@ -7,7 +7,7 @@ import {
   type SkPicture,
 } from 'react-native-skia';
 
-import { BASIC_FIXTURE, basicCells } from './basic';
+import { BASIC_FIXTURE, BASIC_WORLD_COLOR, basicCells } from './basic';
 
 export type Fixture = 'basic' | 'mixed' | 'text' | 'vector-2000' | 'vector-5000';
 
@@ -47,7 +47,7 @@ export function prepareScene(
   const random = createRandom();
   const colors = ['#6794db', '#8bb991', '#d1a366'];
 
-  paint.setColor(Skia.Color('#233247'));
+  paint.setColor(Skia.Color(BASIC_WORLD_COLOR));
   canvas.drawRect(bounds, paint);
   if (fixture === 'basic') {
     paint.setColor(Skia.Color('#91e0bf'));

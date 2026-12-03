@@ -14,6 +14,12 @@ class CanvasAccessibilityModule : Module() {
     Name("CanvexaAccessibility")
 
     AsyncFunction("focus") { tag: Int -> focus(tag) }.runOnQueue(Queues.MAIN)
+
+    View(CanvasKeyboardView::class) {
+      Events("onNavigationKey", "onReceiverFocus")
+      Prop("active") { view: CanvasKeyboardView, active: Boolean -> view.setActive(active) }
+      OnViewDestroys { view: CanvasKeyboardView -> view.setActive(false) }
+    }
   }
 
   private fun focus(tag: Int): String {

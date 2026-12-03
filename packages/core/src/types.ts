@@ -19,17 +19,32 @@ export interface LayoutAxis {
 
 export type LayoutAlignment = 'start' | 'center' | 'end';
 
-export type ContainerFlow = {
+interface ContainerFlowPolicy {
+  readonly autoSize?: 'width' | 'height' | 'both';
+  readonly drag?: 'offset' | 'fixed';
+}
+
+type BuiltinFlowPlacement = {
   readonly padding?: number | readonly [top: number, right: number, bottom: number, left: number];
   readonly gap?: number | Point;
-  readonly autoSize?: 'width' | 'height' | 'both';
   readonly align?: LayoutAlignment;
-  readonly drag?: 'offset' | 'fixed';
 } & (
   | { readonly mode: 'flex' | 'wrap'; readonly direction?: 'row' | 'column';
       readonly justify?: LayoutAlignment | 'space-between' }
   | { readonly mode: 'grid'; readonly columns: number }
 );
+
+export type BuiltinContainerFlow = BuiltinFlowPlacement & ContainerFlowPolicy;
+
+export interface PluginContainerFlow extends ContainerFlowPolicy {
+  readonly mode: 'plugin';
+  readonly key: import('./layout-plugin.js').LayoutPluginKey;
+  readonly version: number;
+  readonly options: JsonValue;
+  readonly fallback: BuiltinFlowPlacement;
+}
+
+export type ContainerFlow = BuiltinContainerFlow | PluginContainerFlow;
 
 /** Item placement and an optional flow for its children are both author rules. */
 export interface ElementLayout {
@@ -48,6 +63,8 @@ export interface ElementRecord {
   readonly transform: TransformData;
   readonly layout?: ElementLayout;
   readonly animation?: import('./transform-timeline.js').TransformTimeline;
+  readonly appearanceAnimation?: import('./appearance-timeline.js').CanvasAppearanceTimeline;
+  readonly effect?: import('./effect-plugin.js').ElementEffect;
   readonly locked?: true;
   readonly collapsed?: true;
   readonly props: JsonValue;
@@ -150,6 +167,8 @@ export interface ShapeEffects {
   readonly blur?: number;
   readonly shadow?: { readonly offset: Point; readonly sigma: number; readonly color: string };
   readonly filter?: 'grayscale' | 'invert';
+  /** A row-major 4 × 5 color matrix with an unchanged alpha row. */
+  readonly colorMatrix?: readonly number[];
   readonly blend?: 'multiply' | 'screen';
 }
 
@@ -164,6 +183,8 @@ export interface ShapeDraw {
   readonly strokeContours?: readonly ShapeContour[];
   readonly mask?: ShapeMask;
   readonly effects?: ShapeEffects;
+  /** Prepared by the registered Skia adapter from a versioned author effect. */
+  readonly shaderFill?: import('./shader-effect.js').PreparedShapeShader;
 }
 
 export type Arrowhead = readonly [left: Point, tip: Point, right: Point];
@@ -249,8 +270,31 @@ export interface PreparedElement {
   readonly opacity?: number;
   readonly ports?: readonly PortDefinition[];
   readonly semantics?: ElementSemantics;
-  readonly media?: { readonly kind: 'video'; readonly assetId: string }
+  readonly media?: { readonly kind: 'video' | 'animated-image'; readonly assetId: string }
     | { readonly kind: 'audio'; readonly assetId: string; readonly waveformColor: string };
+}
+
+export type CanvasPictureCachePolicy = 'auto' | 'none' | 'picture';
+export type CanvasCachePolicy = CanvasPictureCachePolicy | 'raster';
+
+export interface CanvasLodThresholds {
+  readonly enterBelowDp: number;
+  readonly exitAboveDp: number;
+}
+
+export interface CanvasLodRule<P extends JsonValue> extends CanvasLodThresholds {
+  readonly prepare: (props: P, context: PreparationContext) => readonly DrawInstruction[];
+}
+
+export interface CanvasRenderPolicy<P extends JsonValue> {
+  readonly cache?: CanvasCachePolicy;
+  /** Coarser levels in descending order of their screen size thresholds. */
+  readonly lod?: readonly CanvasLodRule<P>[];
+}
+
+export interface PreparedCanvasRenderPolicy {
+  readonly cache: CanvasCachePolicy;
+  readonly lod?: readonly (CanvasLodThresholds & { readonly draw: readonly DrawInstruction[] })[];
 }
 
 export interface ElementDefinition<P extends JsonValue> {
@@ -259,6 +303,8 @@ export interface ElementDefinition<P extends JsonValue> {
   readonly defaults: P;
   readonly schema: (value: JsonValue) => value is P;
   readonly prepare: (props: P, context: PreparationContext) => PreparedElement;
+  readonly renderPolicy?: CanvasRenderPolicy<P>;
+  readonly inspector?: import('./inspector.js').CanvasInspectorDefinition<Extract<keyof P, string>>;
   readonly migrate?: (props: JsonValue, fromVersion: number) => P;
   readonly textProperty?: string;
   readonly textSpansProperty?: string;
@@ -291,6 +337,8 @@ export interface SceneStamp {
 export interface SceneElement extends PreparedElement {
   readonly id: string;
   readonly parentId: string | null;
+  readonly renderPolicy?: PreparedCanvasRenderPolicy;
+  readonly inspector?: import('./inspector.js').CanvasInspectorDefinition;
   readonly runtimeHit?: import('./definition-install.js').RuntimeHitDescriptor;
   readonly nativeInput?: import('./native-input.js').NativeInputDescriptor;
   readonly pathControls?: readonly import('./path-edit.js').PathControlDefinition[];
@@ -308,6 +356,8 @@ export interface SceneElement extends PreparedElement {
   readonly worldMatrix: Matrix2D;
   readonly layoutMatrix?: Matrix2D;
   readonly layoutDragDisabled?: true;
+  readonly layoutPluginUnavailable?: true;
+  readonly effectPluginUnavailable?: true;
   readonly worldBounds: Rect | null;
   readonly visualKeys?: readonly string[];
   readonly visualHits?: readonly CompositeHitRegion[];
@@ -345,6 +395,8 @@ export interface ElementInput {
   readonly transform?: TransformData;
   readonly layout?: ElementLayout;
   readonly animation?: import('./transform-timeline.js').TransformTimeline;
+  readonly appearanceAnimation?: import('./appearance-timeline.js').CanvasAppearanceTimeline;
+  readonly effect?: import('./effect-plugin.js').ElementEffect;
   readonly locked?: boolean;
   readonly collapsed?: boolean;
   readonly props?: JsonValue;
@@ -361,6 +413,8 @@ export interface Transaction {
   setTransform(id: string, transform: TransformData): void;
   setLayout(id: string, layout?: ElementLayout): void;
   setAnimation(id: string, animation?: import('./transform-timeline.js').TransformTimeline): void;
+  setAppearanceAnimation(id: string, animation?: import('./appearance-timeline.js').CanvasAppearanceTimeline): void;
+  setEffect(id: string, effect?: import('./effect-plugin.js').ElementEffect): void;
   /** Hide or reveal a Frame, Box or Group's descendants and their attached connectors. */
   setCollapsed(id: string, collapsed: boolean): void;
   /** Bake the current item placement and any direct flow managed by this element. */

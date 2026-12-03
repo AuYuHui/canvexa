@@ -1,4 +1,9 @@
 export { CanvasEngine } from './engine.js';
+export { EFFECT_PLUGIN_OPTION_LIMIT, type EffectPluginDefinition, type EffectPluginKey, type ElementEffect } from './effect-plugin.js';
+export { CANVAS_SHADER_LIMITS, type CanvasShaderInstaller, type CanvasShaderProgram, type PreparedShapeShader, type ShaderEffectDefinition,
+  type ShaderInstallReceipt, type ShaderUniform } from './shader-effect.js';
+export { LAYOUT_PLUGIN_LIMITS, type LayoutPluginDefinition, type LayoutPluginInput, type LayoutPluginItem,
+  type LayoutPluginKey, type LayoutPluginResult } from './layout-plugin.js';
 export { getCanvasVideoTarget, getCanvasAudioTarget, type CanvasMediaTarget, type CanvasVideoTarget, type CanvasAudioTarget } from './media.js';
 export { prepareCanvasAudioWaveform, MAX_CANVAS_AUDIO_PEAKS, type CanvasAudioPeak } from './audio-waveform.js';
 export { CanvasAutosave, type CanvasAutosaveOptions, type CanvasAutosaveStatus } from './autosave.js';
@@ -13,7 +18,10 @@ export type { ActiveCanvasTool, CanvasInputRouteDefinition, CanvasToolDefinition
 export { PREPARED_DEFINITION_ABI, normalizeRuntimeHit, sameRuntimeHit, type RuntimeHitDescriptor, type DefinitionInstallManifest,
   type DefinitionInstallReceipt, type PreparedDefinitionUpdate } from './definition-install.js';
 export { CanvasExporter, EXPORT_LIMITS, type ExportOptions, type ExportSnapshot, type ExportSignal,
-  type ExportRenderer, type ExportResult, type ExportJob } from './export.js';
+  type ExportRenderer, type ExportResult, type ExportJob, type ExportScope, type ExportScopeOptions } from './export.js';
+export { CANVAS_IO_PLUGIN_LIMITS, type CanvasIoData, type CanvasIoPluginKey, type CanvasImporterPlugin, type CanvasImportedFragment,
+  type CanvasExporterPlugin, type CanvasEncodedExport, type CanvasPluginExportSnapshot, type CanvasPluginExportResult } from './io-plugins.js';
+export type { CanvasIoJob, CanvasIoSignal } from './io-job.js';
 export type { TextEditSession, TextEditSnapshot, TextInputUpdate } from './text-edit.js';
 export { matchesNativeInput, type NativeInputAdapterManifest, type NativeInputDescriptor } from './native-input.js';
 export { TransformSessions, type TransformPreview } from './transform-sessions.js';
@@ -28,7 +36,7 @@ export { commitCanvasImageCrop, getEditableCanvasImageCrop, imageCropGripWorld, 
   type CanvasImageCrop, type ImageCropCommand, type ImageCropGesture, type ImageCropGrip, type ImageCropPreview } from './image-crop.js';
 export { commitCanvasPathControl, getEditableCanvasPath, pathControlHandles, solvePathControl,
   type PathControlAddress, type PathControlCommand, type PathControlDefinition, type PathControlHandle, type PathControlPreview } from './path-edit.js';
-export { appendPenSample, beginPenDraft, MAX_PEN_POINTS, penStroke, type PenDraft } from './pen.js';
+export { appendPenSample, beginPenDraft, MAX_PEN_POINTS, penPressureShape, penStroke, type PenDraft } from './pen.js';
 export { aroundPoint, canProjectAffine, multiply as multiplyMatrix2D } from './math.js';
 export { CAMERA_TRANSITION_MS, beginCameraInertia, boundCamera, cameraPinch, interpolateCamera, sampleCameraInertia,
   type CameraInertia } from './camera-motion.js';
@@ -40,8 +48,10 @@ export { SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selec
 export { sampleTransformTransition, type TransformTransition } from './transform-motion.js';
 export { prepareTransformTimeline, sampleTransformTimeline, type PreparedTransformTimeline, type TransformTimeline,
   type TimelineEasing } from './transform-timeline.js';
-export { getCanvasSemanticNode, isCanvasDescendant, locateCanvasSemanticCursor, projectCanvasSemantics,
-  type CanvasSemanticCursor, type CanvasSemanticIdentity, type CanvasSemanticNode } from './semantics.js';
+export { CANVAS_APPEARANCE_LIMITS, sampleCanvasAppearance, type CanvasAppearanceCommit, type CanvasAppearanceKeyframe,
+  type CanvasAppearanceSample, type CanvasAppearanceTime, type CanvasAppearanceTimeline, type PreparedCanvasAppearance } from './appearance-timeline.js';
+export { getCanvasSemanticNode, getCanvasSemanticRelations, isCanvasDescendant, locateCanvasSemanticCursor, navigateCanvasSemanticCursor,
+  projectCanvasSemantics, type CanvasSemanticCursor, type CanvasSemanticIdentity, type CanvasSemanticNavigation, type CanvasSemanticNode } from './semantics.js';
 export { createSnapEdges, createSmartSnap, snapAxis, solveSmartSnap, SNAP_TOLERANCE_DP,
   type CanvasSnap, type SnapEdges, type SnapGuideSegment, type SnapMatch } from './snap.js';
 export {
@@ -50,3 +60,5 @@ export {
 } from './view.js';
 export { CanvasError, isJsonObject } from './validation.js';
 export type * from './types.js';
+export { canvasInspectorCommand, canvasInspectorRequest, getCanvasInspector, isCanvasInspectorValue,
+  type CanvasInspectorDefinition, type CanvasInspectorField, type CanvasInspectorModel, type CanvasInspectorValue } from './inspector.js';

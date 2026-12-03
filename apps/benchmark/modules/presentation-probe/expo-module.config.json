@@ -1,7 +1,8 @@
 {
   "platforms": ["android", "ios"],
   "apple": {
-    "modules": ["PresentationProbeModule"]
+    "modules": ["PresentationProbeModule"],
+    "appDelegateSubscribers": ["CanvexaColdLaunchSubscriber"]
   },
   "android": {
     "modules": ["dev.canvexa.presentation.PresentationProbeModule"]

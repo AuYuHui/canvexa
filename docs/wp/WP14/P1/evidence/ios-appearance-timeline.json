@@ -1,0 +1,311 @@
+{
+  "platform": "ios",
+  "configuration": "Release",
+  "device": "iPhone 18 Pro Max simulator, iOS 27.0",
+  "recordedAt": "2026-12-03 04:16:45 UTC",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "artifact": {
+    "kind": "bundled Hermes bytecode",
+    "sha256": "ba956517dd6852246fb5c221760d5a96a8185b5b902f94ea402905f14122b7ec"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "packagedHermesSha256": "3bb46503eec0f359bdb3244dfb28588e54513fe4734280229cb879d09c960e04"
+  },
+  "samples": {
+    "initial-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "canvas": {
+      "x": 16,
+      "y": 312,
+      "width": 408,
+      "height": 357
+    },
+    "initial": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271275091
+    },
+    "seek-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "seek-midpoint": {
+      "rgb": [
+        93,
+        74,
+        140
+      ],
+      "point": [
+        287,
+        209
+      ],
+      "at": 1796271276581
+    },
+    "route-preview-changed-pixels": 392,
+    "cancel-author": {
+      "position": "Revision 1 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "cancelled": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271278213
+    },
+    "takeover-author": {
+      "position": "Revision 2 · Source 240, 127",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "takeover": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        344,
+        228
+      ],
+      "at": 1796271282235
+    },
+    "before-stall-author": {
+      "position": "Revision 3 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "before-stall": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271286516
+    },
+    "stall-final": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271292108
+    },
+    "stall-early": {
+      "rgb": [
+        100,
+        89,
+        110
+      ],
+      "at": 1796271290353
+    },
+    "stall-submissions": "UI drag submissions during JS stall · 86",
+    "committed-author": {
+      "position": "Revision 4 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "committed": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271297787
+    },
+    "undo-author": {
+      "position": "Revision 5 · Source 110, 120",
+      "face": "Face #304982 · Accent #50d5bb"
+    },
+    "undo": {
+      "rgb": [
+        48,
+        73,
+        130
+      ],
+      "point": [
+        219,
+        209
+      ],
+      "at": 1796271299315
+    },
+    "redo-author": {
+      "position": "Revision 6 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "redo": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271300830
+    },
+    "reload-author": {
+      "position": "Revision 6 · Source 238, 116",
+      "face": "Face #1c865e · Accent #ffc567"
+    },
+    "reload": {
+      "rgb": [
+        28,
+        134,
+        94
+      ],
+      "point": [
+        355,
+        209
+      ],
+      "at": 1796271302397
+    },
+    "pixel-stall-final": {
+      "platform": "ios",
+      "label": "stall-final",
+      "pixels": 1310904,
+      "different": 879,
+      "above16": 850,
+      "mean": 0.07090044,
+      "max": 175
+    },
+    "pixel-redo": {
+      "platform": "ios",
+      "label": "redo",
+      "pixels": 1310904,
+      "different": 0,
+      "above16": 0,
+      "mean": 0,
+      "max": 0
+    },
+    "pixel-reload": {
+      "platform": "ios",
+      "label": "reload",
+      "pixels": 1310904,
+      "different": 8381,
+      "above16": 7970,
+      "mean": 0.63046925,
+      "max": 175
+    },
+    "pixel-areas-stall-final": {
+      "platform": "ios",
+      "label": "stall-final",
+      "body": {
+        "pixels": 32804,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 6450,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      }
+    },
+    "pixel-areas-redo": {
+      "platform": "ios",
+      "label": "redo",
+      "body": {
+        "pixels": 32804,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 6450,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      }
+    },
+    "pixel-areas-reload": {
+      "platform": "ios",
+      "label": "reload",
+      "body": {
+        "pixels": 32804,
+        "different": 0,
+        "above16": 0,
+        "mean": 0
+      },
+      "wire": {
+        "pixels": 6450,
+        "different": 99,
+        "above16": 99,
+        "mean": 1.65757106
+      }
+    },
+    "wire-reference": {
+      "platform": "ios",
+      "wireColorPixels": 239,
+      "changedPixels": {
+        "stall-final": 0,
+        "redo": 0,
+        "reload": 0
+      }
+    }
+  },
+  "nativeStall": {
+    "start": 1796271289118,
+    "end": 1796271297119,
+    "finalPreview": 1796271290535,
+    "previewAtMs": 1417,
+    "framesSubmitted": 86,
+    "computedFrames": 169,
+    "takeover": [
+      1.082228086356446,
+      0.1969325351883577,
+      -0.1969325351883577,
+      1.082228086356446,
+      91.15094894230509,
+      -60.313895254747536
+    ],
+    "finalPreviewMatrix": [
+      1.1,
+      0,
+      0,
+      1.1,
+      114.1,
+      -20.900000000000006
+    ],
+    "authorCommits": 1
+  },
+  "captures": {
+    "appearance/ios-initial.png": "1ee8c611e44fd94481e8bc59570a3aff15cecee47eaafd33fa9b10480d99c14e",
+    "appearance/ios-seek-midpoint.png": "2c194fdd1736a6cf1a4216f6b4d4f0dbb279b5ac42a945607656fdfbdb21641e",
+    "appearance/ios-takeover.png": "3a27d8ab6cce10a3b3d543e0fa719b85392070c410602efaa50939fbb305de7c",
+    "appearance/ios-stall-in-progress.png": "89f72e60a5bd20c622ea5bb46858257a1e6727249b4704bd7e04bcd1396439bf",
+    "appearance/ios-stall-final.png": "9b7951868b548eb00e5c48ed03131cda0aa6f41508a1377763137a6fb95d92f9",
+    "appearance/ios-committed.png": "46e352bab72f16ce690d22ba4c8e8317ce5b0b4b1890e30bbc2b7308c84ecb97",
+    "appearance/ios-reload.png": "fe5162f640c552b3520ffba23ce54933c66b9449eab8fb2033b07fed79a67f79"
+  },
+  "openGates": [
+    "physical-device frame and retention budgets",
+    "WP17.P1 release acceptance"
+  ]
+}

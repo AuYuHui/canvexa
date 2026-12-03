@@ -1,3 +1,5 @@
+export const BASIC_WORLD_COLOR = '#233247';
+
 export const BASIC_FIXTURE = {
   columns: 10,
   rows: 10,

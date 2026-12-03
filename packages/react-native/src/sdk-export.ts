@@ -60,7 +60,7 @@ function prepareExportScene(snapshot: ExportSnapshot, bootstrapImage: SkiaExport
     if (!drawn.has(id)) elements[id] = { ...elements[id], draw: [], ports: [] };
   }
   const scene = { ...snapshot.scene, elements, order: snapshot.scene.order.filter((id) => included.has(id)) };
-  return prepareCanvasScene({ document: snapshot.document, scene }, { indexViewport: false, selectionTools: false, bootstrapImage });
+  return prepareCanvasScene({ document: snapshot.document, scene }, { prepareLod: false, prepareRaster: false, bootstrapImage });
 }
 
 function disposeExportScene(scene: SdkScene): void {

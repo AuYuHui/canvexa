@@ -1,0 +1,532 @@
+{
+  "platform": "android",
+  "simulator": "Android arm64 emulator, API 36",
+  "configuration": "Release",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "recordedAt": "2026-12-03T04:49:30+00:00",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "3a3abbdfea0a4c9ef82204064abda5ee1afc797cd40b4ee3369793ce2c221d8c"
+  },
+  "fixture": {
+    "documentNodes": 10000,
+    "video": "H.264 320x180, 8 s, muted",
+    "audio": "PCM16 16 kHz mono, 8 s",
+    "encodedBudgetBytes": 147456,
+    "exportAssetCount": 3
+  },
+  "saturationMillis": 950,
+  "saturatedPlayback": {
+    "audio": {
+      "samples": 5,
+      "firstMediaSeconds": 0.999,
+      "lastMediaSeconds": 1.802,
+      "advancedMediaSeconds": 0.803
+    },
+    "video": {
+      "samples": 5,
+      "firstMediaSeconds": 1.347000002861023,
+      "lastMediaSeconds": 2.1489999294281006,
+      "advancedMediaSeconds": 0.802
+    }
+  },
+  "firstExportMillis": 2655,
+  "firstExportEvents": [
+    {
+      "event": "export-started",
+      "revision": 1,
+      "at": 67672121.967014,
+      "loggedElapsedMillis": 0
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 0.398,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67672123.212139,
+      "loggedElapsedMillis": 1
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 0.7329999804496765,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67672172.648014,
+      "loggedElapsedMillis": 51
+    },
+    {
+      "event": "demand",
+      "quality": "pressure",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 67672232.75498,
+      "loggedElapsedMillis": 114
+    },
+    {
+      "event": "draw",
+      "imageDraws": 5,
+      "originalDraws": 0,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 114
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 0.606,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67672319.017806,
+      "loggedElapsedMillis": 197
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 0.9369999766349792,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67672373.951348,
+      "loggedElapsedMillis": 252
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 0.801,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67672518.458139,
+      "loggedElapsedMillis": 396
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 1.13100004196167,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67672573.827056,
+      "loggedElapsedMillis": 452
+    },
+    {
+      "event": "demand",
+      "quality": "saturated",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.01171875
+      },
+      "sampledAt": 67672716.088294,
+      "loggedElapsedMillis": 595
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 0.999,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67672720.122223,
+      "loggedElapsedMillis": 598
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 1.347000002861023,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67672785.364806,
+      "loggedElapsedMillis": 663
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 1.206,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67672921.634931,
+      "loggedElapsedMillis": 800
+    },
+    {
+      "event": "export-refused",
+      "code": "EXPORT_BUSY",
+      "at": 67672934.831348,
+      "loggedElapsedMillis": 813
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 1.5460000038146973,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67672986.400848,
+      "loggedElapsedMillis": 864
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 1.408,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67673120.488015,
+      "loggedElapsedMillis": 998
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 1.7410000562667847,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67673186.708181,
+      "loggedElapsedMillis": 1065
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 1.603,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67673320.480223,
+      "loggedElapsedMillis": 1198
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 1.9509999752044678,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67673388.052473,
+      "loggedElapsedMillis": 1266
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 1.802,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67673520.920973,
+      "loggedElapsedMillis": 1399
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 2.1489999294281006,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67673589.542265,
+      "loggedElapsedMillis": 1467
+    },
+    {
+      "event": "demand",
+      "quality": "recovering",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 67673666.088256,
+      "loggedElapsedMillis": 1549
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 2.008,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67673720.986098,
+      "loggedElapsedMillis": 1599
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 2.3550000190734863,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67673791.531265,
+      "loggedElapsedMillis": 1669
+    },
+    {
+      "event": "demand",
+      "quality": "normal",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 2,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 67673849.421582,
+      "loggedElapsedMillis": 1730
+    },
+    {
+      "event": "draw",
+      "imageDraws": 5,
+      "originalDraws": 2,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 1798
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 2.206,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67673922.013223,
+      "loggedElapsedMillis": 1800
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 2.555999994277954,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67673993.078807,
+      "loggedElapsedMillis": 1871
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 2.407,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67674122.092807,
+      "loggedElapsedMillis": 2000
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 2.75600004196167,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67674193.66539,
+      "loggedElapsedMillis": 2072
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 2.605,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67674323.207474,
+      "loggedElapsedMillis": 2201
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 2.950000047683716,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67674395.061349,
+      "loggedElapsedMillis": 2273
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 2.802,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67674523.884182,
+      "loggedElapsedMillis": 2402
+    },
+    {
+      "event": "playback",
+      "kind": "video",
+      "time": 3.1589999198913574,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "firstFrame": true,
+      "error": false,
+      "at": 67674595.302265,
+      "loggedElapsedMillis": 2473
+    },
+    {
+      "event": "playback",
+      "kind": "audio",
+      "time": 3.007,
+      "duration": 8,
+      "playing": true,
+      "ready": true,
+      "error": false,
+      "at": 67674743.579599,
+      "loggedElapsedMillis": 2621
+    },
+    {
+      "event": "export-completed",
+      "revision": 1,
+      "size": [
+        310,
+        48
+      ],
+      "bytes": 13675,
+      "signature": [
+        137,
+        80,
+        78,
+        71,
+        13,
+        10,
+        26,
+        10
+      ],
+      "placeholders": 0,
+      "at": 67674777.412474,
+      "loggedElapsedMillis": 2655
+    }
+  ],
+  "subsequentExportAndRouteEvents": [
+    {
+      "event": "export-started",
+      "revision": 1,
+      "at": 67675986.308266
+    },
+    {
+      "event": "export-ended",
+      "code": "EXPORT_CANCELLED",
+      "revision": 1,
+      "at": 67676167.81535
+    },
+    {
+      "event": "export-started",
+      "revision": 1,
+      "at": 67676653.72385
+    },
+    {
+      "event": "export-completed",
+      "revision": 1,
+      "size": [
+        310,
+        48
+      ],
+      "bytes": 13675,
+      "signature": [
+        137,
+        80,
+        78,
+        71,
+        13,
+        10,
+        26,
+        10
+      ],
+      "placeholders": 0,
+      "at": 67679239.553643
+    },
+    {
+      "event": "routes-retired",
+      "at": 67680715.792352
+    },
+    {
+      "event": "routes-retired",
+      "at": 67680715.860768
+    }
+  ],
+  "ui": {
+    "initialTier": "Images 5 · Originals 2 · Placeholders 0",
+    "videoFirstFrame": "Playing · Ready · First frame",
+    "audioPlaying": "Playing · Ready",
+    "admission": "EXPORT_BUSY",
+    "firstExport": "PNG ready · Revision 1 · 310 × 48",
+    "recovered": "Images 5 · Originals 2 · Placeholders 0",
+    "cancelled": "EXPORT_CANCELLED",
+    "retry": "PNG ready · Revision 1 · 310 × 48",
+    "retired": "Players closed after reload",
+    "reloaded": "Mark A · Revision 1"
+  },
+  "captures": {
+    "saturated": {
+      "file": "android-b07-native-saturated.png",
+      "sha256": "df0e615b29fe847685b73a88b633331cb60e62f22d10276e9ffe1c57165fb262"
+    },
+    "recovered": {
+      "file": "android-b07-native-recovered.png",
+      "sha256": "799056752df28a98e28f4577cfd46f6f07e0fbdcec809f6237a39691608f1f55"
+    },
+    "retired": {
+      "file": "android-b07-native-retired.png",
+      "sha256": "244651a4cba121431f3fb573fcce808e6ce5a57051983155b1289b5a680e403a"
+    }
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "reactNativeArchiveSha256": "8eeb2824801d4dd8122207799c1f98a0d3bfa7cec2faa6afbed21703d12df93d",
+    "packagedHermesSha256": "fd252866550756b0510aefa32e7c320c2756a85ca6ce7661761cf9e5b59f110a"
+  }
+}

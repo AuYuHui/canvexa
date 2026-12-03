@@ -1,20 +1,25 @@
 import { dashContours } from './dash.js';
+import { pathBounds } from './connector.js';
 import { isCustomConnectorRouteKey, normalizeConnectorControls } from './connector-route.js';
 import { normalizeRuntimeHit, type RuntimeHitDescriptor } from './definition-install.js';
+import { normalizeShapeEffects, type RegisteredEffectPlugin } from './effect-plugin.js';
+import { normalizeCanvasInspector, type CanvasInspectorDefinition } from './inspector.js';
 import { flattenCanvasVisuals } from './jsx-runtime.js';
 import { point, rectangle, transform } from './math.js';
 import { normalizeNativeInput, type NativeInputDescriptor } from './native-input.js';
 import { normalizePathControls, validatePathControlBindings, type PathControlDefinition } from './path-edit.js';
-import { MAX_PEN_POINTS, penStroke } from './pen.js';
+import { MAX_PEN_POINTS, penPressureShape, penStroke } from './pen.js';
 import { contourBounds, ellipseContour, roundedRectContour, shapeBounds, shapeLayerBounds } from './shape.js';
 import { normalizeFontFamilies, normalizeFontWeight, normalizeTextSpans } from './text-spans.js';
 import type {
-  CompositeElementDefinition, CompositeHitRegion, ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, ElementMeasurement, ElementRecord, ElementSemantics, Endpoint, ImagePaint, JsonObject, JsonValue, PathSegment,
-  Point, PortDefinition, PreparationContext, PreparedElement, Rect, ShapeContour, ShapeDraw, ShapeEffects, ShapeGradient, ShapeMask, ShapeStroke, StrokePath, TextParagraph, TextSpan,
+  CanvasRenderPolicy, CompositeElementDefinition, CompositeHitRegion, ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, ElementMeasurement, ElementRecord, ElementSemantics, Endpoint, ImagePaint, JsonObject, JsonValue, PathSegment, PreparedCanvasRenderPolicy,
+  Point, PortDefinition, PreparationContext, PreparedElement, Rect, ShapeContour, ShapeDraw, ShapeGradient, ShapeMask, ShapeStroke, StrokePath, TextParagraph, TextSpan,
 } from './types.js';
 import { CanvasError, check, color, copyJson, id, integer, isJsonObject, isObject } from './validation.js';
 
 interface Prepared extends PreparedElement {
+  readonly renderPolicy?: PreparedCanvasRenderPolicy;
+  readonly effectPluginUnavailable?: true;
   readonly pathControls?: readonly PathControlDefinition[];
   readonly visualKeys?: readonly string[];
   readonly visualHits?: readonly CompositeHitRegion[];
@@ -27,6 +32,7 @@ interface Definition {
   migrate?: (props: JsonValue, fromVersion: number) => JsonValue;
   textProperty?: string;
   textSpansProperty?: string;
+  inspector?: CanvasInspectorDefinition;
   runtimeHit?: RuntimeHitDescriptor;
   nativeInput?: NativeInputDescriptor;
 }
@@ -39,9 +45,48 @@ const unknownElement: PreparedElement = Object.freeze({
   draw: Object.freeze([Object.freeze({ kind: 'rect' as const, rect: unknownBounds, fill: '#848a96' })]),
 });
 
-export function prepareRecord(record: ElementRecord, definition: Definition | undefined, measurement?: ElementMeasurement): Prepared {
-  return definition?.version === record.version
-    ? definition.prepare(record.props, Object.freeze({ measurement })) : unknownElement;
+export function prepareRecord(record: ElementRecord, definition: Definition | undefined, measurement: ElementMeasurement | undefined,
+  effects: ReadonlyMap<string, RegisteredEffectPlugin>): Prepared {
+  if (definition?.version !== record.version) return unknownElement;
+  const prepared = definition.prepare(record.props, Object.freeze({ measurement }));
+  const reference = record.effect;
+  if (!reference) return prepared;
+
+  const [item] = prepared.draw;
+  check(prepared.draw.length === 1 && prepared.bounds && (item?.kind === 'rect' || (item?.kind === 'shape' && !item.imageFill)),
+    'INVALID_EFFECT_TARGET', 'Effect plugins require one bounded vector drawable');
+  const registered = effects.get(reference.key);
+  const plugin = registered?.version === reference.version ? registered : undefined;
+  const base = item.kind === 'shape' ? item.effects : undefined;
+  const result = plugin?.prepareEffect(reference);
+  const shaderFill = result && 'shader' in result ? result.shader : undefined;
+  const selected = result ? ('effects' in result ? result.effects : base) : reference.fallback ?? base;
+  const fallback = plugin ? {} : { effectPluginUnavailable: true as const };
+  const hasEffects = selected && Object.keys(selected).length > 0;
+  if (!shaderFill && (selected === base || (base === undefined && !hasEffects))) return Object.freeze({ ...prepared, ...fallback });
+
+  const shape = item.kind === 'shape' ? item : rectEffectShape(item);
+  check(!shaderFill || shape.fill || shape.gradientFill, 'INVALID_SHADER_TARGET', 'Shader effects need a vector fill');
+  const { effects: _previous, ...paint } = shape;
+  const filtered = Object.freeze({ ...paint, ...(hasEffects ? { effects: selected } : {}), ...(shaderFill ? { shaderFill } : {}) });
+  checkShapeEffectBudget(filtered);
+  const bounds = shapeBounds(filtered);
+  const intrinsic = item.kind === 'shape' ? shapeBounds(item) : item.rect;
+  const finalBounds = prepared.bounds.every((value, index) => value === intrinsic[index]) ? bounds : combineBounds(prepared.bounds, bounds);
+  check(!prepared.renderPolicy?.lod || containsBounds(finalBounds, prepared.bounds), 'INVALID_RENDER_POLICY',
+    'An effect on an LOD element must preserve its original bounds');
+  return Object.freeze({ ...prepared, ...fallback, bounds: rectangle(finalBounds), draw: Object.freeze([filtered]) });
+}
+
+function rectEffectShape({ rect: [x, y, width, height], fill }: Extract<DrawInstruction, { kind: 'rect' }>): ShapeDraw {
+  return normalizeShape({ fill, contours: [{ from: [x, y], closed: true, segments: [
+    { kind: 'line', to: [x + width, y] }, { kind: 'line', to: [x + width, y + height] }, { kind: 'line', to: [x, y + height] },
+  ] }] });
+}
+
+function combineBounds([x, y, w, h]: Rect, [ax, ay, aw, ah]: Rect): Rect {
+  const left = Math.min(x, ax), top = Math.min(y, ay);
+  return [left, top, Math.max(x + w, ax + aw) - left, Math.max(y + h, ay + ah) - top];
 }
 
 function positive(value: unknown, label: string): number {
@@ -162,22 +207,10 @@ function shapeMask(value: unknown): ShapeMask {
   return Object.freeze({ contours, fillRule });
 }
 
-function shapeEffects(value: unknown): ShapeEffects {
-  check(isObject(value), 'INVALID_DEFINITION', 'Invalid shape effects');
-  const { blur, shadow, filter, blend } = value;
-  check(blur === undefined || (typeof blur === 'number' && blur > 0 && blur <= 36), 'INVALID_DEFINITION', 'Invalid shape blur');
-  check(filter === undefined || filter === 'grayscale' || filter === 'invert', 'INVALID_DEFINITION', 'Invalid color filter');
-  check(blend === undefined || blend === 'multiply' || blend === 'screen', 'INVALID_DEFINITION', 'Invalid shape blend mode');
-  let normalizedShadow: ShapeEffects['shadow'];
-  if (shadow !== undefined) {
-    check(isObject(shadow) && typeof shadow.sigma === 'number' && shadow.sigma >= 0 && shadow.sigma <= 36,
-      'INVALID_DEFINITION', 'Invalid shadow blur');
-    const offset = point(shadow.offset, 'shadow offset');
-    check(Math.max(Math.abs(offset[0]), Math.abs(offset[1])) <= 256, 'INVALID_DEFINITION', 'Shadow offset exceeds the supported range');
-    normalizedShadow = Object.freeze({ sigma: shadow.sigma, offset, color: color(shadow.color) });
-  }
-  return Object.freeze({ ...(blur === undefined ? {} : { blur }), ...(normalizedShadow ? { shadow: normalizedShadow } : {}),
-    ...(filter === undefined ? {} : { filter }), ...(blend === undefined ? {} : { blend }) });
+function checkShapeEffectBudget(shape: ShapeDraw) {
+  if (!shape.effects && !shape.shaderFill) return;
+  const [, , width, height] = shapeLayerBounds(shape);
+  check(width <= 4096 && height <= 4096 && width * height <= 4_194_304, 'INVALID_DEFINITION', 'Shape exceeds the local effect layer budget');
 }
 
 function normalizeShape({ contours, fill, gradientFill, imageFill, stroke, mask, effects, fillRule = 'nonzero' }: Record<string, unknown>): ShapeDraw {
@@ -197,12 +230,9 @@ function normalizeShape({ contours, fill, gradientFill, imageFill, stroke, mask,
     ...(imageFill === undefined ? {} : { imageFill: imagePaint(imageFill) }),
     ...(normalizedStroke ? { stroke: normalizedStroke } : {}),
     ...(mask === undefined ? {} : { mask: shapeMask(mask) }),
-    ...(effects === undefined ? {} : { effects: shapeEffects(effects) }),
+    ...(effects === undefined ? {} : { effects: normalizeShapeEffects(effects) }),
   };
-  if (shape.effects) {
-    const [, , width, height] = shapeLayerBounds(shape);
-    check(width <= 4096 && height <= 4096 && width * height <= 4_194_304, 'INVALID_DEFINITION', 'Shape exceeds the local effect layer budget');
-  }
+  checkShapeEffectBudget(shape);
   return Object.freeze(shape);
 }
 
@@ -329,11 +359,12 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
   const semantics = value.semantics === undefined ? undefined : normalizeSemantics(value.semantics);
   let media: PreparedElement['media'];
   if (value.media !== undefined) {
-    check(isJsonObject(value.media) && (value.media.kind === 'video' || value.media.kind === 'audio'),
-      'INVALID_DEFINITION', 'Expected an audio or video source');
-    id(value.media.assetId, 'video asset ID');
-    media = value.media.kind === 'video' ? Object.freeze({ kind: 'video', assetId: value.media.assetId })
-      : Object.freeze({ kind: 'audio', assetId: value.media.assetId, waveformColor: color(value.media.waveformColor) });
+    check(isJsonObject(value.media) && (value.media.kind === 'video' || value.media.kind === 'audio'
+      || value.media.kind === 'animated-image'), 'INVALID_DEFINITION', 'Expected a supported media source');
+    id(value.media.assetId, 'media asset ID');
+    media = value.media.kind === 'audio'
+      ? Object.freeze({ kind: 'audio', assetId: value.media.assetId, waveformColor: color(value.media.waveformColor) })
+      : Object.freeze({ kind: value.media.kind, assetId: value.media.assetId });
   }
   const clipShape = value.clipShape === undefined ? undefined : shapeMask(value.clipShape);
   check(!clipShape || value.clip === undefined, 'INVALID_DEFINITION', 'Provide one clip geometry');
@@ -355,6 +386,67 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
   });
 }
 
+function containsBounds([x, y, w, h]: Rect, [left, top, width, height]: Rect): boolean {
+  const epsilon = 1e-6;
+  return left >= x - epsilon && top >= y - epsilon && left + width <= x + w + epsilon && top + height <= y + h + epsilon;
+}
+
+function normalizeLodDraw(source: readonly DrawInstruction[], bounds: Rect): readonly DrawInstruction[] {
+  check(Array.isArray(source) && source.length > 0 && source.length <= 16, 'INVALID_RENDER_POLICY', 'A level needs 1–16 draw instructions');
+  let segments = 0;
+  return Object.freeze(Array.from(source, (input) => {
+    const draw = normalizeDraw(copyJson(input));
+    check(draw.kind !== 'image' && draw.kind !== 'text' && (draw.kind !== 'shape' || (!draw.imageFill && !draw.effects)),
+      'INVALID_RENDER_POLICY', 'An LOD level needs vector instructions without images, text or effects');
+    let extent: Rect;
+    if (draw.kind === 'rect') extent = draw.rect;
+    else if (draw.kind === 'shape') {
+      for (const contour of [...draw.contours, ...draw.mask?.contours ?? [], ...draw.strokeContours ?? []]) segments += contour.segments.length;
+      extent = shapeBounds(draw);
+    }
+    else {
+      segments += draw.kind === 'path' ? draw.segments.length : 1;
+      const [x, y, w, h] = pathBounds(draw.kind === 'path' ? draw : { from: draw.from, segments: [{ kind: 'line', to: draw.to }] });
+      const margin = draw.width / 2;
+      extent = [x - margin, y - margin, w + draw.width, h + draw.width];
+    }
+    check(segments <= 128, 'INVALID_RENDER_POLICY', 'An LOD level may use up to 128 path segments');
+    check(containsBounds(bounds, extent), 'INVALID_RENDER_POLICY', 'LOD drawing exceeds the element bounds');
+    return draw;
+  }));
+}
+
+function prepareRenderPolicy<P extends JsonValue>(policy: CanvasRenderPolicy<P> | undefined, wholeElementHit: boolean) {
+  if (policy === undefined) return undefined;
+  check(isObject(policy), 'INVALID_RENDER_POLICY', 'Expected a render policy');
+  const { cache = 'auto', lod } = policy;
+  check(cache === 'auto' || cache === 'none' || cache === 'picture' || cache === 'raster',
+    'INVALID_RENDER_POLICY', 'Expected auto, none, picture or raster caching');
+  check(lod === undefined || (wholeElementHit && Array.isArray(lod) && lod.length > 0 && lod.length <= 3),
+    'INVALID_RENDER_POLICY', 'LOD requires 1–3 levels and whole-element interactions');
+  let limit = 513;
+  const rules = lod && Array.from(lod, (rule: NonNullable<CanvasRenderPolicy<P>['lod']>[number]) => {
+    check(isObject(rule), 'INVALID_RENDER_POLICY', 'Expected an LOD rule');
+    const { enterBelowDp, exitAboveDp, prepare } = rule;
+    check(Number.isFinite(enterBelowDp) && Number.isFinite(exitAboveDp) && enterBelowDp >= 1 && enterBelowDp < exitAboveDp
+      && exitAboveDp <= 512 && exitAboveDp < limit && typeof prepare === 'function',
+      'INVALID_RENDER_POLICY', 'LOD thresholds must be within 1–512 dp with descending, nonoverlapping bands');
+    limit = enterBelowDp;
+    return { enterBelowDp, exitAboveDp, prepare };
+  });
+  const cacheOnly: PreparedCanvasRenderPolicy = Object.freeze({ cache });
+  return (prepared: Prepared, props: P, context: PreparationContext): Prepared => {
+    if (!rules) return Object.freeze({ ...prepared, renderPolicy: cacheOnly });
+    const { bounds } = prepared;
+    check(bounds && bounds[2] > 0 && bounds[3] > 0 && prepared.draw.length > 0 && !prepared.media && !prepared.visualHits?.length
+      && !prepared.draw.some((draw) => draw.kind === 'image' || (draw.kind === 'shape' && !!draw.imageFill)),
+      'INVALID_RENDER_POLICY', 'LOD requires bounded vector detail without media or per-visual hit regions');
+    const lod = rules.map(({ enterBelowDp, exitAboveDp, prepare }) =>
+      Object.freeze({ enterBelowDp, exitAboveDp, draw: normalizeLodDraw(prepare(props, context), bounds) }));
+    return Object.freeze({ ...prepared, renderPolicy: Object.freeze({ cache, lod: Object.freeze(lod) }) });
+  };
+}
+
 export function prepareDefinition<P extends JsonValue>(definition: ElementDefinition<P> | CompositeElementDefinition<P>,
   installRuntime = false): Definition {
   const { type, version, schema, migrate, textProperty, textSpansProperty } = definition;
@@ -371,6 +463,7 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
   const composite = 'compose' in definition;
   const pathControls = definition.pathControls === undefined ? undefined : normalizePathControls(definition.pathControls);
   check(!pathControls || !composite, 'INVALID_PATH_CONTROLS', 'Path controls require a Draw definition');
+  const renderPolicy = prepareRenderPolicy(definition.renderPolicy, !nativeInput && !textProperty && !runtimeHit && !pathControls);
   check(typeof schema === 'function'
     && (composite ? typeof definition.compose === 'function' && typeof definition.geometry === 'function' && !('prepare' in definition)
       : typeof definition.prepare === 'function')
@@ -393,7 +486,8 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
     const values = validate(props);
     try {
       if (!composite) {
-        const prepared = normalizePrepared(definition.prepare(values, context));
+        const detail = normalizePrepared(definition.prepare(values, context));
+        const prepared = renderPolicy ? renderPolicy(detail, values, context) : detail;
         if (!pathControls) return prepared;
         validatePathControlBindings(prepared, values, pathControls);
         return Object.freeze({ ...prepared, pathControls });
@@ -411,22 +505,25 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
         return Object.freeze({ visualKey, bounds, action: value.action });
       });
       const prepared = normalizePrepared({ ...geometry, draw });
-      return Object.freeze({ ...prepared, visualKeys: Object.freeze(visualKeys),
+      const detail = Object.freeze({ ...prepared, visualKeys: Object.freeze(visualKeys),
         ...(visualHits.length ? { visualHits: Object.freeze(visualHits) } : {}) });
+      return renderPolicy ? renderPolicy(detail, values, context) : detail;
     } catch (error) {
       throw new CanvasError('PREPARE_FAILED', type + ': ' + String(error));
     }
   };
   const defaults = copyJson(definition.defaults);
   validate(defaults);
+  const inspector = normalizeCanvasInspector(definition.inspector, defaults);
   if (textProperty !== undefined) {
     id(textProperty, 'editable text property');
     check(isJsonObject(defaults) && typeof defaults[textProperty] === 'string',
       'INVALID_DEFINITION', 'Editable text property must be a string');
   }
-  if (composite || pathControls) runPrepare(defaults, Object.freeze({}));
+  if (composite || pathControls || definition.renderPolicy?.lod) runPrepare(defaults, Object.freeze({}));
   return {
     version, defaults, prepare: runPrepare, textProperty, textSpansProperty,
+    ...(inspector ? { inspector } : {}),
     ...(installRuntime && runtimeHit ? { runtimeHit } : {}),
     ...(nativeInput ? { nativeInput } : {}),
     migrate: migrate && ((old, from) => {
@@ -487,7 +584,7 @@ export function connectorProps(props: JsonValue): {
 type SizeProps = JsonObject & { width: number; height: number };
 type TextProps = SizeProps & { label: string; color: string; size: number; spans?: readonly TextSpan[] };
 type ImageProps = SizeProps & { assetId: string };
-type VideoProps = SizeProps & { assetId: string; posterAssetId?: string; label?: string };
+type VisualMediaProps = SizeProps & { assetId: string; posterAssetId?: string; label?: string };
 type AudioProps = SizeProps & { assetId: string; label?: string };
 const hasSize = (value: JsonValue): value is SizeProps => isJsonObject(value)
   && typeof value.width === 'number' && typeof value.height === 'number' && value.width > 0 && value.height > 0;
@@ -637,13 +734,30 @@ export function builtInDefinitions(): Map<string, Definition> {
         return [polygonContour(points)];
       })],
     ['star', shapeDefinition('star', { width: 96, height: 96 }, { fill: defaultFill }, (props) => [starContour(props)])],
-    ['pen', shapeDefinition('pen', { points: [[0, 0], [24, 12]] }, { stroke: defaultStroke }, ({ points, fill, gradientFill, imageFill }) => {
-      check(fill === undefined && gradientFill === undefined && imageFill === undefined, 'INVALID_DEFINITION', 'A pen supports stroke paint');
-      check(Array.isArray(points) && points.length >= 2 && points.length <= MAX_PEN_POINTS,
-        'INVALID_DEFINITION', 'A pen needs 2–128 points');
-      const path = penStroke(points.map((value: unknown) => point(value, 'pen point')));
-      check(path, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
-      return [path];
+    ['pen', prepareDefinition<JsonObject>({
+      type: 'pen', version: 1, defaults: { points: [[0, 0], [24, 12]] }, schema: isJsonObject,
+      prepare: ({ points, pressures, fill, gradientFill, imageFill, stroke = defaultStroke, fillRule, mask, effects, opacity }) => {
+        check(fill === undefined && gradientFill === undefined && imageFill === undefined, 'INVALID_DEFINITION', 'A pen supports stroke paint');
+        check(Array.isArray(points) && points.length >= 2 && points.length <= MAX_PEN_POINTS,
+          'INVALID_DEFINITION', 'A pen needs 2–128 points');
+        const samples = points.map((value: unknown) => point(value, 'pen point'));
+        let draw: ShapeDraw;
+        if (pressures === undefined) {
+          const path = penStroke(samples);
+          check(path, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
+          draw = normalizeShape({ contours: [path], stroke, fillRule, mask, effects });
+        } else {
+          check(Array.isArray(pressures) && pressures.every((value): value is number => typeof value === 'number') && isObject(stroke),
+            'INVALID_DEFINITION', 'A pressure pen needs a force sample per point and a width and color');
+          const paint = shapeStroke(stroke);
+          check(!paint.dash && !paint.alignment && !paint.join && !paint.cap,
+            'INVALID_DEFINITION', 'A pressure pen uses the pressure outline for its stroke geometry');
+          const shape = penPressureShape(samples, pressures, paint.width, paint.color);
+          check(shape, 'INVALID_DEFINITION', 'Invalid pressure stroke geometry');
+          draw = normalizeShape({ ...shape, mask, effects });
+        }
+        return { bounds: shapeBounds(draw), draw: [draw], ...opacityField(opacity) };
+      },
     })],
     ['arrow', shapeDefinition('arrow', { from: [0, 0], to: [80, 0] }, { fill: defaultFill }, (props) => [arrowContour(props)])],
     ['text', prepareDefinition<TextProps>({
@@ -670,9 +784,22 @@ export function builtInDefinitions(): Map<string, Definition> {
       prepare: (props) => ({ bounds: bounds(props), draw: [{ kind: 'image', rect: bounds(props), ...imagePaint(props) }],
         ...opacityField(props.opacity) }),
     })],
-    ['video', prepareDefinition<VideoProps>({
+    ['animated-image', prepareDefinition<VisualMediaProps>({
+      type: 'animated-image', version: 1, defaults: { width: 96, height: 96, assetId: 'unassigned', label: 'Animated image' },
+      schema: (props): props is VisualMediaProps => hasSize(props) && typeof props.assetId === 'string'
+        && (props.posterAssetId === undefined || typeof props.posterAssetId === 'string')
+        && (props.label === undefined || typeof props.label === 'string'),
+      prepare: (props) => ({
+        bounds: bounds(props),
+        draw: [{ kind: 'image', rect: bounds(props), ...imagePaint({ ...props, assetId: props.posterAssetId ?? props.assetId }) }],
+        media: { kind: 'animated-image', assetId: props.assetId },
+        semantics: { role: 'image', label: props.label ?? 'Animated image', actions: ['select'] },
+        ...opacityField(props.opacity),
+      }),
+    })],
+    ['video', prepareDefinition<VisualMediaProps>({
       type: 'video', version: 1, defaults: { width: 160, height: 90, assetId: 'unassigned', label: 'Video' },
-      schema: (props): props is VideoProps => hasSize(props) && typeof props.assetId === 'string'
+      schema: (props): props is VisualMediaProps => hasSize(props) && typeof props.assetId === 'string'
         && (props.posterAssetId === undefined || typeof props.posterAssetId === 'string')
         && (props.label === undefined || typeof props.label === 'string'),
       prepare: (props) => {

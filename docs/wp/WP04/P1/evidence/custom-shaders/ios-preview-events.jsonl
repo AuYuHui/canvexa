@@ -1,0 +1,4 @@
+{"event": "js-stall-start", "started": 1796268514215, "durationMs": 8000}
+{"event": "js-stall-end", "ended": 1796268522216}
+{"event": "committed", "address": {"contour": 0, "segment": 0, "part": "control"}, "world": [332.6740653594771, 173.0548235294118], "revision": 5}
+{"event": "js-stall-preview", "started": 1796268514215, "ended": 1796268522216, "sample": {"first": 1796268515185, "last": 1796268515285, "frames": 7, "maxOffset": 53.22854034003525}}

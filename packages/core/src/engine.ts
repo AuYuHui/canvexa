@@ -1,17 +1,25 @@
 import { prepareCanvasPaste } from './canvas-fragment.js';
+import { compileAppearanceTimeline, type CanvasAppearanceCommit, type PreparedCanvasAppearance } from './appearance-timeline.js';
 import { sameEndpoint } from './connector.js';
 import { normalizeConnectorRoute, type ConnectorRouteDefinition } from './connector-route.js';
 import { PREPARED_DEFINITION_ABI, sameRuntimeHit, type DefinitionInstallReceipt, type PreparedDefinitionUpdate } from './definition-install.js';
 import { draftCommands, elementLocks, elementsHiddenByCollapse, finishDocument, isConnector, makeDraft, migrateDocument, readDocument, type Draft } from './document.js';
+import { prepareEffectPlugin, type EffectPluginDefinition, type EffectPluginKey, type RegisteredEffectPlugin } from './effect-plugin.js';
 import { CanvasExtensions, type CanvasInputRouteDefinition, type CanvasToolDefinition, type CanvasToolGesture, type CanvasToolTap,
   type ExtensionCommandDefinition, type ExtensionCommandReceipt, type ExtensionCommandRequest } from './extensions.js';
+import type { ExportScopeOptions } from './export.js';
 import { applyHistory, changeSet, History } from './history.js';
+import type { CanvasIoJob } from './io-job.js';
+import { CanvasIoPlugins, type CanvasExporterPlugin, type CanvasImporterPlugin, type CanvasIoData, type CanvasIoPluginKey,
+  type CanvasPluginExportResult, type CanvasPluginExportSnapshot } from './io-plugins.js';
+import { prepareLayoutPlugin, type LayoutPluginDefinition, type LayoutPluginKey, type RegisteredLayoutPlugin } from './layout-plugin.js';
 import { equalTransform, identity, invert, point } from './math.js';
 import { matchesNativeInput, normalizeNativeInputAdapter, type NativeInputAdapterManifest } from './native-input.js';
 import { assertPathControlProjection, planPathControlEdit, type PathControlCommand } from './path-edit.js';
-import { builtInDefinitions, endpoint, prepareDefinition, type Definitions } from './registry.js';
+import { builtInDefinitions, endpoint, prepareDefinition, prepareRecord, type Definitions } from './registry.js';
 import { connectedIds, projectScene } from './scene.js';
 import { planSelectionArrangement, SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selection-arrangement.js';
+import { prepareShaderEffect, type CanvasShaderInstaller, type ShaderEffectDefinition } from './shader-effect.js';
 import { TextEditSession } from './text-edit.js';
 import type {
   CanvasDocument, CanvasDocumentSnapshot, CommandIdentity, Commit, CompositeElementDefinition, ElementDefinition, ElementMeasurement,
@@ -37,6 +45,8 @@ interface BuildOptions {
   measurements?: ReadonlyMap<string, ElementMeasurement>;
   regenerate?: ReadonlySet<string>;
   connectorRoutes?: ReadonlyMap<string, ConnectorRouteDefinition>;
+  layoutPlugins?: ReadonlyMap<string, RegisteredLayoutPlugin>;
+  effectPlugins?: ReadonlyMap<string, RegisteredEffectPlugin>;
 }
 
 interface DefinitionCandidate {
@@ -100,8 +110,11 @@ export class CanvasEngine {
   #state: EngineState;
   readonly #documentObservers = new Set<(snapshot: CanvasDocumentSnapshot) => void>();
   readonly #extensions = new CanvasExtensions();
+  readonly #ioPlugins = new CanvasIoPlugins();
   #definitions = builtInDefinitions();
   #connectorRoutes = new Map<string, ConnectorRouteDefinition>();
+  #layoutPlugins = new Map<string, RegisteredLayoutPlugin>();
+  #effectPlugins = new Map<string, RegisteredEffectPlugin>();
   #builtInTypes = new Set(this.#definitions.keys());
   readonly #nativeInputAdapters = new Map<string, NativeInputAdapterManifest>();
   #history = new History();
@@ -128,6 +141,23 @@ export class CanvasEngine {
   get activeTool() { return this.#extensions.activeTool; }
   get extensionRevision(): number { return this.#extensions.revision; }
 
+  registerImporter(plugin: CanvasImporterPlugin): void { this.#exclusive(() => this.#ioPlugins.registerImporter(plugin)); }
+  unregisterImporter(key: CanvasIoPluginKey): void { this.#exclusive(() => this.#ioPlugins.unregisterImporter(key)); }
+  registerExporter(plugin: CanvasExporterPlugin): void { this.#exclusive(() => this.#ioPlugins.registerExporter(plugin)); }
+  unregisterExporter(key: CanvasIoPluginKey): void { this.#exclusive(() => this.#ioPlugins.unregisterExporter(key)); }
+
+  startImport(key: CanvasIoPluginKey, input: CanvasIoData, offset?: Point): CanvasIoJob<DuplicateResult> {
+    return this.#ioPlugins.startImport(this, key, input, offset);
+  }
+
+  capturePluginExport(key: CanvasIoPluginKey, options: ExportScopeOptions): CanvasPluginExportSnapshot {
+    return this.#ioPlugins.captureExport(this, key, options);
+  }
+
+  startPluginExport(snapshot: CanvasPluginExportSnapshot): CanvasIoJob<CanvasPluginExportResult> {
+    return this.#ioPlugins.startExport(snapshot);
+  }
+
   getConnectorRoute(key: string): ConnectorRouteDefinition | undefined {
     return this.#connectorRoutes.get(key);
   }
@@ -149,10 +179,58 @@ export class CanvasEngine {
   }
 
   #installConnectorRoutes(routes: Map<string, ConnectorRouteDefinition>): void {
+    this.#state = this.#projectRegistryChange({ connectorRoutes: routes });
+    this.#connectorRoutes = routes;
+  }
+
+  registerLayoutPlugin<P extends JsonValue>(definition: LayoutPluginDefinition<P>): void {
+    this.#exclusive(() => {
+      const plugin = prepareLayoutPlugin(definition);
+      check(!this.#layoutPlugins.has(plugin.key), 'DUPLICATE_LAYOUT_PLUGIN', 'Layout plugin is already registered');
+      const plugins = new Map(this.#layoutPlugins).set(plugin.key, plugin);
+      this.#state = this.#projectRegistryChange({ layoutPlugins: plugins });
+      this.#layoutPlugins = plugins;
+    });
+  }
+
+  unregisterLayoutPlugin(key: LayoutPluginKey): void {
+    this.#exclusive(() => {
+      const plugins = new Map(this.#layoutPlugins);
+      check(plugins.delete(key), 'UNKNOWN_LAYOUT_PLUGIN', 'Layout plugin is not registered');
+      this.#state = this.#projectRegistryChange({ layoutPlugins: plugins });
+      this.#layoutPlugins = plugins;
+    });
+  }
+
+  registerEffectPlugin<P extends JsonValue>(definition: EffectPluginDefinition<P>): void {
+    this.#exclusive(() => this.#installEffectPlugin(definition.key, () => prepareEffectPlugin(definition)));
+  }
+
+  registerShaderEffect<P extends JsonValue>(definition: ShaderEffectDefinition<P>, install: CanvasShaderInstaller): void {
+    this.#exclusive(() => this.#installEffectPlugin(definition.key, () => prepareShaderEffect(definition, install)));
+  }
+
+  #installEffectPlugin(key: EffectPluginKey, prepare: () => RegisteredEffectPlugin): void {
+    check(!this.#effectPlugins.has(key), 'DUPLICATE_EFFECT_PLUGIN', 'Effect plugin is already registered');
+    const plugin = prepare();
+    const plugins = new Map(this.#effectPlugins).set(plugin.key, plugin);
+    this.#state = this.#projectRegistryChange({ effectPlugins: plugins });
+    this.#effectPlugins = plugins;
+  }
+
+  unregisterEffectPlugin(key: EffectPluginKey): void {
+    this.#exclusive(() => {
+      const plugins = new Map(this.#effectPlugins);
+      check(plugins.delete(key), 'UNKNOWN_EFFECT_PLUGIN', 'Effect plugin is not registered');
+      this.#state = this.#projectRegistryChange({ effectPlugins: plugins });
+      this.#effectPlugins = plugins;
+    });
+  }
+
+  #projectRegistryChange(options: Pick<BuildOptions, 'connectorRoutes' | 'layoutPlugins' | 'effectPlugins'>): EngineState {
     const stamp = this.scene.stamp;
     const next = Object.freeze({ ...stamp, registryRevision: stamp.registryRevision + 1, sceneRevision: stamp.sceneRevision + 1 });
-    this.#state = this.#buildState(makeDraft(this.document), next, this.#definitions, { keepDocument: true, connectorRoutes: routes });
-    this.#connectorRoutes = routes;
+    return this.#buildState(makeDraft(this.document), next, this.#definitions, { keepDocument: true, ...options });
   }
 
   hasTool(key: string): boolean { return this.#extensions.hasTool(key); }
@@ -164,6 +242,42 @@ export class CanvasEngine {
 
   transaction(label: string, run: (transaction: Transaction) => void): Commit | null {
     return this.#exclusive(() => this.#write(label, run));
+  }
+
+  /** Prepares stable-geometry appearance keyframes on the author runtime. */
+  prepareAppearanceTimeline(elementId: string): PreparedCanvasAppearance | null {
+    return this.#compileAppearance(elementId)?.program ?? null;
+  }
+
+  /** Commits the last appearance keyframe and its optional world transform as one history entry. */
+  commitAppearanceTimeline({ id: elementId, elementGeneration, base, affine }: CanvasAppearanceCommit): Commit | null {
+    return this.#exclusive(() => {
+      const { stamp } = this.scene;
+      check(base && (Object.keys(stamp) as (keyof SceneStamp)[]).every((key) => stamp[key] === base[key]),
+        'STALE_APPEARANCE_TIMELINE', 'Appearance timeline targets an earlier Scene');
+      const compiled = this.#compileAppearance(elementId);
+      check(compiled?.program.elementGeneration === elementGeneration, 'UNAVAILABLE_APPEARANCE_TARGET', 'Appearance target was replaced');
+      const { props, effect, program } = compiled;
+      const expected = program.frames[program.frames.length - 1].draw;
+      return this.#write('Play appearance timeline', (transaction) => {
+        transaction.setProps(elementId, props);
+        if (effect) transaction.setEffect(elementId, effect);
+        if (affine) transaction.transformSelection([elementId], affine.matrix, affine.pivot);
+      }, (scene) => {
+        const current = scene.elements[elementId];
+        check(current && JSON.stringify([current.bounds, current.draw]) === JSON.stringify([program.bounds, expected]),
+          'APPEARANCE_PROJECTION_CONFLICT', 'Committed appearance differs from the prepared final keyframe');
+      });
+    });
+  }
+
+  #compileAppearance(elementId: string) {
+    const record = this.document.elements[elementId];
+    if (!record?.appearanceAnimation) return null;
+    const definition = this.#definitions.get(record.type);
+    const measurement = this.#state.measurements.get(elementId);
+    return compileAppearanceTimeline(record, record.appearanceAnimation, this.scene.elements[elementId], this.scene.stamp,
+      (candidate) => prepareRecord(candidate, definition, candidate.props === record.props ? measurement : undefined, this.#effectPlugins));
   }
 
   commitPathControl(command: PathControlCommand): Commit | null {
@@ -717,7 +831,7 @@ export class CanvasEngine {
   #write(label: string, run: (transaction: Transaction) => void, validateScene?: (scene: SceneSnapshot) => void): Commit | null {
     check(typeof label === 'string' && label.length > 0 && label.length <= 256, 'INVALID_LABEL', 'Invalid transaction label');
     const draft = makeDraft(this.document);
-    draftCommands(draft, this.#definitions, (record) => {
+    draftCommands(draft, { definitions: this.#definitions, layoutPlugins: this.#layoutPlugins, effectPlugins: this.#effectPlugins }, (record) => {
       const previous = this.document.elements[record.id];
       if (!draft.removed.has(record.id) && previous?.props === record.props && previous.version === record.version) {
         return this.#state.measurements.get(record.id);
@@ -812,6 +926,8 @@ export class CanvasEngine {
       ? Object.freeze({ ...stamp, metricsRevision: stamp.metricsRevision + 1 }) : stamp;
     const { scene, pruned } = projectScene({
       elements: draft.elements, assets: draft.assets, definitions, connectorRoutes: options.connectorRoutes ?? this.#connectorRoutes,
+      layoutPlugins: options.layoutPlugins ?? this.#layoutPlugins,
+      effectPlugins: options.effectPlugins ?? this.#effectPlugins,
       generations, locks, hiddenByCollapse, measurements, stamp: sceneStamp,
       canPrune: prune && previous ? (record) => {
         const prior = previous.scene.elements[record.id];

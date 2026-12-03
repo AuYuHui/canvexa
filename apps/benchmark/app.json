@@ -7,11 +7,13 @@
     "scheme": "canvexa-benchmark",
     "ios": {
       "bundleIdentifier": "dev.canvexa.benchmark",
+      "buildNumber": "3",
       "deploymentTarget": "16.4",
       "supportsTablet": true
     },
     "android": {
-      "package": "dev.canvexa.benchmark"
+      "package": "dev.canvexa.benchmark",
+      "versionCode": 3
     },
     "plugins": [
       "expo-dev-client",

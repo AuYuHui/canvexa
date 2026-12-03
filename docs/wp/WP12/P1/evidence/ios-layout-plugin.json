@@ -1,0 +1,344 @@
+{
+  "platform": "ios",
+  "kind": "Release simulator observation",
+  "workspaceHead": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
+  "artifact": {
+    "file": "main.jsbundle",
+    "sha256": "99e39cb4e87c2d5bf2da50258b1f3f520d6008fa2d50f223dc52c8dde49da606"
+  },
+  "readouts": {
+    "stage": {
+      "width": 408,
+      "height": 357,
+      "y": 362,
+      "x": 16
+    },
+    "wrap": {
+      "mode": "wrap",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        192,
+        92
+      ],
+      "revision": 1,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "grid": {
+      "mode": "grid",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        205,
+        92
+      ],
+      "revision": 2,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "flex": {
+      "mode": "flex",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        155,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 3,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "wrap-back": {
+      "mode": "wrap",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        192,
+        92
+      ],
+      "revision": 4,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "plugin": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        120
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        213,
+        90
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "measured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "fallback-measured": {
+      "mode": "fallback",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        116,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "restored-measured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "fallback-reloaded": {
+      "mode": "fallback",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        155,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "plugin-reloaded": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        120
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        213,
+        90
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "remeasured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "baked": {
+      "mode": "baked",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 6,
+      "offset": [
+        14,
+        14
+      ]
+    },
+    "undone": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 7,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "dragged": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        98,
+        104
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 8,
+      "offset": [
+        26,
+        14
+      ]
+    }
+  },
+  "changedPixels": {
+    "wrapFromBuiltinCycle": 0,
+    "restoredMeasuredPlugin": 0,
+    "firstLayoutAfterMissingPluginReload": 0,
+    "remeasuredPluginAfterReload": 0,
+    "bakedLayout": 0,
+    "undoBaking": 0,
+    "activatePlugin": 74125,
+    "lateFontMeasurement": 149384,
+    "unloadPlugin": 105671,
+    "dragInPluginLayout": 31862,
+    "previousBuiltinReleaseBaseline": 0
+  },
+  "screenshots": {
+    "plugin": {
+      "file": "flow-frames/ios-layout-plugin-plugin.png",
+      "pixelSize": [
+        1224,
+        1071
+      ],
+      "sha256": "f0b7dbec12e3933d0c4057002899e16be745b276fba39d69e7653907333a3cc4"
+    },
+    "measured": {
+      "file": "flow-frames/ios-layout-plugin-measured.png",
+      "pixelSize": [
+        1224,
+        1071
+      ],
+      "sha256": "b0428e59afe032e86c95b7beaf901b4a57c7edd516341e7562edb245fa145e17"
+    },
+    "fallback-measured": {
+      "file": "flow-frames/ios-layout-plugin-fallback-measured.png",
+      "pixelSize": [
+        1224,
+        1071
+      ],
+      "sha256": "801a0a495794f9e578924940e2541a6120efef5a7260e2a49d138b2e16cacb6c"
+    },
+    "dragged": {
+      "file": "flow-frames/ios-layout-plugin-dragged.png",
+      "pixelSize": [
+        1224,
+        1071
+      ],
+      "sha256": "af71629b79f0962a80ceac98bf6b536e54fbd25b90706f31b5037468acb1b260"
+    }
+  }
+}

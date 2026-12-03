@@ -1,0 +1,121 @@
+{
+  "platform": "android",
+  "kind": "Release simulator observation",
+  "workspaceHead": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
+  "artifact": {
+    "file": "app-release.apk",
+    "sha256": "9ea8db909e9968a84c67fce94e24b353f48af538bb03c84ca1745eac94297ffa"
+  },
+  "observations": {
+    "canvas": {
+      "x": 42,
+      "y": 263,
+      "width": 996,
+      "height": 567
+    },
+    "finished": "GIF · ready | WebP · finished",
+    "fallback": "Missing GIF used its authored poster",
+    "reload": "Reloaded the same asset under a fresh document generation while paused",
+    "background": "GIF · ready | WebP · ready",
+    "audioRegression": {
+      "document": "Revision 1 · Tone one",
+      "rect": {
+        "x": 42,
+        "y": 263,
+        "width": 996,
+        "height": 585
+      }
+    }
+  },
+  "canvasPixels": [
+    996,
+    567
+  ],
+  "gifFrameColors": [
+    [
+      67,
+      97,
+      239
+    ],
+    [
+      237,
+      112,
+      90
+    ],
+    [
+      242,
+      202,
+      88
+    ]
+  ],
+  "webpFrameColors": [
+    [
+      57,
+      185,
+      139
+    ],
+    [
+      143,
+      85,
+      212
+    ],
+    [
+      255,
+      149,
+      85
+    ]
+  ],
+  "pausedChangedPixels": 0,
+  "finishedWebpChangedPixels": 0,
+  "screenshots": {
+    "live-initial": {
+      "file": "android-animated-live-initial.png",
+      "sha256": "58a894301d66c521231c5dce317c3197d19ca1079eeac2c49e43f91d45ba54f5",
+      "pixelSize": [
+        996,
+        567
+      ]
+    },
+    "live-next-gif": {
+      "file": "android-animated-live-next-gif.png",
+      "sha256": "7018b6dd7f0ba05596b8ac8f5522b07b5eadc0fbf30ff089d265273a0616bf23",
+      "pixelSize": [
+        996,
+        567
+      ]
+    },
+    "live-next-webp": {
+      "file": "android-animated-live-next-webp.png",
+      "sha256": "7018b6dd7f0ba05596b8ac8f5522b07b5eadc0fbf30ff089d265273a0616bf23",
+      "pixelSize": [
+        996,
+        567
+      ]
+    },
+    "finite-final": {
+      "file": "android-animated-finite-final.png",
+      "sha256": "828ead5ce515d61be04263ede7a7da09904fc7e8f2e6de7825f2968a11847e82",
+      "pixelSize": [
+        996,
+        567
+      ]
+    },
+    "missing-poster": {
+      "file": "android-animated-missing-poster.png",
+      "sha256": "70abe9e2a129f23a24d420db43deee0b6eaeffd69f1d870a247b4ebb97bb137a",
+      "pixelSize": [
+        996,
+        567
+      ]
+    },
+    "reloaded-frame": {
+      "file": "android-animated-reloaded-frame.png",
+      "sha256": "1084e58b86c18b81969626411566583bb781d79c286262906c68caaeb7f1aadd",
+      "pixelSize": [
+        996,
+        567
+      ]
+    }
+  },
+  "existingAudioCanvasChangedPixels": 0
+}

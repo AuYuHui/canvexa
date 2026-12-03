@@ -2,12 +2,12 @@ import {
   CANVAS_PACKAGE_LIMITS, captureCanvasFragment, encodeCanvasPackage, importCanvasPackage,
   type CanvasEngine, type CanvasPackageStorage,
 } from '@canvexa/core';
-import { Asset } from 'expo-asset';
 import { getStringAsync, setStringAsync } from 'expo-clipboard';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 
 import tileAsset from '../assets/fixture-tile.png';
+import { loadBundledAssetFile } from './bundled-asset-file';
 
 const vaultLimit = 64 * 1024 * 1024;
 const vaultFiles = 512;
@@ -53,13 +53,8 @@ const storage: CanvasPackageStorage = {
   async read(asset, variant, max) {
     const uri = variant === 'original' ? asset.uri : asset.thumbnailUri;
     if (uri === 'asset:fixture-tile') {
-      const bundled = await Asset.fromModule(tileAsset).downloadAsync();
-      let local = bundled.localUri;
-      if (local && (!local.startsWith('file://') || local.startsWith('file:///android_res/'))) {
-        // Metro can represent Android's bundled drawable by name. Resolve its bytes to a cache file.
-        local = (await Asset.fromURI(bundled.uri).downloadAsync()).localUri;
-      }
-      if (local?.startsWith('file://') && !local.startsWith('file:///android_res/')) return readFile(new File(local), max);
+      const file = await loadBundledAssetFile(tileAsset);
+      if (file) return readFile(new File(file.uri), max);
     }
     const file = uri && packagedFile(uri);
     if (!file) throw new Error('Asset source is outside the local package fixture');

@@ -1,0 +1,133 @@
+{
+  "device": "iPhone 18 Pro Max Simulator",
+  "runtime": "iOS 27.0",
+  "buildNumber": 2,
+  "reset": "uninstall and install",
+  "input": "manual coordinate tap via Mobile Dev",
+  "binarySha256": {
+    "CanvexaBenchmark": "c6e26779295f3bbb4b341bbc92b11a575e2652d104e6f340cdcd8f6aea1d534c",
+    "main.jsbundle": "95c8d12fd80db9be1d913b7eaae970e511eedd90dcd5782c1edf91d8f911bf29"
+  },
+  "sdkStagePoint": [
+    36,
+    242
+  ],
+  "events": [
+    {
+      "event": "load-requested",
+      "launchElapsedMs": 188.5207500308752
+    },
+    {
+      "event": "assets-ready",
+      "elapsedMs": 43.32504224777222,
+      "imageSize": [
+        24,
+        24
+      ],
+      "fontFamilies": [
+        "CanvexaFixtureLatin",
+        "CanvexaFixtureCjk"
+      ]
+    },
+    {
+      "event": "host-layout",
+      "elapsedMs": 44.90012502670288,
+      "launchElapsedMs": 233.41820808127522
+    },
+    {
+      "event": "sdk-frame",
+      "revision": 0,
+      "selected": false,
+      "pending": 0,
+      "draw": {
+        "rebuiltRoutes": 0,
+        "reusedRoutes": 4,
+        "candidateNodes": 104,
+        "paintedNodes": 104,
+        "imageDraws": 30,
+        "originalDraws": 0,
+        "placeholderDraws": 0,
+        "rasterDraws": 0
+      },
+      "submittedAt": 2394259582.073583,
+      "recordAndSubmitMs": 10.608500003814697
+    },
+    {
+      "event": "normal-quality",
+      "source": "window",
+      "stamp": {
+        "documentId": "b10-cold",
+        "documentGeneration": 1,
+        "documentRevision": 1,
+        "sceneRevision": 2,
+        "registryRevision": 2,
+        "metricsRevision": 0
+      },
+      "readbackMs": 16.63916651159525,
+      "requestMs": 981.0597081184387,
+      "launchElapsedMs": 1212.891208473593,
+      "loadElapsedMs": 1024.3704584427178,
+      "observedByJsMs": 1024.3881673812866,
+      "launchBoundary": "app-delegate-initialization",
+      "seedMs": 8.231083393096924,
+      "prepareMs": 7.738125324249268
+    },
+    {
+      "event": "sdk-frame",
+      "revision": 0,
+      "selected": false,
+      "pending": 0,
+      "draw": {
+        "rebuiltRoutes": 0,
+        "reusedRoutes": 4,
+        "candidateNodes": 104,
+        "paintedNodes": 104,
+        "imageDraws": 30,
+        "originalDraws": 0,
+        "placeholderDraws": 0,
+        "rasterDraws": 0
+      },
+      "submittedAt": 2394260535.933166,
+      "recordAndSubmitMs": 1.2915000915527344
+    },
+    {
+      "event": "sdk-frame",
+      "revision": 1,
+      "selected": true,
+      "pending": 0,
+      "draw": {
+        "rebuiltRoutes": 0,
+        "reusedRoutes": 4,
+        "candidateNodes": 104,
+        "paintedNodes": 104,
+        "imageDraws": 30,
+        "originalDraws": 0,
+        "placeholderDraws": 0,
+        "rasterDraws": 0
+      },
+      "submittedAt": 2394278452.773166,
+      "recordAndSubmitMs": 1.1337080001831055
+    },
+    {
+      "event": "interactive",
+      "source": "window",
+      "stamp": {
+        "documentId": "b10-cold",
+        "documentGeneration": 1,
+        "documentRevision": 1,
+        "sceneRevision": 2,
+        "registryRevision": 2,
+        "metricsRevision": 0
+      },
+      "readbackMs": 16.18833327665925,
+      "requestMs": 153.54208278656006,
+      "launchElapsedMs": 19300.549583509564,
+      "loadElapsedMs": 19112.02883347869,
+      "observedByJsMs": 19113.079250335693,
+      "launchBoundary": "app-delegate-initialization",
+      "seedMs": 8.231083393096924,
+      "prepareMs": 7.738125324249268,
+      "selectedElement": "cell-0"
+    }
+  ]
+}

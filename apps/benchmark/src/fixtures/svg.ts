@@ -1,5 +1,6 @@
 import { CanvasEngine } from '@canvexa/core';
 import { importCanvasSvg } from '@canvexa/core/svg';
+import { svgExporter, svgImporter } from '@canvexa/example-card/svg-codec';
 
 export const SVG_REGION = [24, 32, 568, 440] as const;
 export const SVG_OFFSET = [SVG_REGION[0], SVG_REGION[1]] as const;
@@ -20,6 +21,8 @@ const source = '<svg xmlns="http://www.w3.org/2000/svg" width="568" height="440"
 
 export function createSvgEngine(): CanvasEngine {
   const engine = new CanvasEngine('p1-svg');
+  engine.registerImporter(svgImporter);
+  engine.registerExporter(svgExporter);
   importCanvasSvg(engine, source, SVG_OFFSET);
   engine.replaceDocument(engine.save());
   return engine;

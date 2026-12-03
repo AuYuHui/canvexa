@@ -9,6 +9,7 @@ import {
   StrokeCap,
   StrokeJoin,
   SkiaGraphiteView,
+  type SkColor,
   type SkFont,
   type SkGraphiteContext,
   type SkGraphiteRecording,
@@ -21,7 +22,7 @@ import type { Frame } from '../probes/camera';
 import { drawPresentationMarker } from '../probes/presentation-marker';
 import type { ProbeTarget } from '../probes/presentation-probe';
 import { projectGrid } from '../sdk-grid';
-import { drawSdkScene, type SdkDrawCounts, type SdkRenderFrame } from '../sdk-scene';
+import { advanceCanvasLod, drawSdkScene, type CanvasLodState, type SdkDrawCounts, type SdkRenderFrame } from '../sdk-scene';
 import { ANDROID_SURFACE, type HostProps } from './host-props';
 
 export type { RecordingStage } from '@canvexa/react-native';
@@ -87,6 +88,8 @@ interface GraphiteHostProps extends Omit<HostProps, 'scene'> {
   probeTarget?: SharedValue<ProbeTarget | null>;
   onProbeSubmitted?: (id: number, stamp: SceneStamp) => void;
   rulerFont?: SkFont | null;
+  surfaceColor?: SkColor;
+  showPorts?: boolean;
 }
 
 export function GraphiteHost({
@@ -101,12 +104,16 @@ export function GraphiteHost({
   probeTarget,
   onProbeSubmitted,
   rulerFont,
+  surfaceColor = clearColor,
+  showPorts = true,
 }: GraphiteHostProps) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
   const context = useSharedValue<SkGraphiteContext | null>(null);
   const failed = useSharedValue(false);
   const unsettledRecording = useSharedValue<SkGraphiteRecording | null>(null);
   const lastSubmitted = useSharedValue<Frame | null>(null);
+  const lodState = useSharedValue<CanvasLodState | undefined>(undefined);
+  const lastLodRevision = useSharedValue(0);
   const lastDrewRulers = useSharedValue(false);
   const pixelRatio = PixelRatio.get();
   const lastMarker = useSharedValue<number | null>(null);
@@ -125,12 +132,16 @@ export function GraphiteHost({
     };
   }, [context, onFault]);
 
-  useFrameCallback(() => {
+  useFrameCallback(({ timestamp }) => {
     'worklet';
     const ctx = context.get();
     if (!ctx || ctx.width <= 0 || ctx.height <= 0 || failed.get()) return;
 
     const pose = frame.get();
+    const beforeLod = lodState.get();
+    const lod = advanceCanvasLod(beforeLod, pose.sdkContent, pose.scale, timestamp);
+    if (lod !== beforeLod) lodState.set(lod);
+    const lodRevision = lod?.revision ?? 0;
     if (pose.measuring !== measuring.get()) {
       if (pose.measuring) stats.set(EMPTY_STATS);
       else scheduleOnRN(onStats, stats.get());
@@ -141,13 +152,16 @@ export function GraphiteHost({
     const injection = injectFailure.get();
     const target = probeTarget?.get();
     const stamp = pose.sdkContent?.scene.stamp;
+    const bounds = target?.visibleBounds;
+    const fullyVisible = !bounds || (pose.x + bounds[0] * pose.scale >= 0 && pose.y + bounds[1] * pose.scale >= 0
+      && pose.x + (bounds[0] + bounds[2]) * pose.scale <= ctx.width && pose.y + (bounds[1] + bounds[3]) * pose.scale <= ctx.height);
     const marker = target && stamp && (!target.stamp || (
       target.stamp.documentGeneration === stamp.documentGeneration && target.stamp.sceneRevision === stamp.sceneRevision
-    )) ? target.id : null;
+    )) && fullyVisible && (!target.selectedElement || pose.sdkContent?.selectedElements?.[target.selectedElement] === true) ? target.id : null;
     const resubmission = marker === null ? 0 : target?.resubmission ?? 0;
     const previousMarker = lastMarker.get();
     if (
-      !injection && marker === previousMarker && resubmission === lastMarkerResubmission.get() && lastDrewRulers.get() === !!rulerFont &&
+      !injection && lodRevision === lastLodRevision.get() && marker === previousMarker && resubmission === lastMarkerResubmission.get() && lastDrewRulers.get() === !!rulerFont &&
       last?.x === pose.x && last.y === pose.y &&
       last.scale === pose.scale && last.connector === pose.connector &&
       last.grid?.worldSpacing === pose.grid?.worldSpacing && last.grid?.pixelRatio === pose.grid?.pixelRatio &&
@@ -179,13 +193,14 @@ export function GraphiteHost({
     const start = pose.measuring || onSdkFrameSample ? performance.now() : 0;
     const result = recordGraphiteFrame(ctx, (canvas) => {
       let draw: SdkDrawCounts | null = null;
-      canvas.clear(clearColor);
+      canvas.clear(surfaceColor);
       drawGrid(canvas, ctx.width, ctx.height, pose);
       if (marker !== null || rulerFont) canvas.save();
       canvas.translate(pose.x, pose.y);
       canvas.scale(pose.scale, pose.scale);
       if (pose.sdkContent) {
-        draw = drawSdkScene(canvas, pose.sdkContent, !!onSdkFrameSample);
+        const frame = lod ? { ...pose.sdkContent, lod } : pose.sdkContent;
+        draw = drawSdkScene(canvas, showPorts ? frame : { ...frame, showPorts: false }, !!onSdkFrameSample);
       } else if (scene) {
         canvas.drawPicture(scene.content);
         const connector = scene.connectors[pose.connector];
@@ -208,6 +223,7 @@ export function GraphiteHost({
       return;
     }
     lastSubmitted.set(pose);
+    lastLodRevision.set(lodRevision);
     lastDrewRulers.set(!!rulerFont);
     lastMarker.set(marker);
     lastMarkerResubmission.set(resubmission);

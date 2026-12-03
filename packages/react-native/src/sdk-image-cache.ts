@@ -3,6 +3,8 @@ import { ENCODED_IMAGE_BUDGET, EncodedImageBudget } from './encoded-image-budget
 
 const assetLimit = 128;
 export const IMAGE_CACHE_LIMITS = Object.freeze({ assets: assetLimit, bytes: 64 * 1024 * 1024, concurrent: 3 });
+export const IMAGE_PREFETCH_LIMITS = Object.freeze({ assets: 4, bytes: 2 * 1024 * 1024, entryBytes: 512 * 1024 });
+export type ImageLoadPriority = 'required' | 'prefetch';
 
 export interface ImageRequest {
   readonly key: string;
@@ -25,12 +27,12 @@ export function hasDistinctThumbnail(asset: AssetRecord): boolean {
   return !!asset.thumbnailUri && asset.thumbnailUri !== asset.uri;
 }
 
-export function imageRequests(scene: SceneSnapshot, document: CanvasDocument, originals: readonly string[] = []): ImageRequest[] {
+export function imageRequests(scene: SceneSnapshot, document: CanvasDocument, originals: readonly string[] = [], keys?: ReadonlySet<string>): ImageRequest[] {
   const requests = new Map<string, ImageRequest>();
   for (const id of scene.imageAssetIds ?? []) {
     const asset = document.assets[id];
     const key = imageKey(scene.stamp, asset);
-    if (!requests.has(key)) requests.set(key, { key, asset });
+    if ((!keys || keys.has(key)) && !requests.has(key)) requests.set(key, { key, asset });
   }
   const base = [...requests.values()];
   for (const key of new Set(originals)) {
@@ -67,6 +69,7 @@ export interface ImageCacheLimits {
 
 export interface ImageSnapshot<T> {
   readonly revision: number;
+  readonly visibleRevision?: number;
   readonly images: Readonly<Record<string, T>>;
   readonly thumbnails: Readonly<Record<string, true>>;
   readonly pending: number;
@@ -79,6 +82,7 @@ export interface ImageSnapshot<T> {
   readonly peakInFlight: number;
   readonly elapsedMs: number;
   readonly maxDecodeMs: number;
+  readonly prefetch?: { readonly requested: number; readonly ready: number; readonly bytes: number; readonly hits: number; readonly cancelled: number };
 }
 
 type Entry<T> = {
@@ -113,24 +117,32 @@ export class ImageCache<T> {
   #reservedBytes = 0;
   #peakRasterBytes = 0;
   #revision = 0;
+  #visibleRevision = 0;
+  #lastView: Pick<ImageSnapshot<T>, 'images' | 'thumbnails'> = { images: {}, thumbnails: {} };
   #omitted = 0;
   #started = 0;
   #maxDecodeMs = 0;
   #sceneRequests: readonly ImageRequest[] = [];
+  #prefetchRequests: readonly ImageRequest[] = [];
   #visibleKeys = new Set<string>();
+  #prefetchKeys = new Set<string>();
+  #prefetchHits = 0;
+  #prefetchCancelled = 0;
+  #prefetchInFlight = 0;
   #pin?: { requests: ReadonlyMap<string, ImageRequest>; listeners: Set<() => void> };
 
   constructor(
     private readonly load: (asset: AssetRecord, signal: AbortSignal, admit: ImageRasterAdmission<T>,
-      admitEncoded: ImageEncodedAdmission<T>) => Promise<LoadedImage<T>>,
+      admitEncoded: ImageEncodedAdmission<T>, priority: ImageLoadPriority) => Promise<LoadedImage<T>>,
     private readonly publish: (snapshot: ImageSnapshot<T>) => void,
     private readonly limits: ImageCacheLimits = IMAGE_CACHE_LIMITS,
   ) {
     this.#encoded = new EncodedImageBudget(limits.encodedBytes ?? ENCODED_IMAGE_BUDGET.bytes, limits.encodedWaitMs ?? ENCODED_IMAGE_BUDGET.waitMs);
   }
 
-  sync(requests: readonly ImageRequest[]): void {
+  sync(requests: readonly ImageRequest[], prefetch: readonly ImageRequest[] = []): void {
     this.#sceneRequests = requests;
+    this.#prefetchRequests = prefetch;
     this.#reconcile();
   }
 
@@ -171,8 +183,33 @@ export class ImageCache<T> {
     const omitted = this.#sceneRequests.length - visible.size;
     let changed = omitted !== this.#omitted;
     changed ||= visible.size !== this.#visibleKeys.size || [...visible].some((key) => !this.#visibleKeys.has(key));
-    this.#visibleKeys = visible;
+    const nextPrefetch = new Set<string>();
+    let readyPrefetchBytes = 0;
+    for (const request of this.#prefetchRequests) {
+      if (nextPrefetch.size >= IMAGE_PREFETCH_LIMITS.assets || wanted.size >= this.limits.assets || this.limits.concurrent < 2) break;
+      if (wanted.has(request.key) || isOriginalImageKey(request.key) || !hasDistinctThumbnail(request.asset)) continue;
+      const entry = this.#entries.get(request.key);
+      if (entry?.controller && !this.#prefetchKeys.has(request.key)) continue;
+      if (entry?.result) {
+        const { bytes, thumbnail } = entry.result;
+        if (!thumbnail || bytes > IMAGE_PREFETCH_LIMITS.entryBytes || readyPrefetchBytes + bytes > this.#prefetchRasterBudget) continue;
+        readyPrefetchBytes += bytes;
+      }
+      wanted.set(request.key, request);
+      nextPrefetch.add(request.key);
+    }
+    changed ||= nextPrefetch.size !== this.#prefetchKeys.size || [...nextPrefetch].some((key) => !this.#prefetchKeys.has(key));
     let freed = false;
+    for (const key of this.#prefetchKeys) {
+      const entry = this.#entries.get(key);
+      if (!entry || nextPrefetch.has(key)) continue;
+      if (wanted.has(key)) {
+        if (entry.result && visible.has(key)) this.#prefetchHits += 1;
+        entry.failed = undefined;
+      } else if (entry.controller) this.#prefetchCancelled += 1;
+    }
+    this.#prefetchKeys = nextPrefetch;
+    this.#visibleKeys = visible;
     this.#omitted = omitted;
     for (const [key, entry] of this.#entries) {
       if (wanted.has(key)) continue;
@@ -197,8 +234,21 @@ export class ImageCache<T> {
     }
     if (freed) for (const entry of this.#entries.values()) if (entry.failed === 'budget') entry.failed = undefined;
     this.#settleWaiters();
-    if (changed) this.#report();
     this.#start();
+    if (changed) this.#report();
+  }
+
+  get #prefetchRasterBudget(): number {
+    return Math.min(IMAGE_PREFETCH_LIMITS.bytes, this.limits.bytes / 8);
+  }
+
+  #prefetchStats() {
+    let ready = 0, bytes = 0;
+    for (const key of this.#prefetchKeys) {
+      const result = this.#entries.get(key)?.result;
+      if (result) { ready += 1; bytes += result.bytes; }
+    }
+    return { requested: this.#prefetchKeys.size, ready, bytes, hits: this.#prefetchHits, cancelled: this.#prefetchCancelled };
   }
 
   #report(): void {
@@ -214,9 +264,16 @@ export class ImageCache<T> {
       } else if (entry.failed) failed += 1;
       else pending += 1;
     }
-    this.publish({ revision: ++this.#revision, images, thumbnails, pending, failed, residentBytes: this.#bytes,
+    const keys = Object.keys(images);
+    if (keys.length !== Object.keys(this.#lastView.images).length || keys.some((key) => !Object.hasOwn(this.#lastView.images, key)
+      || !Object.is(this.#lastView.images[key], images[key]) || this.#lastView.thumbnails[key] !== thumbnails[key])) {
+      this.#visibleRevision += 1;
+      this.#lastView = { images, thumbnails };
+    }
+    this.publish({ revision: ++this.#revision, visibleRevision: this.#visibleRevision, images, thumbnails, pending, failed, residentBytes: this.#bytes,
       reservedRasterBytes: this.#reservedBytes, peakRasterBytes: this.#peakRasterBytes, rasterBudgetBytes: this.limits.bytes,
       encoded: this.#encoded.stats,
+      prefetch: this.#prefetchStats(),
       peakInFlight: this.#peakInFlight,
       elapsedMs: this.#started ? performance.now() - this.#started : 0, maxDecodeMs: this.#maxDecodeMs });
     for (const listener of this.#pin?.listeners ?? []) listener();
@@ -225,18 +282,42 @@ export class ImageCache<T> {
   #start(): void {
     for (const entry of this.#entries.values()) {
       if (this.#inFlight >= this.limits.concurrent) break;
-      if (entry.controller || entry.result || entry.failed) continue;
-      entry.controller = new AbortController();
-      entry.budgetDenied = false;
-      this.#inFlight += 1;
-      this.#peakInFlight = Math.max(this.#peakInFlight, this.#inFlight);
-      void this.#load(entry, entry.controller.signal);
+      if (!this.#prefetchKeys.has(entry.request.key)) this.#launch(entry, 'required');
+    }
+    if (this.#prefetchInFlight || this.#inFlight >= this.limits.concurrent - 1) return;
+    for (const key of this.#prefetchKeys) {
+      const entry = this.#entries.get(key);
+      if (entry && this.#launch(entry, 'prefetch')) break;
+    }
+  }
+
+  #launch(entry: Entry<T>, priority: ImageLoadPriority): boolean {
+    if (entry.controller || entry.result || entry.failed) return false;
+    entry.controller = new AbortController();
+    entry.budgetDenied = false;
+    this.#inFlight += 1;
+    this.#peakInFlight = Math.max(this.#peakInFlight, this.#inFlight);
+    if (priority === 'prefetch') this.#prefetchInFlight += 1;
+    void this.#load(entry, entry.controller.signal, priority);
+    return true;
+  }
+
+  #makeRoomForRequired(bytes: number): void {
+    for (const key of this.#prefetchKeys) {
+      if (bytes <= this.limits.bytes - this.#bytes) break;
+      const entry = this.#entries.get(key);
+      if (!entry?.result) continue;
+      this.#entries.delete(key);
+      this.#prefetchKeys.delete(key);
+      this.#bytes -= entry.result.bytes;
+      if (!entry.published) entry.result.discard();
     }
   }
 
   #settleWaiters(): void {
     for (const [entry, waiter] of this.#waiters) {
       const current = this.#entries.get(entry.request.key) === entry;
+      if (current && !this.#prefetchKeys.has(entry.request.key)) this.#makeRoomForRequired(waiter.bytes);
       const fitsWithoutOtherDecodes = waiter.bytes <= this.limits.bytes - this.#bytes;
       if (current && fitsWithoutOtherDecodes && waiter.bytes > this.limits.bytes - this.#bytes - this.#reservedBytes) continue;
       this.#waiters.delete(entry);
@@ -264,6 +345,12 @@ export class ImageCache<T> {
       entry.budgetDenied = true;
       return null;
     }
+    if (this.#prefetchKeys.has(entry.request.key) && (bytes > IMAGE_PREFETCH_LIMITS.entryBytes
+      || this.#prefetchStats().bytes + bytes > this.#prefetchRasterBudget
+      || bytes > this.limits.bytes - this.#bytes - this.#reservedBytes)) {
+      entry.budgetDenied = true;
+      return null;
+    }
     const granted = await new Promise<boolean>((satisfy) => {
       this.#waiters.set(entry, { bytes, satisfy });
       this.#settleWaiters();
@@ -286,10 +373,17 @@ export class ImageCache<T> {
     }
   }
 
-  async #load(entry: Entry<T>, signal: AbortSignal): Promise<void> {
+  async #load(entry: Entry<T>, signal: AbortSignal, priority: ImageLoadPriority): Promise<void> {
     let staging = false;
     const admitEncoded: ImageEncodedAdmission<T> = async (bytes, allocate) => {
       if (staging || signal.aborted) return null;
+      if (this.#prefetchKeys.has(entry.request.key)) {
+        const { budgetBytes, reservedBytes, waiting } = this.#encoded.stats;
+        if (waiting || bytes > Math.min(IMAGE_PREFETCH_LIMITS.entryBytes, budgetBytes / 4, budgetBytes - reservedBytes)) {
+          entry.budgetDenied = true;
+          return null;
+        }
+      }
       staging = true;
       try {
         const result = await this.#encoded.run(bytes, signal, allocate);
@@ -300,13 +394,15 @@ export class ImageCache<T> {
       }
     };
     try {
-      const loaded = await this.load(entry.request.asset, signal, (bytes, decode) => this.#admit(entry, signal, bytes, decode), admitEncoded);
+      const loaded = await this.load(entry.request.asset, signal, (bytes, decode) => this.#admit(entry, signal, bytes, decode), admitEncoded, priority);
       if (this.#entries.get(entry.request.key) !== entry) {
         loaded.discard();
         return;
       }
       const reserved = this.#reservations.get(entry) ?? 0;
       if (!Number.isSafeInteger(loaded.bytes) || loaded.bytes < 1 ||
+        (this.#prefetchKeys.has(entry.request.key) && (!loaded.thumbnail || loaded.bytes > IMAGE_PREFETCH_LIMITS.entryBytes
+          || this.#prefetchStats().bytes + loaded.bytes > this.#prefetchRasterBudget)) ||
         loaded.bytes > this.limits.bytes - this.#bytes - (this.#reservedBytes - reserved)) {
         loaded.discard();
         entry.failed = 'budget';
@@ -322,8 +418,13 @@ export class ImageCache<T> {
       this.#releaseReservation(entry);
       entry.controller = undefined;
       this.#inFlight -= 1;
-      this.#report();
+      if (priority === 'prefetch') {
+        this.#prefetchInFlight -= 1;
+        // A promoted request may now use the visible loader and its source fallback.
+        if (!this.#prefetchKeys.has(entry.request.key) && this.#entries.get(entry.request.key) === entry) entry.failed = undefined;
+      }
       this.#start();
+      this.#report();
     }
   }
 }

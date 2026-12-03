@@ -24,6 +24,8 @@
 
 ## 参考实现
 
+WP0 的分功能审计已登记 Leafer Core、Leafer UI、Leafer-in、xyflow 和 Skia 的固定源码文件、许可及项目落点，包含 Skia patch 的安装字节比对。 [WP00.P0 源码审计](wp/WP00/P0/acceptance.md)
+
 M0 没有引入 Leafer 或 xyflow 源文件。下面是后续算法审计的固定入口。复制源文件前逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。
 
 | 参考 | 固定提交 | 审计范围 |

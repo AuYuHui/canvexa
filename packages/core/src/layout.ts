@@ -1,7 +1,9 @@
+import type { RegisteredEffectPlugin } from './effect-plugin.js';
+import { layoutPluginIdentity, readLayoutPluginOptions, type LayoutPluginItem, type RegisteredLayoutPlugin } from './layout-plugin.js';
 import { identity, point } from './math.js';
 import { prepareRecord, type Definitions } from './registry.js';
-import type { ContainerFlow, ElementLayout, ElementMeasurement, ElementRecord, LayoutAlignment, LayoutAxis, Matrix2D,
-  Point, Rect } from './types.js';
+import type { BuiltinContainerFlow, ContainerFlow, ElementLayout, ElementMeasurement, ElementRecord, LayoutAlignment,
+  LayoutAxis, Matrix2D, PluginContainerFlow, Point, Rect } from './types.js';
 import { check, compareKeys, isJsonObject, isObject } from './validation.js';
 
 function readAxis(value: unknown): LayoutAxis | undefined {
@@ -30,7 +32,7 @@ export function readLayout(value: unknown): ElementLayout | undefined {
 }
 
 type Padding = readonly [number, number, number, number];
-type FlowRule = ContainerFlow & { readonly padding: Padding; readonly gap: Point; readonly align: LayoutAlignment };
+type FlowRule = BuiltinContainerFlow & { readonly padding: Padding; readonly gap: Point; readonly align: LayoutAlignment };
 
 function spacing(value: unknown, arity: number): number[] {
   const values: unknown[] = typeof value === 'number' ? Array(arity).fill(value) : Array.isArray(value) ? Array.from(value) : [];
@@ -43,19 +45,33 @@ function isAlignment(value: unknown): value is LayoutAlignment {
   return value === 'start' || value === 'center' || value === 'end';
 }
 
-function readFlow(value: unknown): FlowRule {
+function readFlowPolicy({ autoSize, drag }: Record<string, unknown>): Pick<ContainerFlow, 'autoSize' | 'drag'> {
+  check((autoSize === undefined || autoSize === 'width' || autoSize === 'height' || autoSize === 'both')
+    && (drag === undefined || drag === 'offset' || drag === 'fixed'), 'INVALID_LAYOUT', 'Unsupported flow sizing or drag policy');
+  return { ...(autoSize ? { autoSize } : {}), ...(drag === 'fixed' ? { drag } : {}) };
+}
+
+function readFlow(value: unknown): FlowRule | PluginContainerFlow {
+  if (!isObject(value) || value.mode !== 'plugin') return readBuiltinFlow(value);
+  check(Object.keys(value).every((key) => ['mode', 'key', 'version', 'options', 'fallback', 'autoSize', 'drag'].includes(key))
+    && isObject(value.fallback) && !Object.hasOwn(value.fallback, 'autoSize') && !Object.hasOwn(value.fallback, 'drag'),
+  'INVALID_LAYOUT', 'Layout plugins require a built-in fallback and a shared sizing and drag policy');
+  return Object.freeze({ mode: 'plugin', ...layoutPluginIdentity(value.key, value.version), ...readFlowPolicy(value),
+    options: readLayoutPluginOptions(value.options), fallback: readBuiltinFlow(value.fallback) });
+}
+
+function readBuiltinFlow(value: unknown): FlowRule {
   check(isObject(value) && Object.keys(value).every((key) =>
     ['mode', 'direction', 'columns', 'padding', 'gap', 'autoSize', 'align', 'justify', 'drag'].includes(key)),
   'INVALID_LAYOUT', 'Expected a supported container flow');
-  const { mode, columns, autoSize, direction = 'row', align = 'start', justify = 'start', drag } = value;
-  check(isAlignment(align) && (autoSize === undefined || autoSize === 'width' || autoSize === 'height' || autoSize === 'both')
-    && (drag === undefined || drag === 'offset' || drag === 'fixed'), 'INVALID_LAYOUT', 'Unsupported flow alignment, sizing or drag policy');
+  const { mode, columns, direction = 'row', align = 'start', justify = 'start' } = value;
+  check(isAlignment(align), 'INVALID_LAYOUT', 'Unsupported flow alignment');
   const [top, right, bottom, left] = spacing(value.padding === undefined ? 0 : value.padding, 4);
   const [columnGap, rowGap] = spacing(value.gap === undefined ? 0 : value.gap, 2);
   const common: Pick<FlowRule, 'align' | 'padding' | 'gap' | 'autoSize' | 'drag'> = {
-    align, padding: Object.freeze([top, right, bottom, left] as const),
-    gap: Object.freeze([columnGap, rowGap] as const), ...(autoSize ? { autoSize } : {}),
-    ...(drag === 'fixed' ? { drag } : {}) };
+    align, padding: Object.freeze([top, right, bottom, left] as const), gap: Object.freeze([columnGap, rowGap] as const),
+    ...readFlowPolicy(value),
+  };
   if (mode === 'grid') {
     check(value.direction === undefined && value.justify === undefined && typeof columns === 'number'
       && Number.isInteger(columns) && columns >= 1 && columns <= 64, 'INVALID_LAYOUT', 'Grid requires 1 to 64 columns');
@@ -92,17 +108,13 @@ export function resolveLayoutMatrix(layout: ElementLayout | undefined, element: 
   return Object.freeze([1, 0, 0, 1, x, y]);
 }
 
-interface FlowItem {
-  readonly id: string;
-  readonly bounds: Rect;
-}
-
 interface Placement {
   readonly size: Point;
   readonly slots: ReadonlyMap<string, Point>;
+  readonly fallback?: true;
 }
 
-function autoAxis(rule: FlowRule, axis: 'width' | 'height'): boolean {
+function autoAxis(rule: ContainerFlow, axis: 'width' | 'height'): boolean {
   return rule.autoSize === axis || rule.autoSize === 'both';
 }
 
@@ -110,7 +122,7 @@ function aligned(space: number, alignment: LayoutAlignment | 'space-between'): n
   return alignment === 'end' ? space : alignment === 'center' ? space / 2 : 0;
 }
 
-function flowLines(rule: Extract<FlowRule, { mode: 'flex' | 'wrap' }>, items: readonly FlowItem[], base: Point): Placement {
+function flowLines(rule: Extract<FlowRule, { mode: 'flex' | 'wrap' }>, items: readonly LayoutPluginItem[], base: Point): Placement {
   const [top, right, bottom, left] = rule.padding;
   const main = rule.direction === 'column' ? 1 : 0;
   const cross = main === 0 ? 1 : 0;
@@ -118,7 +130,7 @@ function flowLines(rule: Extract<FlowRule, { mode: 'flex' | 'wrap' }>, items: re
   const padding = [left + right, top + bottom];
   const gap = rule.gap[main], lineGap = rule.gap[cross];
   const limit = Math.max(0, base[main] - padding[main]);
-  const lines: { items: FlowItem[]; length: number; thickness: number }[] = [];
+  const lines: { items: LayoutPluginItem[]; length: number; thickness: number }[] = [];
   for (const item of items) {
     const length = item.bounds[2 + main], thickness = item.bounds[2 + cross];
     let line = lines.at(-1);
@@ -165,7 +177,7 @@ function trackStarts(sizes: readonly number[], padding: number, gap: number, ext
   });
 }
 
-function flowGrid(rule: Extract<FlowRule, { mode: 'grid' }>, items: readonly FlowItem[], base: Point): Placement {
+function flowGrid(rule: Extract<FlowRule, { mode: 'grid' }>, items: readonly LayoutPluginItem[], base: Point): Placement {
   const [top, right, bottom, left] = rule.padding;
   const [columnGap, rowGap] = rule.gap;
   const columns = Math.min(items.length, rule.columns);
@@ -193,8 +205,30 @@ function flowGrid(rule: Extract<FlowRule, { mode: 'grid' }>, items: readonly Flo
   return { size, slots };
 }
 
+function placeFlow(rule: ContainerFlow, items: readonly LayoutPluginItem[], base: Point,
+  plugin: RegisteredLayoutPlugin | undefined, knownContainer: boolean): Placement {
+  if (rule.mode === 'plugin' && knownContainer && plugin?.version === rule.version) {
+    const { size, positions } = plugin.place(rule, Object.freeze(base), Object.freeze(items.map((item) => Object.freeze(item))));
+    return {
+      size: [autoAxis(rule, 'width') ? Math.max(1, size[0]) : base[0], autoAxis(rule, 'height') ? Math.max(1, size[1]) : base[1]],
+      slots: new Map(items.map(({ id }, index) => [id, positions[index]])),
+    };
+  }
+  // readFlow normalizes scalar spacing before either rule reaches the resolver.
+  const builtIn = (rule.mode === 'plugin' ? rule.fallback : rule) as FlowRule;
+  const supported = { ...builtIn, autoSize: knownContainer ? rule.autoSize : undefined };
+  const placement = supported.mode === 'grid' ? flowGrid(supported, items, base) : flowLines(supported, items, base);
+  return rule.mode === 'plugin' ? { ...placement, fallback: true } : placement;
+}
+
+export interface LayoutRegistry {
+  readonly definitions: Definitions;
+  readonly layoutPlugins: ReadonlyMap<string, RegisteredLayoutPlugin>;
+  readonly effectPlugins: ReadonlyMap<string, RegisteredEffectPlugin>;
+}
+
 /** A single snapshot resolver supplies both scene projection and transaction coordinate conversions. */
-export function createLayoutResolver(elements: Readonly<Record<string, ElementRecord>>, definitions: Definitions,
+export function createLayoutResolver(elements: Readonly<Record<string, ElementRecord>>, { definitions, layoutPlugins, effectPlugins }: LayoutRegistry,
   measurementOf: (record: ElementRecord) => ElementMeasurement | undefined, maxDepth: number,
   suppliedChildren?: ReadonlyMap<string | null, readonly ElementRecord[]>) {
   let children = suppliedChildren;
@@ -220,15 +254,15 @@ export function createLayoutResolver(elements: Readonly<Record<string, ElementRe
     if (cached) return cached;
     const definition = definitions.get(record.type);
     const measurement = measurementOf(record);
-    let result = prepareRecord(record, definition, measurement);
+    let result = prepareRecord(record, definition, measurement, effectPlugins);
     if (record.layout?.flow) {
-      const rule = record.layout.flow as FlowRule; // readLayout normalizes scalar spacing in authored records.
+      const rule = record.layout.flow;
       check((record.type === 'frame' || record.type === 'box') && result.bounds && isJsonObject(record.props),
         'INVALID_LAYOUT', 'Flow requires a bounded Frame or Box');
       check(!active.has(record.id) && active.size < maxDepth, 'INVALID_TREE', 'Invalid flow ancestry');
       active.add(record.id);
       try {
-        const items: FlowItem[] = [];
+        const items: LayoutPluginItem[] = [];
         for (const child of childrenOf(record.id)) {
           if (!flowsIn(child, record)) continue;
           const bounds = geometry(child).bounds;
@@ -236,12 +270,12 @@ export function createLayoutResolver(elements: Readonly<Record<string, ElementRe
           items.push({ id: child.id, bounds });
         }
         const base: Point = [result.bounds[2], result.bounds[3]];
-        const supported = definition?.version === record.version ? rule : { ...rule, autoSize: undefined };
-        const placement = supported.mode === 'grid' ? flowGrid(supported, items, base) : flowLines(supported, items, base);
+        const plugin = rule.mode === 'plugin' ? layoutPlugins.get(rule.key) : undefined;
+        const placement = placeFlow(rule, items, base, plugin, definition?.version === record.version);
         const [width, height] = placement.size;
         if (width !== base[0] || height !== base[1]) {
           check(width <= 1_000_000 && height <= 1_000_000, 'INVALID_LAYOUT', 'Computed flow dimensions exceed the supported range');
-          result = prepareRecord({ ...record, props: { ...record.props, width, height } }, definition, measurement);
+          result = prepareRecord({ ...record, props: { ...record.props, width, height } }, definition, measurement, effectPlugins);
         }
         placements.set(record.id, placement);
       } finally {
@@ -266,5 +300,5 @@ export function createLayoutResolver(elements: Readonly<Record<string, ElementRe
     const anchors = usesAnchors(layout);
     return resolveLayoutMatrix(layout, anchors ? geometry(record).bounds : null, anchors && parent ? geometry(parent).bounds : null);
   }
-  return { geometry, matrix, childrenOf };
+  return { geometry, matrix, childrenOf, usedFallback: (id: string) => placements.get(id)?.fallback === true };
 }

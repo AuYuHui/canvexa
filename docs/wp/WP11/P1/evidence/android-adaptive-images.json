@@ -1,0 +1,151 @@
+{
+  "platform": "android",
+  "configuration": "Release",
+  "simulator": "Android arm64 emulator, API 36",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "recordedAt": "2026-12-03T04:31:31+00:00",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "8cb6f78804b62b6d2a409e6c8c170c10efb402cb8a4abb5e83e478bbb726fe47"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "reactNativeArchiveSha256": "3d2c174d7b9b70caf93ba21c2b4e18530a1a3bc64f5cdc708e094641ccb944dc",
+    "packagedHermesSha256": "fb1e538a5e847b7d2cc1a498e83bd0ddd5ebb7f99916fd54b9583fd42f4cbc49"
+  },
+  "fixture": {
+    "nodes": 10000,
+    "forwardPanMillis": 1650,
+    "pressurePinDurationMillis": 3000,
+    "encodedBudgetBytes": 147456,
+    "rasterBudgetBytes": 25165824
+  },
+  "nativeUi": {
+    "initialDraw": "Images 2 · Originals 2 · Placeholders 0",
+    "pannedDraw": "Images 2 · Originals 2 · Placeholders 0",
+    "recoveredMode": "Quality normal",
+    "recoveredDraw": "Images 2 · Originals 2 · Placeholders 0",
+    "ahead": "Ahead 0 · Warm hits 1 · Cancelled 0",
+    "legacyB03": "100 ready · 0 loading · 0 unavailable"
+  },
+  "pressureRun": [
+    {
+      "event": "demand",
+      "quality": "pressure",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 66598166.131276,
+      "loggedElapsedMillis": 0
+    },
+    {
+      "event": "draw",
+      "imageDraws": 2,
+      "originalDraws": 0,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 0
+    },
+    {
+      "event": "demand",
+      "quality": "saturated",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 1,
+        "visiblePending": 0,
+        "rasterRatio": 0.01171875
+      },
+      "sampledAt": 66598649.46459,
+      "loggedElapsedMillis": 483
+    },
+    {
+      "event": "demand",
+      "quality": "recovering",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 0,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 66599582.797886,
+      "loggedElapsedMillis": 1417
+    },
+    {
+      "event": "demand",
+      "quality": "normal",
+      "required": 2,
+      "prefetch": 0,
+      "originals": 2,
+      "pressure": {
+        "nativePending": 0,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 66599782.797878,
+      "loggedElapsedMillis": 1628
+    },
+    {
+      "event": "draw",
+      "imageDraws": 2,
+      "originalDraws": 2,
+      "placeholderDraws": 0,
+      "loggedElapsedMillis": 1702
+    }
+  ],
+  "normalPrefetchDemands": [
+    {
+      "event": "demand",
+      "quality": "normal",
+      "required": 2,
+      "prefetch": 1,
+      "originals": 2,
+      "pressure": {
+        "nativePending": 2,
+        "stagingWaiting": 0,
+        "visiblePending": 0,
+        "rasterRatio": 0.030029296875
+      },
+      "sampledAt": 66594916.131406
+    }
+  ],
+  "canvasCrop": {
+    "left": 42,
+    "top": 311,
+    "width": 996,
+    "height": 435
+  },
+  "canvasChangedPixels": {
+    "pannedToSaturated": 150830,
+    "pannedToRecovered": 0
+  },
+  "captures": {
+    "panned": {
+      "file": "android-adaptive-panned.png",
+      "sha256": "8ca9f45599af34ce8995a30f3bbb09414e32e23457678e9ccb91cb88c951ef9f"
+    },
+    "pressure": {
+      "file": "android-adaptive-pressure.png",
+      "sha256": "11692abb1b300e80b61d18b6f3204647ecfbba1d1c0e9deb6cbe1039b284c68a"
+    },
+    "saturated": {
+      "file": "android-adaptive-saturated.png",
+      "sha256": "618b9c3aa8ec297b41f9d7767ce894a2951d6646e85c88df27a01b440e00169c"
+    },
+    "recovered": {
+      "file": "android-adaptive-recovered.png",
+      "sha256": "8ca9f45599af34ce8995a30f3bbb09414e32e23457678e9ccb91cb88c951ef9f"
+    }
+  }
+}

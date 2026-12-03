@@ -199,7 +199,7 @@ export function solvePathControl(shape: ShapeDraw, matrix: Matrix2D, address: Pa
     if (!strokeContours) return null;
     preview = { ...preview, strokeContours };
   }
-  if (preview.effects) {
+  if (preview.effects || preview.shaderFill) {
     const [, , width, height] = shapeLayerBounds(preview);
     if (width > 4096 || height > 4096 || width * height > 4_194_304) return null;
   }

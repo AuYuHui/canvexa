@@ -17,6 +17,21 @@ constexpr size_t maxFrames = 6;
 constexpr double probeSeconds = 0.75;
 constexpr uint32_t markerGrid = 128;
 constexpr uint32_t markerExtent = 18;
+constexpr size_t maxReplayFrames = 8192;
+constexpr double maxReplaySeconds = 27;
+
+struct ReplayDrawable {
+  double acquired = 0;
+  std::atomic<double> presented{-1};
+};
+
+struct ReplayCapture {
+  double armed = CACurrentMediaTime();
+  size_t count = 0;
+  bool overflow = false;
+  bool surfaceChanged = false;
+  std::array<ReplayDrawable, maxReplayFrames> drawables;
+};
 
 struct Capture {
   NSInteger request;
@@ -65,6 +80,8 @@ void decodeMarker(Capture &capture) {
 - (void)expire:(NSInteger)request;
 - (std::shared_ptr<Capture>)takeCaptureOnGpu:(uint64_t)gpu;
 - (NSDictionary<NSString *, NSNumber *> *)sample:(NSInteger)request;
+- (NSString *)armReplay;
+- (NSDictionary<NSString *, id> *)finishReplay;
 @end
 
 @implementation CanvexaDrawableLayer {
@@ -73,6 +90,7 @@ void decodeMarker(Capture &capture) {
   double _expires;
   std::shared_ptr<Capture> _current;
   std::vector<std::shared_ptr<Capture>> _captures;
+  std::shared_ptr<ReplayCapture> _replay;
 #if TARGET_OS_SIMULATOR
   NSUInteger _simulatorDrawable;
 #endif
@@ -85,6 +103,7 @@ void decodeMarker(Capture &capture) {
     _current.reset();
     retired.swap(_captures);
     _request = 0;
+    if (_replay) _replay->surfaceChanged = true;
   }
 }
 
@@ -104,6 +123,32 @@ void decodeMarker(Capture &capture) {
   return @"armed";
 }
 
+- (NSString *)armReplay {
+  @synchronized(self) {
+    if (_surface == 0) return @"surface-not-configured";
+    if (_replay) return @"replay-already-armed";
+    _replay = std::make_shared<ReplayCapture>();
+    return @"armed";
+  }
+}
+
+- (NSDictionary<NSString *, id> *)finishReplay {
+  std::shared_ptr<ReplayCapture> replay;
+  double finished;
+  @synchronized(self) {
+    replay = std::exchange(_replay, nullptr);
+    finished = CACurrentMediaTime();
+  }
+  if (!replay) return nil;
+  NSMutableArray<NSArray<NSNumber *> *> *samples = [NSMutableArray arrayWithCapacity:replay->count];
+  for (size_t i = 0; i < replay->count; ++i) {
+    const auto &drawable = replay->drawables[i];
+    [samples addObject:@[@(drawable.acquired), @(drawable.presented.load(std::memory_order_acquire))]];
+  }
+  return @{@"armed": @(replay->armed), @"finished": @(finished),
+           @"overflow": @(replay->overflow), @"surfaceChanged": @(replay->surfaceChanged), @"samples": samples};
+}
+
 - (void)expire:(NSInteger)request {
   std::vector<std::shared_ptr<Capture>> retired;
   @synchronized(self) {
@@ -117,6 +162,22 @@ void decodeMarker(Capture &capture) {
 - (id<CAMetalDrawable>)nextDrawable {
   id<CAMetalDrawable> drawable = [super nextDrawable];
   @synchronized(self) {
+    if (drawable && _replay && !_replay->surfaceChanged) {
+      const double acquired = CACurrentMediaTime();
+      if (acquired - _replay->armed < maxReplaySeconds) {
+        if (_replay->count == maxReplayFrames) _replay->overflow = true;
+        else {
+          const auto replay = _replay;
+          const size_t index = replay->count++;
+          replay->drawables[index].acquired = acquired;
+#if !TARGET_OS_SIMULATOR
+          [drawable addPresentedHandler:^(id<MTLDrawable> displayed) {
+            replay->drawables[index].presented.store(displayed.presentedTime, std::memory_order_release);
+          }];
+#endif
+        }
+      }
+    }
     _current.reset();
     if (!drawable || !_request || CACurrentMediaTime() >= _expires || _captures.size() >= maxFrames) {
       return drawable;
@@ -192,6 +253,14 @@ static CanvexaDrawableLayer *probeLayer(CALayer *layer) {
 
 + (NSDictionary<NSString *, NSNumber *> *)sampleInView:(UIView *)view requestId:(NSInteger)requestId {
   return [probeLayer(view.layer) sample:requestId];
+}
+
++ (NSString *)armReplayInView:(UIView *)view {
+  return [probeLayer(view.layer) armReplay] ?: @"probe-layer-unavailable";
+}
+
++ (NSDictionary<NSString *, id> *)finishReplayInView:(UIView *)view {
+  return [probeLayer(view.layer) finishReplay];
 }
 
 @end

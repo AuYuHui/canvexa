@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.TextureView
@@ -21,6 +22,14 @@ class PresentationProbeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("CanvexaPresentationProbe")
+
+    Function("b10AtLaunch") {
+      appContext.currentActivity?.intent?.getBooleanExtra("canvexa_b10", false) == true
+    }
+
+    Function("b10LaunchElapsedMs") { _: Double? ->
+      SystemClock.elapsedRealtimeNanos() / 1_000_000.0 - Process.getStartElapsedRealtime()
+    }
 
     AsyncFunction("sampleTexture") { parentTag: Int ->
       sampleTexture(parentTag)

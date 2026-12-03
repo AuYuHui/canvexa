@@ -43,7 +43,8 @@ export function useSdkStall() {
     const current = stallWindow.get();
     if (!current) return;
     const now = Date.now();
-    const displacement = penPreview ? penPreview.path.segments[penPreview.path.segments.length - 1].to : delta;
+    const displacement = penPreview ? ('shape' in penPreview ? penPreview.tail
+      : penPreview.path.segments[penPreview.path.segments.length - 1].to) : delta;
     const offset = controlPreview?.offset ?? (affine ? Math.hypot(affine.matrix[4], affine.matrix[5]) : Math.hypot(displacement[0], displacement[1]));
     if (now < current.started || now > current.deadline || (!affine && offset === 0)) return;
     const last = samples.get();

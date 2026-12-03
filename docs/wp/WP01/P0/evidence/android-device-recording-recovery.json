@@ -1,0 +1,96 @@
+{
+  "recordedAt": "2026-12-03T05:34:44+00:00",
+  "configuration": "Release",
+  "fixture": "Mixed scene",
+  "host": "GraphiteView",
+  "device": "23049RAD8C / Android 15 / API 35",
+  "apkSha256": "1a3d4e29afaf86b267d977a3af6ab6665b3db7032431ac58ef7cb8fbe6cad7b6",
+  "events": [
+    {
+      "event": "recording-fault",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 0,
+      "stage": "beginRecording",
+      "detail": "Error: Injected after beginRecording"
+    },
+    {
+      "event": "remount",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 0,
+      "nextGeneration": 1
+    },
+    {
+      "event": "recording-fault",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 1,
+      "stage": "draw",
+      "detail": "Error: Injected after draw"
+    },
+    {
+      "event": "remount",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 1,
+      "nextGeneration": 2
+    },
+    {
+      "event": "recording-fault",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 2,
+      "stage": "finishRecording",
+      "detail": "Error: Injected after finishRecording"
+    },
+    {
+      "event": "remount",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 2,
+      "nextGeneration": 3
+    },
+    {
+      "event": "recording-fault",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 3,
+      "stage": "submit",
+      "detail": "Error: Injected after submit"
+    },
+    {
+      "event": "remount",
+      "host": "graphite",
+      "fixture": "mixed",
+      "generation": 3,
+      "nextGeneration": 4
+    }
+  ],
+  "baseline": {
+    "file": "android-device-recording-recovery.png",
+    "sha256": "7ecd38afa77427db8e1e5b8e9dd75e651d209b719edd85b797c3e7f8593a9d34",
+    "size": [
+      992,
+      868
+    ]
+  },
+  "recovered": {
+    "beginRecording": {
+      "rgbDifferences": 0,
+      "rgbSha256": "02d94652b5a16d94cc6a804bf1cdedc29736c8b7be7b0da0374d776fd3495ed1"
+    },
+    "draw": {
+      "rgbDifferences": 0,
+      "rgbSha256": "02d94652b5a16d94cc6a804bf1cdedc29736c8b7be7b0da0374d776fd3495ed1"
+    },
+    "finishRecording": {
+      "rgbDifferences": 0,
+      "rgbSha256": "02d94652b5a16d94cc6a804bf1cdedc29736c8b7be7b0da0374d776fd3495ed1"
+    },
+    "submit": {
+      "rgbDifferences": 0,
+      "rgbSha256": "02d94652b5a16d94cc6a804bf1cdedc29736c8b7be7b0da0374d776fd3495ed1"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import type { CameraPose, SceneElement, TextEditSession } from '@canvexa/core';
-import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
-import { Modal, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Modal, PixelRatio, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Control } from './control';
@@ -46,12 +46,13 @@ interface EditorProps {
   multiline?: boolean;
   retiring: boolean;
   probeText?: string;
+  observe?: (event: string, fields: Record<string, unknown>) => void;
   onCommit: (session: TextEditSession) => void;
   onActivationFailure: (session: TextEditSession, reason: string) => void;
 }
 
 export function SdkTextEditor({
-  actionsRef, session, placement, multiline = false, retiring, probeText, onCommit, onActivationFailure,
+  actionsRef, session, placement, multiline = false, retiring, probeText, observe, onCommit, onActivationFailure,
 }: EditorProps) {
   const [initialText] = useState(() => probeText ?? session.snapshot.draft);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -64,6 +65,21 @@ export function SdkTextEditor({
   const cancelAccessibilityFocus = useRef<(() => void) | null>(null);
 
   useEffect(() => () => cancelAccessibilityFocus.current?.(), []);
+  const report = useCallback((event: string, fields: Record<string, unknown> = {}) => {
+    if (!observe) return;
+    const { elementId, elementGeneration, documentGeneration, routeEpoch } = session.snapshot;
+    observe(event, { elementId, elementGeneration, documentGeneration, routeEpoch, ...fields });
+  }, [observe, session]);
+
+  useEffect(() => {
+    if (!observe) return;
+    report('editor-mounted');
+    return () => report('editor-unmounted');
+  }, [observe, report]);
+
+  useEffect(() => {
+    if (retiring) report('editor-retiring');
+  }, [report, retiring]);
 
   useImperativeHandle(actionsRef, () => ({
     finish() {
@@ -113,10 +129,16 @@ export function SdkTextEditor({
   const onEndEditing: NonNullable<TextInputProps['onEndEditing']> = ({ nativeEvent: { text } }) => {
     const shouldCommit = submit.current;
     submit.current = false;
+    report('native-edit-ended', { shouldCommit, textLength: text.length });
     if (receive(text, session.snapshot.selection, 'inactive') && shouldCommit) onCommit(session);
   };
 
-  const { fontSize = 18, ...region } = placement ?? {};
+  const fontSize = placement?.fontSize ?? 18;
+  // Snap the offset and size before Yoga rounds absolute edges on the device pixel grid.
+  const region = placement && {
+    left: PixelRatio.roundToNearestPixel(placement.left), top: PixelRatio.roundToNearestPixel(placement.top),
+    width: PixelRatio.roundToNearestPixel(placement.width), height: PixelRatio.roundToNearestPixel(placement.height),
+  };
   return (
     <TextInput
       ref={input}
@@ -134,12 +156,18 @@ export function SdkTextEditor({
         if (!firstFocus.current) {
           firstFocus.current = true;
           setFocused(true);
+          report('native-focus');
           input.current?.setSelection(initialText.length, initialText.length);
           if (!placement) cancelAccessibilityFocus.current = requestSemanticFocus(() => input.current, 'text editor');
         }
         receive(session.snapshot.draft, session.snapshot.selection, 'unknown');
       }}
       onLayout={({ nativeEvent: { layout } }) => {
+        if (observe && placement && !layoutReady) {
+          const dpError = Math.max(Math.abs(layout.x - placement.left), Math.abs(layout.y - placement.top),
+            Math.abs(layout.width - placement.width), Math.abs(layout.height - placement.height));
+          report('native-layout', { layout, placement, dpError });
+        }
         if (placement ? Math.abs(layout.x - placement.left) <= 1 && Math.abs(layout.y - placement.top) <= 1
           && Math.abs(layout.width - placement.width) <= 1 && Math.abs(layout.height - placement.height) <= 1
           : layout.width > 0 && layout.height > 0) {
@@ -152,7 +180,7 @@ export function SdkTextEditor({
         input.current?.blur();
       }}
       returnKeyType={multiline ? 'default' : 'done'}
-      style={[styles.editor, placement ? styles.inline : styles.screenField, multiline && styles.multiline, region satisfies ViewStyle,
+      style={[styles.editor, placement ? styles.inline : styles.screenField, multiline && styles.multiline, region,
         { fontSize, opacity: layoutReady ? 1 : 0 }]}
       submitBehavior={multiline ? 'newline' : 'submit'}
       testID="sdk-text-editor"

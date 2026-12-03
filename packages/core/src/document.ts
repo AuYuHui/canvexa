@@ -1,8 +1,10 @@
 import { sameEndpoint } from './connector.js';
-import { createLayoutResolver, flowsIn, readLayout, usesAnchors } from './layout.js';
+import { readElementEffect } from './effect-plugin.js';
+import { createLayoutResolver, flowsIn, readLayout, usesAnchors, type LayoutRegistry } from './layout.js';
 import { aroundPoint, equalTransform, identity, invert, multiply, point, transform, transformPoint } from './math.js';
 import { connectorProps, endpoint, type Definitions } from './registry.js';
 import { readTransformTimeline } from './transform-timeline.js';
+import { readAppearanceTimeline } from './appearance-timeline.js';
 import { readCanvasAudioWaveform } from './audio-waveform.js';
 import type {
   AssetRecord, CanvasDocument, DuplicateResult, ElementMeasurement, ElementRecord, Endpoint, Matrix2D, Point, Transaction,
@@ -44,6 +46,13 @@ function checkCollapsed(type: string, value: unknown): asserts value is boolean 
     'INVALID_COLLAPSE', 'Collapse requires a Frame, Box or Group and a boolean');
 }
 
+function effectFor(type: string, value: unknown) {
+  const effect = readElementEffect(value);
+  check(!effect || (type !== 'connector' && type !== 'group' && type !== 'box' && type !== 'frame'),
+    'INVALID_EFFECT_TARGET', 'Effect plugins apply to a single drawable');
+  return effect;
+}
+
 export function readRecord(value: unknown): ElementRecord {
   check(isObject(value), 'INVALID_DOCUMENT', 'Expected an element record');
   const { id: key, type, version, parentId, order, props } = value;
@@ -55,11 +64,15 @@ export function readRecord(value: unknown): ElementRecord {
   if (value.collapsed !== undefined) checkCollapsed(type, value.collapsed);
   const layout = readLayout(value.layout);
   const animation = readTransformTimeline(value.animation);
-  check(!animation || type !== 'connector', 'INVALID_TIMELINE', 'Connectors follow animated endpoints');
+  const appearanceAnimation = readAppearanceTimeline(value.appearanceAnimation);
+  const effect = effectFor(type, value.effect);
+  check((!animation && !appearanceAnimation) || type !== 'connector', 'INVALID_TIMELINE', 'Connectors follow animated endpoints');
   return Object.freeze({
     id: key, type, version, parentId, order: orderKey(order),
     transform: transform(value.transform), ...(layout ? { layout } : {}), ...(animation ? { animation } : {}),
+    ...(appearanceAnimation ? { appearanceAnimation } : {}),
     ...(value.locked ? { locked: true } : {}), ...(value.collapsed ? { collapsed: true } : {}), props: copyJson(props),
+    ...(effect ? { effect } : {}),
   });
 }
 
@@ -367,16 +380,18 @@ function flattenGroup(
 }
 
 export function draftCommands(
-  draft: Draft, definitions: Definitions, measurementOf: (record: ElementRecord) => ElementMeasurement | undefined,
+  draft: Draft, registry: LayoutRegistry,
+  measurementOf: (record: ElementRecord) => ElementMeasurement | undefined,
   body: (transaction: Transaction) => void,
 ) {
+  const { definitions } = registry;
   let active = true;
   let locks: ReturnType<typeof elementLocks> | undefined;
   const getLocks = () => locks ??= elementLocks(draft.elements);
   let assetsChanged = false;
   let layoutResolver: ReturnType<typeof createLayoutResolver> | undefined;
   const invalidateLayout = () => { layoutResolver = undefined; };
-  const layout = () => layoutResolver ??= createLayoutResolver(draft.elements, definitions,
+  const layout = () => layoutResolver ??= createLayoutResolver(draft.elements, registry,
     (record) => assetsChanged ? undefined : measurementOf(record), MAX_DEPTH);
   const layoutMatrixFor: LayoutMatrixFor = (record) => layout().matrix(record);
   const worldMatrix = (key: string | null, prohibited?: string) => worldOf(draft.elements, key, layoutMatrixFor, prohibited);
@@ -422,7 +437,7 @@ export function draftCommands(
     const record = readRecord({
       id: element.id, type: element.type, version: definition.version, parentId: element.parentId ?? null,
       order: element.order ?? element.id, transform: element.transform ?? { matrix: identity }, locked: element.locked,
-      layout: element.layout, animation: element.animation, collapsed: element.collapsed,
+      layout: element.layout, animation: element.animation, appearanceAnimation: element.appearanceAnimation, effect: element.effect, collapsed: element.collapsed,
       props: element.props === undefined ? definition.defaults : element.props,
     });
     requireUnlockedAncestry(draft, record.parentId);
@@ -485,6 +500,24 @@ export function draftCommands(
       const { animation: _previous, ...rest } = record;
       draft.elements[key] = Object.freeze(animation ? { ...rest, animation } : rest);
     },
+    setAppearanceAnimation(key, next) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      check(!isConnector(record), 'INVALID_TIMELINE', 'Connectors follow animated endpoints');
+      const appearanceAnimation = readAppearanceTimeline(next);
+      if (JSON.stringify(record.appearanceAnimation) === JSON.stringify(appearanceAnimation)) return;
+      const { appearanceAnimation: _previous, ...rest } = record;
+      draft.elements[key] = Object.freeze(appearanceAnimation ? { ...rest, appearanceAnimation } : rest);
+    },
+    setEffect(key, next) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      const effect = effectFor(record.type, next);
+      if (JSON.stringify(record.effect) === JSON.stringify(effect)) return;
+      const { effect: _previous, ...rest } = record;
+      draft.elements[key] = Object.freeze(effect ? { ...rest, effect } : rest);
+      invalidateLayout();
+    },
     setCollapsed(key, collapsed) {
       const record = get(key);
       requireWritableSubtree(getLocks(), key);
@@ -505,6 +538,7 @@ export function draftCommands(
       if (flow) {
         check(definitions.get(record.type)?.version === record.version, 'UNKNOWN_TYPE', 'Unknown flow container props are read-only');
         const bounds = layout().geometry(record).bounds;
+        check(!layout().usedFallback(key), 'LAYOUT_PLUGIN_UNAVAILABLE', 'Install the layout plugin before applying its placement');
         check(bounds && isJsonObject(props), 'INVALID_LAYOUT', 'Flow container has no materialized bounds');
         if (flow.autoSize) props = copyJson({ ...props, width: bounds[2], height: bounds[3] });
       }

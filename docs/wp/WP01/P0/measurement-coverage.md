@@ -5,8 +5,10 @@
 | 环境与 Surface | 已获得的信号 | 时钟、关联和盲区 | 下一份 Gate 证据 |
 |---|---|---|---|
 | iPhone 18 Pro／iOS 27.2.1，GraphiteView 的 CAMetalLayer | 临时 Release 探针记录有效 `MTLDrawable.presentedTime` 与 `UITouch.timestamp`；另有设备级显示采样及 Worklet 提交诊断 | 两端使用系统时间戳。拖拽起点定义为首次位移 ≥ 4 pt，取之后首个实际呈现 drawable。缺输入 sequence 到内容版本映射、量化误差和重复 slot 分类；Skia 层采样不含 RN 文本覆盖层 | 同负载双宿主对比；按内容关联输入与显示；含 JS stall、冷态及交接覆盖。已有结果见 [M1 真机记录](../../../profiles/m1.md#逐帧呈现和触摸延迟) |
-| Android API 36 模拟器，GraphiteView／Canvas 配置 TextureView | Release 构建、初始姿态像素、回放、Graphite 队列统计和应用窗口的 FrameTimeline | `pendingFrames` 和回放回调属于诊断；当前缺实际 Surface 的呈现归属、触摸事件关联和采样误差 | Android 真机、明确 GPU/驱动和实际 Surface；验证 Perfetto 覆盖。如工具无法归属内容，使用可校准的原生或外部观测。现有证据见 [WP01 验收](acceptance.md) |
-| 双端 Native TextInput 与主画布交接 | M1 双端 Release 模拟器按窗口目标版本释放编辑器。iPhone 签名 Release 两次用目标 drawable 的实际呈现信号释放编辑器 | iPhone 诊断覆盖实际 TextInput 焦点、预置文本提交、场景与 drawable 的关联，以及 React 卸载覆盖层。Android 当前为窗口与 TextureView 读回 | 真机 IME、物理触摸、逐帧覆盖、第二指和旧代际回调。正式原位能力保持 BLOCKED |
+| Android GraphiteView／Canvas 配置 TextureView | API 36 Release 模拟器覆盖初始像素、回放、Graphite 队列及应用窗口 FrameTimeline。API 35 真机已安装并读回 GraphiteView 的初始及编辑后窗口内容 | `pendingFrames` 和回放回调属于诊断。仍缺连续画布内容与呈现、触摸序号的关联及采样误差 | 补齐同负载真机对照、内容归属和可校准的观测。[WP01 验收](acceptance.md) |
+| 双端 Native TextInput 与主画布交接 | iPhone 签名 Release 以目标 drawable 实际呈现信号退出诊断编辑器。Android API 35 真机以系统键盘提交，读回对应 TextureView 和窗口版本后退出 | iPhone 诊断使用预置文本和程序触发失焦。Android 采样覆盖应用窗口缓冲 | iPhone 真实 IME、双端逐帧覆盖、第二指与旧代际回调，以及 Android 内容与实际呈现的关联。正式原位能力保持 BLOCKED |
+
+2026-12-03，在设备端解锁并确认后，经 ADB 将 Release APK 安装到 Android 实体设备 `23049RAD8C`（Android 15，API 35，Adreno 725，SurfaceFlinger GLES 驱动 `V@0615.95`）。系统报告启动成功，`MainActivity` 进入前台。已完成窗口读回和软键盘提交样本。[Android 真机样本](evidence/android-device-editor-window.json)
 
 ## 锁定 Graphite 路径核对
 
@@ -88,6 +90,16 @@ iPhone 18 Pro／iOS 27.2.1 的签名 Release 两次启动诊断均记录了 `edi
 
 诊断使用预置文本、实际 RN 焦点和程序触发的 blur。触摸和键盘自动化受 Mac 的 `DevToolsSecurity` 设置阻挡。真实 IME 输入、退出期间逐帧覆盖连续性和前后台切换中的旧代际回调仍待验证。原生可执行文件 SHA-256 为 `7725cc91f447601bb664e86a0fb0f0959a3b0a377f931042f62b177989f677c8`，内嵌 JS 为 `6d583d0b6aef0ad6152654448c41b2ce8d474c383bc8ffa196d2d039985a593a`。
 
-本轮从包含画布文本选区的工作树重新签名并安装 iOS Release Benchmark。配对、开发者模式和安装均通过。安装前的前台探针被系统以锁屏状态拒绝，安装后设备仍需解锁。本轮的真机证据覆盖构建和安装，前台呈现数据沿用上述样本。新安装的原生可执行文件 SHA-256 为 `24fd01c9ff8d040e4782d279683bf3f77dab43832c65eb1ca3f2a28645729a5a`，内嵌 JS 为 `4f77163c735fb44818561ed253d3215f0b522b16a89a5499629dfec35ad423be`。
+包含画布文本选区的签名 Release 曾在锁屏状态完成安装，后续解锁后重跑退出诊断，重新观察到实际呈现后移除覆盖层。该构建的原生可执行文件 SHA-256 为 `24fd01c9ff8d040e4782d279683bf3f77dab43832c65eb1ca3f2a28645729a5a`，内嵌 JS 为 `4f77163c735fb44818561ed253d3215f0b522b16a89a5499629dfec35ad423be`。
+
+包含 P1 键盘改动的签名 Release 在 iPhone 18 Pro／iOS 27.2.1 重跑初始场景和原位退出诊断。初始 `2:1` 与提交后 `2:2` 分别在获取 drawable 后 24.83 ms 和 24.91 ms 实际呈现。两次 Surface／GPU 代际均为 1。原位退出再次记录路由 1 的焦点、呈现、覆盖层移除，三个事件顺序一致。范围覆盖当前构建的实际呈现与诊断编辑退出，真实 IME 和逐帧覆盖仍待验收。[当前 iPhone Release 样本与构建哈希](evidence/ios-device-current-release-presentation.json)
 
 Android 的 TextureView 更新回调可以作为同一窗口内图层消费的观察点。需要加上所消费的内容版本、保留不透明覆盖期间的窗口提交，以及退出后触摸目标的真实证据。窗口 FrameTimeline 用于独立核对显示链路。若无法确认匹配内容，应保留覆盖并转入可恢复状态。 [Android TextureView 更新回调](https://developer.android.com/reference/android/view/TextureView.SurfaceTextureListener.html#onSurfaceTextureUpdated(android.graphics.SurfaceTexture)) · [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline)
+
+### Android 真机软键盘提交与窗口读回
+
+在 `23049RAD8C` 的 M1 SDK 打开 Source card 编辑器，系统输入法显示后，用其软键盘的返回键提交 `Source card Android Device`。标记在 TextureView 和窗口分别匹配后，编辑器退出，文档由 Revision 1 变为 Revision 2。保存重载保持 Revision 2。初始、提交和重载对应 `2:1`、`2:2`、`3:1`，三次均在第二次尝试读到窗口内容，提交捕获关联路由 1，用时 69.31 ms。采样覆盖目标场景的应用窗口缓冲。物理呈现、覆盖连续性和触摸到反馈的量化仍按各自验收用例验证。[Android 真机证据](evidence/android-device-editor-window.json)
+
+### B05 固定负载复验
+
+在 1,000 元素和 20 张混合卡片的负载中，Android 与 iOS Release 模拟器均记录到 `editor-retiring`、同路由的 `window-scene-observed` 与 `editor-unmounted`。两端竞争点按都保留原草稿、原焦点和一个原位输入框。像素对齐后，原生布局回调对请求矩形的最大偏差分别为 0.181 和 0.150 dp。iPhone 真机已安装对齐后的签名 Release，锁屏使 B05 的 Metal 与输入证据待采。[B05 日志和截图](evidence/b05-release-handoff.json)

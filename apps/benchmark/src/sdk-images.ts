@@ -4,18 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
 import type { SkImage } from 'react-native-skia';
 import { createWorkletRuntime } from 'react-native-worklets';
-import { decodeCanvasImage } from '@canvexa/react-native';
+import { decodeCanvasImage, type CanvasImageDemand } from '@canvexa/react-native';
 import { packagedImageSource } from './sdk-transfer';
 
 import thumbnails from '../assets/media/thumbnails.json';
 import b03Thumbnails from '../assets/media/b03-thumbnails.json';
 import b03Originals from '../assets/media/b03-originals.json';
-import { hasDistinctThumbnail, ImageCache, IMAGE_CACHE_LIMITS, imageRequests, isOriginalImageKey,
+import { hasDistinctThumbnail, ImageCache, IMAGE_CACHE_LIMITS, imageRequests, isOriginalImageKey, sameCanvasSceneStamp,
   type ImageCacheLimits, type ImageRequest, type ImageSnapshot, type LoadedImage } from '@canvexa/react-native/interaction';
 
 const maxEncodedBytes = 4 * 1024 * 1024;
 const empty: ImageSnapshot<SkImage> = { revision: 0, images: {}, thumbnails: {}, pending: 0, failed: 0, residentBytes: 0, peakInFlight: 0,
   elapsedMs: 0, maxDecodeMs: 0 };
+const emptyPrefetch = { requested: 0, ready: 0, bytes: 0, hits: 0, cancelled: 0 };
 type Encoded = string | Uint8Array;
 type EncodedSource = { readonly stagedBytes: number; read(signal: AbortSignal): Promise<Encoded> };
 
@@ -46,6 +47,12 @@ function imageSource(uri: string): EncodedSource {
   if (b03) return bundledImage(b03Thumbnails[Number(b03[1])]);
   const b03Original = /^asset:b03-original\/(\d{2})$/.exec(uri);
   if (b03Original) return bundledImage(b03Originals[Number(b03Original[1])]);
+  const adaptive = /^asset:adaptive-(thumbnail|original|pressure)\/(\d{2})$/.exec(uri);
+  if (adaptive) {
+    const index = Number(adaptive[2]);
+    return adaptive[1] === 'thumbnail' ? bundledImage(b03Thumbnails[index], 25)
+      : bundledImage(b03Originals[index], adaptive[1] === 'pressure' ? 1280 : 20);
+  }
   if (uri === 'asset:late-thumbnail') return bundledImage(thumbnails[0], 4_500);
   if (uri === 'asset:export-fixture-photo') return bundledImage(thumbnails[0], 3_600);
   if (uri === 'asset:replacement-photo') return bundledImage(thumbnails[1]);
@@ -101,15 +108,28 @@ export function preloadedTile(asset: AssetRecord): boolean {
 }
 
 export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, tile: SkImage,
-  { bytes, encodedBytes }: Partial<Pick<ImageCacheLimits, 'bytes' | 'encodedBytes'>> = {}) {
+  { bytes, encodedBytes }: Partial<Pick<ImageCacheLimits, 'bytes' | 'encodedBytes'>> = {}, adaptive = false) {
   const atlas = useSharedValue(empty);
-  const [status, setStatus] = useState({ ready: 0, originals: 0, pending: 0, failed: 0 });
+  const [status, setStatus] = useState({ ready: 0, originals: 0, pending: 0, failed: 0, prefetch: emptyPrefetch });
   const cache = useRef<ImageCache<SkImage> | null>(null);
   const desiredOriginals = useRef<readonly string[]>([]);
+  const demand = useRef<CanvasImageDemand | null>(null);
   const sync = useCallback(() => {
-    cache.current?.sync(imageRequests(engine.scene, engine.document, desiredOriginals.current)
-      .filter(({ key, asset }) => isOriginalImageKey(key) || !preloadedTile(asset)));
-  }, [engine]);
+    const { scene, document } = engine;
+    const current = demand.current;
+    const matched = current && current.stamp.documentGeneration === scene.stamp.documentGeneration && current.stamp.documentId === scene.stamp.documentId;
+    const required = adaptive ? new Set(matched ? current.required : []) : undefined;
+    const wanted = imageRequests(scene, document, adaptive && matched ? current.originals : desiredOriginals.current, required)
+      .filter(({ key, asset }) => isOriginalImageKey(key) || !preloadedTile(asset));
+    const prefetch = adaptive && current && sameCanvasSceneStamp(current.stamp, scene.stamp)
+      ? imageRequests(scene, document, [], new Set(current.prefetch)) : [];
+    cache.current?.sync(wanted, prefetch);
+  }, [adaptive, engine]);
+  const requestViewportImages = useCallback((next: CanvasImageDemand) => {
+    if (!adaptive || !sameCanvasSceneStamp(next.stamp, engine.scene.stamp)) return;
+    demand.current = next;
+    sync();
+  }, [adaptive, engine, sync]);
   const requestOriginals = useCallback((keys: readonly string[]) => {
     desiredOriginals.current = keys;
     sync();
@@ -118,8 +138,9 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
   useEffect(() => {
     let mounted = true;
     let runtime: ReturnType<typeof createWorkletRuntime> | undefined;
-    const store = new ImageCache<SkImage>(async (asset, signal, admit, admitEncoded): Promise<LoadedImage<SkImage>> => {
-      const candidates = [...new Set(asset.thumbnailUri ? [asset.thumbnailUri, asset.uri] : [asset.uri])];
+    const store = new ImageCache<SkImage>(async (asset, signal, admit, admitEncoded, priority): Promise<LoadedImage<SkImage>> => {
+      const candidates = priority === 'prefetch' ? (asset.thumbnailUri ? [asset.thumbnailUri] : [])
+        : [...new Set(asset.thumbnailUri ? [asset.thumbnailUri, asset.uri] : [asset.uri])];
       for (const candidate of candidates) {
         try {
           if (signal.aborted) break;
@@ -145,7 +166,7 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
       atlas.set(snapshot);
       const keys = Object.keys(snapshot.images);
       const originals = keys.filter(isOriginalImageKey).length;
-      setStatus({ ready: keys.length - originals, originals, pending: snapshot.pending, failed: snapshot.failed });
+      setStatus({ ready: keys.length - originals, originals, pending: snapshot.pending, failed: snapshot.failed, prefetch: snapshot.prefetch ?? emptyPrefetch });
     }, { ...IMAGE_CACHE_LIMITS, bytes: bytes ?? IMAGE_CACHE_LIMITS.bytes, encodedBytes });
     cache.current = store;
     return () => {
@@ -155,5 +176,5 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
     };
   }, [atlas, tile, bytes, encodedBytes]);
   useEffect(sync, [document, bytes, encodedBytes, sync, tile]);
-  return { atlas, status, requestOriginals, pinImages };
+  return { atlas, status, requestOriginals, requestViewportImages, pinImages };
 }

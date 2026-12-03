@@ -22,3 +22,13 @@ declare module '*.wav' {
   const asset: number;
   export default asset;
 }
+
+declare module '*.gif' {
+  const asset: number;
+  export default asset;
+}
+
+declare module '*.webp' {
+  const asset: number;
+  export default asset;
+}

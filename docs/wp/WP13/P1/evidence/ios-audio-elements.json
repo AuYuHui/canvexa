@@ -1,10 +1,10 @@
 {
   "platform": "ios",
   "kind": "Release simulator observation",
-  "workspaceHead": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+  "workspaceHead": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
   "artifact": {
     "file": "main.jsbundle",
-    "sha256": "18665e0880f01544371329c3a176da65c12e0930782b9ab46f0c9d24eb132c67"
+    "sha256": "fcf13ab9871557c5e291f3f542d328ef739ca176877628dc5922992a9934cd1a"
   },
   "observations": {
     "canvas": {
@@ -14,19 +14,23 @@
       "height": 239.6666717529297
     },
     "pausedSeek": {
-      "before": 1.37,
+      "before": 3.73,
       "after": 2
     },
     "backgroundPause": {
-      "prior": 3,
-      "resumed": 3.43,
-      "stationary": 3.43
+      "prior": 3.2,
+      "resumed": 3.65,
+      "stationary": 3.65
     },
     "sourceReplacement": "Playing source revoked and its replacement waveform shown",
-    "stereoPlayback": 1,
+    "stereoPlayback": 0.8,
     "deleteUndo": "Restored waveform with player closed",
     "reload": "Waveform preserved across a new document generation",
-    "invalidSource": "Unable to play · The operation could not be completed"
+    "invalidSource": "Unable to play · The operation could not be completed",
+    "replayFromEnd": {
+      "ended": 8,
+      "restarted": 0.2
+    }
   },
   "pixelComparison": {
     "waveformPixelsChangedAfterSeek": 0,
@@ -68,24 +72,24 @@
   "sharedVideoLifecycleRegression": {
     "canvas": {
       "x": 16,
-      "height": 239.6666717529297,
       "y": 112,
-      "width": 408
+      "width": 408,
+      "height": 239.6666717529297
     },
     "video": {
-      "width": 408,
       "x": 16,
       "y": 481.6666564941406,
+      "width": 408,
       "height": 192
     },
     "pausedSeek": {
-      "before": 1.7,
+      "before": 1.66,
       "after": 5
     },
     "backgroundPause": {
-      "prior": 1.2,
-      "resumed": 1.65,
-      "stationary": 1.65
+      "prior": 1,
+      "resumed": 2.07,
+      "stationary": 2.07
     },
     "sourceReplacement": "Playing source revoked, new poster shown",
     "deleteUndo": "Restored poster with closed player",

@@ -1,0 +1,2485 @@
+{
+  "emulatorReports": [
+    {
+      "mode": "fresh",
+      "apkSha256": "8141f6d98bf02fe1e454e94ca30888731c6be14e103d6a7af46883626a3009b6",
+      "tapPx": [
+        89,
+        604
+      ],
+      "device": "google/sdk_gphone64_arm64/emu64a:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys",
+      "samples": [
+        {
+          "reset": {
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:21:12",
+              "appId": "10214"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 422",
+            "WaitTime: 434",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 918.4880829416215,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 520.6834490000037
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 44.75604200002272,
+              "launchElapsedMs": 565.4309910000302
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 54.11204200005159,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 682994.923783,
+              "recordAndSubmitMs": 11.477499999920838
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 5.121334,
+              "requestMs": 144.02775000000838,
+              "launchElapsedMs": 718.7906580000417,
+              "loadElapsedMs": 198.10720900003798,
+              "observedByJsMs": 198.13737600005697,
+              "launchBoundary": "process-start",
+              "seedMs": 7.756459000054747,
+              "prepareMs": 5.401667000027373
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 683041.574366,
+              "recordAndSubmitMs": 3.4975410000188276
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 683269.304283,
+              "recordAndSubmitMs": 5.998124999925494
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 683307.773075,
+              "recordAndSubmitMs": 1.8991249999962747
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.605209,
+              "requestMs": 57.956250000046566,
+              "launchElapsedMs": 1027.2979079999495,
+              "loadElapsedMs": 506.6144589999458,
+              "observedByJsMs": 506.64629200007766,
+              "launchBoundary": "process-start",
+              "seedMs": 7.756459000054747,
+              "prepareMs": 5.401667000027373,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:21:14",
+              "appId": "10215"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 273",
+            "WaitTime: 275",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 689.3994170241058,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 306.80349199997727
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 44.49333299999125,
+              "launchElapsedMs": 351.2987420000136
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 50.27312500006519,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 685142.837492,
+              "recordAndSubmitMs": 9.99654099997133
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 4.224458,
+              "requestMs": 125.01483399991412,
+              "launchElapsedMs": 482.0602009999566,
+              "loadElapsedMs": 175.2567089999793,
+              "observedByJsMs": 175.2833330000285,
+              "launchBoundary": "process-start",
+              "seedMs": 10.237750000087544,
+              "prepareMs": 7.567458000034094
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 685193.651117,
+              "recordAndSubmitMs": 2.9227500000270084
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 685257.606576,
+              "recordAndSubmitMs": 2.021375000011176
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.201541,
+              "requestMs": 45.41925000003539,
+              "launchElapsedMs": 591.2888259999454,
+              "loadElapsedMs": 284.48533399996813,
+              "observedByJsMs": 284.51020800007973,
+              "launchBoundary": "process-start",
+              "seedMs": 10.237750000087544,
+              "prepareMs": 7.567458000034094,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:21:16",
+              "appId": "10216"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 191",
+            "WaitTime: 193",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 656.146832741797,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 287.3602429999737
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 104.16516600002069,
+              "launchElapsedMs": 391.52461800002493
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 108.32949999999255,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 686594.051493,
+              "recordAndSubmitMs": 10.682125000050291
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 6.134625,
+              "requestMs": 150.3078749999404,
+              "launchElapsedMs": 545.9649509999435,
+              "loadElapsedMs": 258.60470799996983,
+              "observedByJsMs": 258.6371250000084,
+              "launchBoundary": "process-start",
+              "seedMs": 12.75566699996125,
+              "prepareMs": 27.626208000001498
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 686659.211743,
+              "recordAndSubmitMs": 1.615624999976717
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 686723.553076,
+              "recordAndSubmitMs": 1.056207999936305
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.789833,
+              "requestMs": 58.352334000053816,
+              "launchElapsedMs": 673.4574509999948,
+              "loadElapsedMs": 386.09720800002106,
+              "observedByJsMs": 386.12845800002106,
+              "launchBoundary": "process-start",
+              "seedMs": 12.75566699996125,
+              "prepareMs": 27.626208000001498,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:21:17",
+              "appId": "10217"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 216",
+            "WaitTime: 222",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 691.8970001861453,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 322.74115999997593
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 89.61637499998324,
+              "launchElapsedMs": 412.3664100000169
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 98.62450000003446,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 688279.80991,
+              "recordAndSubmitMs": 13.686915999976918
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 8.046333,
+              "requestMs": 151.98391700000502,
+              "launchElapsedMs": 573.3886189999757,
+              "loadElapsedMs": 250.6474589999998,
+              "observedByJsMs": 250.68520800000988,
+              "launchBoundary": "process-start",
+              "seedMs": 23.840499999932945,
+              "prepareMs": 19.752165999962017
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 688342.73541,
+              "recordAndSubmitMs": 1.7079580000136048
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 688407.103785,
+              "recordAndSubmitMs": 1.0966660000849515
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.083625,
+              "requestMs": 59.02600000007078,
+              "launchElapsedMs": 705.9967020000331,
+              "loadElapsedMs": 383.2555420000572,
+              "observedByJsMs": 383.29129099997226,
+              "launchBoundary": "process-start",
+              "seedMs": 23.840499999932945,
+              "prepareMs": 19.752165999962017,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:21:19",
+              "appId": "10218"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 267",
+            "WaitTime: 272",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 929.8467081971467,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 445.7492439999478
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 80.77620899991598,
+              "launchElapsedMs": 526.5143280000193
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 92.31808399991132,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 690228.533578,
+              "recordAndSubmitMs": 17.849458000040613
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 10.320542,
+              "requestMs": 230.37216699996497,
+              "launchElapsedMs": 768.3887450000038,
+              "loadElapsedMs": 322.63950100005604,
+              "observedByJsMs": 322.69120899995323,
+              "launchBoundary": "process-start",
+              "seedMs": 18.023707999964245,
+              "prepareMs": 22.307459000032395
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 690313.312786,
+              "recordAndSubmitMs": 5.729374999995343
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 690391.65262,
+              "recordAndSubmitMs": 2.104791999910958
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 690423.269453,
+              "recordAndSubmitMs": 1.290542000089772
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.027709,
+              "requestMs": 66.05287499993574,
+              "launchElapsedMs": 933.3112859999528,
+              "loadElapsedMs": 487.562042000005,
+              "observedByJsMs": 487.6085839999141,
+              "launchBoundary": "process-start",
+              "seedMs": 18.023707999964245,
+              "prepareMs": 22.307459000032395,
+              "selectedElement": "cell-0"
+            }
+          ]
+        }
+      ],
+      "maximumMs": {
+        "normal-quality": 322.64,
+        "interactive": 506.614,
+        "launch-to-interactive": 1027.298,
+        "record-and-submit": 17.849
+      }
+    },
+    {
+      "mode": "cache-only",
+      "apkSha256": "8141f6d98bf02fe1e454e94ca30888731c6be14e103d6a7af46883626a3009b6",
+      "tapPx": [
+        89,
+        604
+      ],
+      "device": "google/sdk_gphone64_arm64/emu64a:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys",
+      "samples": [
+        {
+          "reset": {
+            "before": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "method": "app-cache-directories"
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 407",
+            "WaitTime: 410",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 1493.654458783567,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 587.8365530000301
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 441.89925000001676,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 452.90837499999907,
+              "launchElapsedMs": 1041.2045119999675
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 813583.96022,
+              "recordAndSubmitMs": 12.548375000013039
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 6.632667,
+              "requestMs": 314.83491700002924,
+              "launchElapsedMs": 1344.5239280000096,
+              "loadElapsedMs": 756.6873749999795,
+              "observedByJsMs": 756.7276670000283,
+              "launchBoundary": "process-start",
+              "seedMs": 32.087874999968335,
+              "prepareMs": 23.115500000072643
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 813762.912512,
+              "recordAndSubmitMs": 2.9309169999323785
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 813840.219262,
+              "recordAndSubmitMs": 1.078042000066489
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.658125,
+              "requestMs": 63.789417000021785,
+              "launchElapsedMs": 1487.2155539999949,
+              "loadElapsedMs": 899.3790009999648,
+              "observedByJsMs": 899.418416999979,
+              "launchBoundary": "process-start",
+              "seedMs": 32.087874999968335,
+              "prepareMs": 23.115500000072643,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "method": "app-cache-directories"
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 171",
+            "WaitTime: 176",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 575.5179575644433,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 290.22967899998184
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 57.91537500009872,
+              "launchElapsedMs": 348.14342900004704
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 63.3737910001073,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 814750.681679,
+              "recordAndSubmitMs": 8.323916999972425
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 8.667292,
+              "requestMs": 147.91324999998324,
+              "launchElapsedMs": 501.48672100005206,
+              "loadElapsedMs": 211.25704200007021,
+              "observedByJsMs": 211.2864160001045,
+              "launchBoundary": "process-start",
+              "seedMs": 7.940666000009514,
+              "prepareMs": 22.655874999938533
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 814810.214054,
+              "recordAndSubmitMs": 2.470708000008017
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 814889.816554,
+              "recordAndSubmitMs": 1.0399580000666901
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.144667,
+              "requestMs": 65.01720899995416,
+              "launchElapsedMs": 644.0054290000116,
+              "loadElapsedMs": 353.7757500000298,
+              "observedByJsMs": 353.8035000000382,
+              "launchBoundary": "process-start",
+              "seedMs": 7.940666000009514,
+              "prepareMs": 22.655874999938533,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "method": "app-cache-directories"
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 259",
+            "WaitTime: 263",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 1249.389166943729,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 745.6819710000418
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 129.016707999981,
+              "launchElapsedMs": 874.6933049999643
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 148.4074580000015,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 816446.938305,
+              "recordAndSubmitMs": 16.75354199996218
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 12.06025,
+              "requestMs": 253.98487599997316,
+              "launchElapsedMs": 1148.029012999963,
+              "loadElapsedMs": 402.3470419999212,
+              "observedByJsMs": 402.3878750000149,
+              "launchBoundary": "process-start",
+              "seedMs": 33.102042000042275,
+              "prepareMs": 17.85483299999032
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 816592.781388,
+              "recordAndSubmitMs": 9.429207999957725
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 816690.63218,
+              "recordAndSubmitMs": 1.3627080000005662
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 816707.564222,
+              "recordAndSubmitMs": 1.6559589999960735
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.0165,
+              "requestMs": 69.37029199989047,
+              "launchElapsedMs": 1340.7675550000276,
+              "loadElapsedMs": 595.0855839999858,
+              "observedByJsMs": 595.1330829999642,
+              "launchBoundary": "process-start",
+              "seedMs": 33.102042000042275,
+              "prepareMs": 17.85483299999032,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "method": "app-cache-directories"
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 306",
+            "WaitTime: 310",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 967.2339586541057,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 497.6304719999898
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 58.36920800001826,
+              "launchElapsedMs": 555.4495550000574
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 73.53695800004061,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 818049.223472,
+              "recordAndSubmitMs": 12.84533299994655
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 15.5025,
+              "requestMs": 264.861583000049,
+              "launchElapsedMs": 835.4223889999557,
+              "loadElapsedMs": 337.7919169999659,
+              "observedByJsMs": 338.375250000041,
+              "launchBoundary": "process-start",
+              "seedMs": 12.784957999945618,
+              "prepareMs": 8.579040999989957
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 818150.110764,
+              "recordAndSubmitMs": 9.13708300003782
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 818240.611431,
+              "recordAndSubmitMs": 1.7894170000217855
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 818257.489847,
+              "recordAndSubmitMs": 1.0858749999897555
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.470083,
+              "requestMs": 51.54845799994655,
+              "launchElapsedMs": 1000.3018059999449,
+              "loadElapsedMs": 502.6713339999551,
+              "observedByJsMs": 503.25491699995473,
+              "launchBoundary": "process-start",
+              "seedMs": 12.784957999945618,
+              "prepareMs": 8.579040999989957,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "method": "app-cache-directories"
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 371",
+            "WaitTime: 372",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 951.4664579182863,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 516.3084729999537
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 48.375207999954,
+              "launchElapsedMs": 564.6733059999533
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 55.37670799996704,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 819530.828098,
+              "recordAndSubmitMs": 8.288500000024214
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 17.491417,
+              "requestMs": 175.21891699999105,
+              "launchElapsedMs": 746.7910980000161,
+              "loadElapsedMs": 230.4826250000624,
+              "observedByJsMs": 230.5204579998972,
+              "launchBoundary": "process-start",
+              "seedMs": 11.718499999959022,
+              "prepareMs": 6.544166999985464
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 819613.891431,
+              "recordAndSubmitMs": 5.937874999945052
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 819759.731765,
+              "recordAndSubmitMs": 1.4987500000279397
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 819789.832348,
+              "recordAndSubmitMs": 1.173583000083454
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.670084,
+              "requestMs": 74.36600000003818,
+              "launchElapsedMs": 984.8628899999894,
+              "loadElapsedMs": 468.55441700003576,
+              "observedByJsMs": 468.5922079999,
+              "launchBoundary": "process-start",
+              "seedMs": 11.718499999959022,
+              "prepareMs": 6.544166999985464,
+              "selectedElement": "cell-0"
+            }
+          ]
+        }
+      ],
+      "maximumMs": {
+        "normal-quality": 756.687,
+        "interactive": 899.379,
+        "launch-to-interactive": 1487.216,
+        "record-and-submit": 16.754
+      }
+    },
+    {
+      "mode": "upgrade",
+      "apkSha256": "8141f6d98bf02fe1e454e94ca30888731c6be14e103d6a7af46883626a3009b6",
+      "tapPx": [
+        89,
+        604
+      ],
+      "device": "google/sdk_gphone64_arm64/emu64a:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys",
+      "samples": [
+        {
+          "reset": {
+            "before": {
+              "versionCode": "1 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:41",
+              "appId": "10219"
+            },
+            "beforeLaunch": [
+              "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity }",
+              "Status: ok",
+              "LaunchState: COLD",
+              "Activity: dev.canvexa.benchmark/.MainActivity",
+              "TotalTime: 331",
+              "WaitTime: 334",
+              "Complete"
+            ],
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:41",
+              "appId": "10219"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 189",
+            "WaitTime: 193",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 955.7100422680378,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 361.70228399999905
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 155.26362500002142,
+              "launchElapsedMs": 516.9567429999588
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 163.5836250000866,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 774071.663243,
+              "recordAndSubmitMs": 32.319625000003725
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 10.864167,
+              "requestMs": 344.25720900006127,
+              "launchElapsedMs": 869.4863259999547,
+              "loadElapsedMs": 507.78404199995566,
+              "observedByJsMs": 507.8390420000069,
+              "launchBoundary": "process-start",
+              "seedMs": 36.29974999988917,
+              "prepareMs": 33.50679100002162
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 774242.240368,
+              "recordAndSubmitMs": 3.3983749999897555
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 774340.210576,
+              "recordAndSubmitMs": 1.3219159999862313
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.326916,
+              "requestMs": 42.181624999968335,
+              "launchElapsedMs": 1008.3775760000572,
+              "loadElapsedMs": 646.6752920000581,
+              "observedByJsMs": 646.7287500000093,
+              "launchBoundary": "process-start",
+              "seedMs": 36.29974999988917,
+              "prepareMs": 33.50679100002162,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "1 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:45",
+              "appId": "10220"
+            },
+            "beforeLaunch": [
+              "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity }",
+              "Status: ok",
+              "LaunchState: COLD",
+              "Activity: dev.canvexa.benchmark/.MainActivity",
+              "TotalTime: 341",
+              "WaitTime: 358",
+              "Complete"
+            ],
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:45",
+              "appId": "10220"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 458",
+            "WaitTime: 466",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 1953.2861248590052,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 1225.9458289999748
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 300.15741600003093,
+              "launchElapsedMs": 1526.1307869999437
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 316.5743749999674,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 779383.026245,
+              "recordAndSubmitMs": 14.631790999905206
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 11.741,
+              "requestMs": 235.84941699996125,
+              "launchElapsedMs": 1778.3214119999902,
+              "loadElapsedMs": 552.3755830000155,
+              "observedByJsMs": 552.42279099999,
+              "launchBoundary": "process-start",
+              "seedMs": 21.002290999982506,
+              "prepareMs": 192.49508300004527
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 779461.811579,
+              "recordAndSubmitMs": 3.9652919999789447
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 779557.590912,
+              "recordAndSubmitMs": 1.301666000043042
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.479334,
+              "requestMs": 41.15695799991954,
+              "launchElapsedMs": 1927.4488290000008,
+              "loadElapsedMs": 701.5030000000261,
+              "observedByJsMs": 701.5486249999376,
+              "launchBoundary": "process-start",
+              "seedMs": 21.002290999982506,
+              "prepareMs": 192.49508300004527,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "1 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:51",
+              "appId": "10221"
+            },
+            "beforeLaunch": [
+              "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity }",
+              "Status: ok",
+              "LaunchState: COLD",
+              "Activity: dev.canvexa.benchmark/.MainActivity",
+              "TotalTime: 372",
+              "WaitTime: 377",
+              "Complete"
+            ],
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:51",
+              "appId": "10221"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 187",
+            "WaitTime: 188",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 960.2659582160413,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 474.83387199998833
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 187.83195899997372,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 194.3959170000162,
+              "launchElapsedMs": 669.2175389999757
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 783154.502789,
+              "recordAndSubmitMs": 31.223333000089042
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 5.571459,
+              "requestMs": 218.64087500004098,
+              "launchElapsedMs": 881.2549140000483,
+              "loadElapsedMs": 406.42104200005997,
+              "observedByJsMs": 406.46695899998304,
+              "launchBoundary": "process-start",
+              "seedMs": 42.023249999969266,
+              "prepareMs": 41.88554199994542
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 783226.763789,
+              "recordAndSubmitMs": 1.821457999991253
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 783306.606039,
+              "recordAndSubmitMs": 1.0311669999500737
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 9.293375,
+              "requestMs": 50.08874999999534,
+              "launchElapsedMs": 1010.1509559999686,
+              "loadElapsedMs": 535.3170839999802,
+              "observedByJsMs": 535.3635009999853,
+              "launchBoundary": "process-start",
+              "seedMs": 42.023249999969266,
+              "prepareMs": 41.88554199994542,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "1 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:54",
+              "appId": "10222"
+            },
+            "beforeLaunch": [
+              "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity }",
+              "Status: ok",
+              "LaunchState: COLD",
+              "Activity: dev.canvexa.benchmark/.MainActivity",
+              "TotalTime: 288",
+              "WaitTime: 295",
+              "Complete"
+            ],
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:54",
+              "appId": "10222"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 124",
+            "WaitTime: 126",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 591.1540002562106,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 269.1367490000557
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 48.434666999964975,
+              "launchElapsedMs": 317.56662399997003
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 58.66633300005924,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 786018.994915,
+              "recordAndSubmitMs": 19.751665999996476
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 15.064583,
+              "requestMs": 202.5358749999432,
+              "launchElapsedMs": 530.3089570000302,
+              "loadElapsedMs": 261.1722079999745,
+              "observedByJsMs": 261.20679199998267,
+              "launchBoundary": "process-start",
+              "seedMs": 11.387291999999434,
+              "prepareMs": 7.114707999979146
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 786126.910332,
+              "recordAndSubmitMs": 8.197917000041343
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 786226.583832,
+              "recordAndSubmitMs": 2.821583000011742
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 786257.819082,
+              "recordAndSubmitMs": 1.1656249999068677
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 1.463583,
+              "requestMs": 62.3923749999376,
+              "launchElapsedMs": 725.2093739999691,
+              "loadElapsedMs": 456.0726249999134,
+              "observedByJsMs": 456.10445800004527,
+              "launchBoundary": "process-start",
+              "seedMs": 11.387291999999434,
+              "prepareMs": 7.114707999979146,
+              "selectedElement": "cell-0"
+            }
+          ]
+        },
+        {
+          "reset": {
+            "before": {
+              "versionCode": "1 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            },
+            "beforeLaunch": [
+              "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity }",
+              "Status: ok",
+              "LaunchState: COLD",
+              "Activity: dev.canvexa.benchmark/.MainActivity",
+              "TotalTime: 365",
+              "WaitTime: 373",
+              "Complete"
+            ],
+            "after": {
+              "versionCode": "2 minSdk=26 targetSdk=36",
+              "firstInstallTime": "2026-12-03 14:22:57",
+              "appId": "10223"
+            }
+          },
+          "activityLaunch": [
+            "Starting: Intent { cmp=dev.canvexa.benchmark/.MainActivity (has extras) }",
+            "Status: ok",
+            "LaunchState: COLD",
+            "Activity: dev.canvexa.benchmark/.MainActivity",
+            "TotalTime: 366",
+            "WaitTime: 369",
+            "Complete"
+          ],
+          "inputIssuedAfterHostStartMs": 1009.0540419332683,
+          "events": [
+            {
+              "event": "load-requested",
+              "launchElapsedMs": 631.9406670000171
+            },
+            {
+              "event": "host-layout",
+              "elapsedMs": 58.875833999947645,
+              "launchElapsedMs": 690.8093749999534
+            },
+            {
+              "event": "assets-ready",
+              "elapsedMs": 65.47450000001118,
+              "imageSize": [
+                24,
+                24
+              ],
+              "fontFamilies": [
+                "CanvexaFixtureLatin",
+                "CanvexaFixtureCjk"
+              ]
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 789606.157209,
+              "recordAndSubmitMs": 14.870584000018425
+            },
+            {
+              "event": "normal-quality",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 15.108416,
+              "requestMs": 196.9884590000147,
+              "launchElapsedMs": 894.3928750000196,
+              "loadElapsedMs": 262.45220800000243,
+              "observedByJsMs": 262.48729199997615,
+              "launchBoundary": "process-start",
+              "seedMs": 11.65383299998939,
+              "prepareMs": 8.105374999926426
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 0,
+              "selected": false,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 789684.296167,
+              "recordAndSubmitMs": 12.393832999980077
+            },
+            {
+              "event": "sdk-frame",
+              "revision": 1,
+              "selected": true,
+              "pending": 0,
+              "draw": {
+                "rebuiltRoutes": 0,
+                "reusedRoutes": 4,
+                "candidateNodes": 104,
+                "paintedNodes": 104,
+                "imageDraws": 30,
+                "originalDraws": 0,
+                "placeholderDraws": 0,
+                "rasterDraws": 0
+              },
+              "submittedAt": 789925.938792,
+              "recordAndSubmitMs": 2.4363749999320135
+            },
+            {
+              "event": "interactive",
+              "source": "window",
+              "stamp": {
+                "documentId": "b10-cold",
+                "documentGeneration": 1,
+                "documentRevision": 1,
+                "sceneRevision": 2,
+                "registryRevision": 2,
+                "metricsRevision": 0
+              },
+              "readbackMs": 2.750792,
+              "requestMs": 60.957333000027575,
+              "launchElapsedMs": 1203.814167000004,
+              "loadElapsedMs": 571.873499999987,
+              "observedByJsMs": 571.9133750000037,
+              "launchBoundary": "process-start",
+              "seedMs": 11.65383299998939,
+              "prepareMs": 8.105374999926426,
+              "selectedElement": "cell-0"
+            }
+          ]
+        }
+      ],
+      "previousApkSha256": "ff2b36208ea0c60894d7f63d89b575632bfff3d2dbacbd3eb1660d5386fbe483",
+      "maximumMs": {
+        "normal-quality": 552.376,
+        "interactive": 701.503,
+        "launch-to-interactive": 1927.449,
+        "record-and-submit": 32.32
+      }
+    }
+  ],
+  "physicalUpgradeObservation": {
+    "model": "23049RAD8C",
+    "androidApi": 35,
+    "adbInstallReplace": true,
+    "versionCode": [
+      1,
+      2
+    ],
+    "firstInstallTimeUnchanged": true,
+    "appIdUnchanged": true,
+    "input": "ADB tap after visual inspection",
+    "events": [
+      {
+        "event": "load-requested",
+        "launchElapsedMs": 870.4498357772827
+      },
+      {
+        "event": "assets-ready",
+        "elapsedMs": 128.25140595436096,
+        "imageSize": [
+          24,
+          24
+        ],
+        "fontFamilies": [
+          "CanvexaFixtureLatin",
+          "CanvexaFixtureCjk"
+        ]
+      },
+      {
+        "event": "host-layout",
+        "elapsedMs": 137.65171909332275,
+        "launchElapsedMs": 1008.1001491546631
+      },
+      {
+        "event": "sdk-frame",
+        "revision": 0,
+        "selected": false,
+        "pending": 0,
+        "draw": {
+          "rebuiltRoutes": 0,
+          "reusedRoutes": 4,
+          "candidateNodes": 104,
+          "paintedNodes": 104,
+          "imageDraws": 30,
+          "originalDraws": 0,
+          "placeholderDraws": 0,
+          "rasterDraws": 0
+        },
+        "submittedAt": 1252331307.85909,
+        "recordAndSubmitMs": 7.6054160594940186
+      },
+      {
+        "event": "normal-quality",
+        "source": "window",
+        "stamp": {
+          "documentId": "b10-cold",
+          "documentGeneration": 1,
+          "documentRevision": 1,
+          "sceneRevision": 2,
+          "registryRevision": 2,
+          "metricsRevision": 0
+        },
+        "readbackMs": 2.2025,
+        "requestMs": 350.6783330440521,
+        "launchElapsedMs": 1349.2983779907227,
+        "loadElapsedMs": 478.84854221343994,
+        "observedByJsMs": 478.9246869087219,
+        "launchBoundary": "process-start",
+        "seedMs": 32.3484890460968,
+        "prepareMs": 13.375468969345093
+      },
+      {
+        "event": "sdk-frame",
+        "revision": 0,
+        "selected": false,
+        "pending": 0,
+        "draw": {
+          "rebuiltRoutes": 0,
+          "reusedRoutes": 4,
+          "candidateNodes": 104,
+          "paintedNodes": 104,
+          "imageDraws": 30,
+          "originalDraws": 0,
+          "placeholderDraws": 0,
+          "rasterDraws": 0
+        },
+        "submittedAt": 1252331359.672163,
+        "recordAndSubmitMs": 2.3707289695739746
+      },
+      {
+        "event": "sdk-frame",
+        "revision": 1,
+        "selected": true,
+        "pending": 0,
+        "draw": {
+          "rebuiltRoutes": 0,
+          "reusedRoutes": 4,
+          "candidateNodes": 104,
+          "paintedNodes": 104,
+          "imageDraws": 30,
+          "originalDraws": 0,
+          "placeholderDraws": 0,
+          "rasterDraws": 0
+        },
+        "submittedAt": 1252372308.6972,
+        "recordAndSubmitMs": 3.238490104675293
+      },
+      {
+        "event": "sdk-frame",
+        "revision": 1,
+        "selected": true,
+        "pending": 0,
+        "draw": {
+          "rebuiltRoutes": 0,
+          "reusedRoutes": 4,
+          "candidateNodes": 104,
+          "paintedNodes": 104,
+          "imageDraws": 30,
+          "originalDraws": 0,
+          "placeholderDraws": 0,
+          "rasterDraws": 0
+        },
+        "submittedAt": 1252372315.699596,
+        "recordAndSubmitMs": 1.6786458492279053
+      },
+      {
+        "event": "interactive",
+        "source": "window",
+        "stamp": {
+          "documentId": "b10-cold",
+          "documentGeneration": 1,
+          "documentRevision": 1,
+          "sceneRevision": 2,
+          "registryRevision": 2,
+          "metricsRevision": 0
+        },
+        "readbackMs": 1.52,
+        "requestMs": 41.434635162353516,
+        "launchElapsedMs": 42346.84539318085,
+        "loadElapsedMs": 41476.395557403564,
+        "observedByJsMs": 41476.47258806229,
+        "launchBoundary": "process-start",
+        "seedMs": 32.3484890460968,
+        "prepareMs": 13.375468969345093,
+        "selectedElement": "cell-0"
+      },
+      {
+        "event": "sdk-frame",
+        "revision": 1,
+        "selected": true,
+        "pending": 0,
+        "draw": {
+          "rebuiltRoutes": 0,
+          "reusedRoutes": 4,
+          "candidateNodes": 104,
+          "paintedNodes": 104,
+          "imageDraws": 30,
+          "originalDraws": 0,
+          "placeholderDraws": 0,
+          "rasterDraws": 0
+        },
+        "submittedAt": 1252372356.888085,
+        "recordAndSubmitMs": 2.6035938262939453
+      }
+    ]
+  }
+}

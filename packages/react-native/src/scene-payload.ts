@@ -1,7 +1,7 @@
 import type { SdkScene } from './sdk-scene.js';
 import type { CanvasSceneDelta } from './scene-delta.js';
 
-const opaqueFields = new Set(['picture', 'preparedPath', 'labelPicture', 'bootstrap']);
+const opaqueFields = new Set(['picture', 'preparedPath', 'labelPicture', 'bootstrap', 'previewShader']);
 
 /** Estimate portable payload bytes and count native/worklet handles separately.
  * This accounting excludes the resources behind handles, JSI overhead and GPU allocations. */

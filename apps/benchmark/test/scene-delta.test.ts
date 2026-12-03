@@ -55,6 +55,40 @@ test('requires the exact active baseline and a full snapshot for topology or ver
   expect(prepareCanvasSceneDelta(base, { ...next, nodes: next.nodes.map((node) => ({ ...node, locked: true })) })).toBeNull();
 });
 
+test('carries added, updated, and removed LOD recordings with the corresponding sparse publications', () => {
+  const base = makeScene(firstStamp);
+  const next = makeScene(nextStamp);
+  const [first, ...rest] = next.nodes;
+  const lod = [{ enterBelowDp: 40, exitAboveDp: 56, picture: picture! }];
+  const detailed = { ...next, nodes: [{ ...first, lod }, ...rest], lodNodes: [0] };
+  const add = prepareCanvasSceneDelta(base, detailed)!;
+  expect(add.nodes.map(([index]) => index)).toEqual([0]);
+  expect(applyCanvasSceneDelta(base, add)?.lodNodes).toEqual([0]);
+  const changedStamp = { ...nextStamp, sceneRevision: 10 };
+  const resized = { ...detailed, stamp: changedStamp, nodes: [{ ...first, lod: [{ ...lod[0], exitAboveDp: 58 }] }, ...rest] };
+  expect(prepareCanvasSceneDelta(detailed, resized)?.nodes.map(([index]) => index)).toEqual([0]);
+  const removed = makeScene({ ...nextStamp, sceneRevision: 11 });
+  const remove = prepareCanvasSceneDelta(resized, removed)!;
+  expect(applyCanvasSceneDelta(resized, remove)?.lodNodes).toBeUndefined();
+});
+
+test('publishes the raster candidate and its source identity with each sparse geometry update', () => {
+  const base = makeScene(firstStamp);
+  const next = makeScene(nextStamp);
+  const [first, ...rest] = next.nodes;
+  const bounds: Rect = [0, 0, 12, 8];
+  const raster = { ...next, nodes: [{ ...first, rasterSource: { key: 'current-paint', bounds } }, ...rest], rasterNodes: [0] };
+  const add = prepareCanvasSceneDelta(base, raster)!;
+  expect(add.nodes.map(([index]) => index)).toEqual([0]);
+  const applied = applyCanvasSceneDelta(base, add)!;
+  expect(applied.rasterNodes).toEqual([0]);
+  expect(applied.nodes[0].rasterSource?.key).toBe('current-paint');
+  const removed = makeScene({ ...nextStamp, sceneRevision: nextStamp.sceneRevision + 1 });
+  const remove = prepareCanvasSceneDelta(applied, removed)!;
+  expect(applyCanvasSceneDelta(applied, remove)?.nodes[0].rasterSource).toBeUndefined();
+  expect(applyCanvasSceneDelta(applied, remove)?.rasterNodes).toBeUndefined();
+});
+
 test('recognizes guard pivot and lock changes for visually unchanged nodes', () => {
   const base = makeScene(firstStamp);
   const next = makeScene(nextStamp);

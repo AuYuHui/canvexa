@@ -1,5 +1,6 @@
-import { CanvasEngine, isJsonObject, type ContainerFlow, type ElementDefinition, type ElementMeasurement,
-  type JsonObject, type Rect } from '@canvexa/core';
+import { CanvasEngine, isJsonObject, type BuiltinContainerFlow, type ElementDefinition, type ElementMeasurement,
+  type JsonObject, type PluginContainerFlow, type Rect } from '@canvexa/core';
+import { masonryLayout } from '@canvexa/example-card/layout';
 import { Skia } from 'react-native-skia';
 
 const label = 'Measured flow label';
@@ -27,11 +28,16 @@ const flowCard: ElementDefinition<FlowCardProps> = {
   },
 };
 
-export const flowModes: readonly ContainerFlow[] = [
+export const flowModes: readonly BuiltinContainerFlow[] = [
   { mode: 'wrap', padding: 16, gap: 12, autoSize: 'height' },
   { mode: 'grid', columns: 2, padding: 16, gap: 12, autoSize: 'height' },
   { mode: 'flex', direction: 'column', align: 'center', padding: 16, gap: 12, autoSize: 'height' },
 ];
+
+export const masonryFlow: PluginContainerFlow = {
+  mode: 'plugin', key: masonryLayout.key, version: masonryLayout.version, options: { padding: 14, gap: 10 }, autoSize: 'height',
+  fallback: { mode: 'flex', direction: 'column', align: 'center', padding: 16, gap: 12 },
+};
 
 export function measureFlowCard(text: string): ElementMeasurement {
   const builder = Skia.ParagraphBuilder.Make({ maxLines: 1 });
@@ -51,6 +57,7 @@ export function measureFlowCard(text: string): ElementMeasurement {
 export function createFlowLayoutEngine(): CanvasEngine {
   const engine = new CanvasEngine('p1-flow');
   engine.register(flowCard);
+  engine.registerLayoutPlugin(masonryLayout);
   engine.transaction('Seed automatic flow', (tx) => {
     tx.create({ id: 'frame', type: 'frame', transform: { matrix: [1, 0, 0, 1, 58, 76] },
       props: { width: 300, height: 116, fill: '#304965' }, layout: { flow: flowModes[0] } });

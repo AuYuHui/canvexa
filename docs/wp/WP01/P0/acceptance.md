@@ -40,15 +40,17 @@ Android API 36 ARM64 模拟器使用基于 `95c5269` 的 Release 候选，APK SH
 
 这组样本覆盖 UI Worklet 在四个调用边界抛异常后的恢复。真实原生调用失败、Surface／GPU 代际与资源释放的交错仍待真机证据。
 
+Android API 35 真机的同一 **Mixed scene** 对四个边界各执行一次注入与重挂，记录代际连续从 0 至 4。四张恢复画布与 992 × 868 真机基线均为 0 RGB 像素差。覆盖诊断注入后的显式恢复。[Android 真机恢复记录](evidence/android-device-recording-recovery.json)
+
 ## 尚未关闭的 M0 门槛
 
 | 验证项 | 现有证据 | 准入所需证据 |
 |---|---|---|
-| 呈现覆盖 | 已选定 `SkiaGraphiteView`，双宿主共用场景和脚本，模拟器静态像素一致。iOS 模拟器读回三组场景标记，iPhone Release 初始场景已匹配同一 drawable 的标记和实际呈现时间。[探针记录](measurement-coverage.md#metal-换链纹理与-drawable-探针) | 双端真机同负载，明确实际 Surface、有效帧、触摸到画面、冷态、内存和质量 |
+| 呈现覆盖 | 已选定 `SkiaGraphiteView`。iPhone 的 B01 双宿主各有五次 drawable 实际呈现样本。Android 的 B01 双宿主各有一次窗口到显示帧时间线，初始画布逐像素一致。[B01 真机对照](../../../profiles/b01.md#android-真机窗口对照) | Android 完整重复、两平台内容序号和有效帧关联、触摸到画面、冷态、内存和质量 |
 | Runtime 与安装 | Graphite UI Runtime 成功使用只读 Picture 并录制 | 完整安装/释放、非法捕获和旧 revision/代际拒绝实验 |
-| 原位输入与呈现交接 | M1 双端 Release 模拟器通过窗口与路由检查退出。iPhone 签名 Release 两次通过 TextInput 焦点、预置文本提交与目标 drawable 呈现后的退出。[iPhone 原位退出](measurement-coverage.md#iphone-原位文本退出) | 双端真机实际触摸与取消、IME、逐帧覆盖、旧代际回调，以及 ScrollView/Slider/Button 声明模式 |
-| 背压、录制与 GPU 恢复 | Graphite 提交上限为 2，Android 模拟器四个调用边界注入均可重挂载 | 双端真机覆盖队列容量、压力恢复、原生调用失败、资源释放、Surface/GPU 代际及设备故障 |
-| 冷态和密集文字 | 两平台本地字体可加载，Dense text 回放可运行 | 固定 B01/B05/B11、首帧和首个交互的真实测量，以及质量对比 |
-| WP0 审计 | 已锁版本、构建路径及三方资产，已固定上游审计入口 | 结合选定宿主核对数值、队列、资源预算和 P0 发布清单 |
+| 原位输入与呈现交接 | 原 M1 已有 iPhone 真机 drawable 呈现和 Android 真机软键盘窗口读回。B05 固定负载通过双端 Release 模拟器的竞争点按、单宿主、取消、一次提交和窗口读回退出。[B05](../../../profiles/b05.md) · [M1 真机交接](measurement-coverage.md#真机原位交接信号) | B05 真机触摸、取消、IME、逐帧覆盖、旧代际回调，以及 ScrollView/Slider/Button 声明模式 |
+| 背压、录制与 GPU 恢复 | Graphite 提交上限为 2。Android 模拟器和真机四个调用边界注入均可重挂载 | 双端真机覆盖队列容量、压力恢复、原生调用失败、资源释放、Surface/GPU 代际及设备故障 |
+| 冷态和密集文字 | B01、B05、B11 的固定双端 Release 场景。B10 的 Android Release 模拟器已记录三种冷态各 5 次正常画面与点选反馈，Android 真机与 iOS Release 模拟器分别完成 1 次升级与新装观察。[B10](../../../profiles/b10.md) | 各档真机冷态样本、首次效果和呈现间隔分布 |
+| WP0 审计 | 已归档 5 个上游固定提交、56 个文件和本地 Skia patch 比对。已记录设备、固定负载和现有资源限额。[上游审计](../../WP00/P0/acceptance.md) · [发布配置](../../WP00/P0/release-profile.md) | 签收设备边界、执行真机资源与冷态验收、确认最终分发的原生通知文件 |
 
-**M0 真机验收待完成。** 生产宿主已选定为 `SkiaGraphiteView`。iOS 已有初始场景实际呈现样本，Android 当前使用模拟器。双端真机按 [复现步骤](reproduction.md) 补齐同负载呈现、输入和恢复证据。
+**M0 真机验收待完成。** 生产宿主已选定为 `SkiaGraphiteView`。当前已有 B01 双端真机双宿主对照、Android 真实软键盘提交和四阶段诊断恢复，以及 iPhone 按实际呈现退出编辑。剩余门槛见上表。[复现步骤](reproduction.md)

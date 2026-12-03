@@ -113,7 +113,7 @@ test('the serialized path updates a moved group boundary and switches to the can
 });
 
 test('paragraph hit testing follows the effective affine pose and revokes stale layout', () => {
-  const hit = loadWorklet('hitCanvasTextCaret', ['insideClips', 'textSelectionNode', 'textSelectionMatrix'],
+  const hit = loadWorklet('hitCanvasTextCaret', ['insideClips', 'textSelectionNode', 'effectiveNodeMatrix'],
     { hitAffineClip, localPoint, mapSelectionPoint, multiplyMatrix2D, nearestCanvasTextCaret, sameCanvasSceneStamp });
   const stamp = { documentId: 'rich-text', documentGeneration: 1, documentRevision: 1,
     sceneRevision: 1, registryRevision: 1, metricsRevision: 0 };

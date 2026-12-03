@@ -1,6 +1,7 @@
 import { getCanvasAudioTarget, type CanvasAudioTarget, type CanvasEngine } from '@canvexa/core';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useCallback, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { bindCanvasAudioSource } from './audio-source.js';
 import { useCanvasMediaActivity, useCanvasMediaRoute } from './media-playback.js';
 
 export interface CanvasAudioPlayback {
@@ -23,17 +24,21 @@ export interface CanvasAudioPlayerProps {
 }
 
 function NativeCanvasAudio({ engine, target, controls: Controls }: CanvasAudioPlayerProps) {
-  const player = useAudioPlayer({ uri: target.asset.uri }, { updateInterval: 200 });
+  const player = useAudioPlayer(null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const command = useRef(0);
   const [commandError, setCommandError] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const pause = useCallback(() => {
     command.current += 1;
     player.pause();
   }, [player]);
   const { canControl, foreground, isMounted } = useCanvasMediaActivity(engine, target, getCanvasAudioTarget, pause);
+  useEffect(() => bindCanvasAudioSource(player, target.asset.uri, setSourceError), [player, target.asset.uri]);
+  const error = sourceError ?? status.error ?? commandError;
+  const ready = status.isLoaded && !sourceError && !status.error;
   const seek = (seconds: number, resume = false) => {
-    if (!canControl() || !status.isLoaded || !Number.isFinite(seconds) || !Number.isFinite(status.duration) || status.duration <= 0) return;
+    if (!canControl() || !ready || !Number.isFinite(seconds) || !Number.isFinite(status.duration) || status.duration <= 0) return;
     const sequence = ++command.current;
     setCommandError(null);
     void player.seekTo(Math.max(0, Math.min(seconds, status.duration))).then(() => {
@@ -44,16 +49,16 @@ function NativeCanvasAudio({ engine, target, controls: Controls }: CanvasAudioPl
   };
   const playback: CanvasAudioPlayback = {
     time: status.currentTime, duration: status.duration, playing: status.playing,
-    ready: status.isLoaded, foreground, error: status.error ?? commandError,
+    ready, foreground, error,
     play: () => {
-      if (!canControl() || !status.isLoaded) return;
+      if (!canControl() || !ready) return;
       if (status.duration > 0 && (status.didJustFinish || status.currentTime >= status.duration)) seek(0, true);
       else player.play();
     },
     pause: () => {
       if (isMounted()) pause();
     },
-    seek,
+    seek: (seconds) => seek(seconds),
   };
   return <Controls playback={playback} />;
 }

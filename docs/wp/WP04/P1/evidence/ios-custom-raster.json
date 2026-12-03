@@ -1,0 +1,148 @@
+{
+  "configuration": "Release",
+  "platform": "ios",
+  "device": "iPhone 18 Pro Max simulator, iOS 27.0",
+  "recordedAt": "2026-12-03 04:04:50 UTC",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "artifact": {
+    "kind": "bundled Hermes bytecode",
+    "sha256": "c96efdb3dc316757ec8ee7c970af9ff1c8931b809b6813f030a9c1d1cf6a8fdf"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "packagedHermesSha256": "29f3806ec6821f73521b5f3b50af85bdc83e0056559934ac6188915af37e268b"
+  },
+  "samples": {
+    "canvas": {
+      "x": 16,
+      "y": 130,
+      "width": 408,
+      "height": 160
+    },
+    "warm": {
+      "ready": "Ready 2 · Built 2 · Reused 0 · 806144 bytes",
+      "time": "Worker 2.17 ms"
+    },
+    "picture-vs-raster": {
+      "pixels": 587520,
+      "different": 531702,
+      "above16": 786,
+      "maximum": 31,
+      "mean": 0.42376713416848216
+    },
+    "aligned-pan": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 0 · Reused 2 · 806144 bytes"
+    },
+    "subpixel": "Raster draws 0",
+    "one-card": {
+      "draws": "Raster draws 1",
+      "ready": "Ready 1 · Built 1 · Reused 0 · 403072 bytes"
+    },
+    "picture-vs-mixed": {
+      "pixels": 587520,
+      "different": 527818,
+      "above16": 392,
+      "maximum": 31,
+      "mean": 0.3604802106027596
+    },
+    "undersized": {
+      "draws": "Raster draws 0",
+      "ready": "Ready 0 · Built 0 · Reused 0 · 0 bytes"
+    },
+    "picture-vs-fallback": {
+      "pixels": 587520,
+      "different": 523940,
+      "above16": 0,
+      "maximum": 1,
+      "mean": 0.2972608024691358
+    },
+    "stationary-picture-repeat": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "prior-fallback-vs-repeat": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "stationary-picture-repeat-second": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "picture-reference-vs-direct-redraw": {
+      "pixels": 587520,
+      "different": 523940,
+      "above16": 0,
+      "maximum": 1,
+      "mean": 0.2972608024691358
+    },
+    "fallback-vs-direct-redraw": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "warm-after-reference": {
+      "ready": "Ready 2 · Built 2 · Reused 0 · 806144 bytes",
+      "time": "Worker 2.92 ms"
+    },
+    "warm-picture-vs-raster": {
+      "pixels": 587520,
+      "different": 12833,
+      "above16": 786,
+      "maximum": 31,
+      "mean": 0.13121766067538126
+    },
+    "paint-change": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 1 · Reused 1 · 806144 bytes"
+    },
+    "paint-pixels": {
+      "pixels": 587520,
+      "different": 7614,
+      "above16": 7614,
+      "maximum": 143,
+      "mean": 1.239797794117647
+    },
+    "document-generation": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 2 · Reused 0 · 806144 bytes"
+    },
+    "paint-vs-reload": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "paint-vs-remount": {
+      "pixels": 587520,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    }
+  },
+  "captures": {
+    "custom-raster/ios-picture-only-redraw-canvas.png": "a49a2d48f3b7db2736bb7e58cb85eb85567585fadfabd3d422ddc590fa676ffd",
+    "custom-raster/ios-raster-warm-canvas.png": "dc5ee2f999faf3d291c09d029c9174f371082e0bdd0de63bddef47591146c4b1",
+    "custom-raster/ios-mixed-canvas.png": "5548e999d172659e718a846f72a234b8ad4ebfd5ff5ef38d8ab80360c8b25372",
+    "custom-raster/ios-fallback-canvas.png": "a49a2d48f3b7db2736bb7e58cb85eb85567585fadfabd3d422ddc590fa676ffd",
+    "custom-raster/ios-repaint-canvas.png": "a8740d2e2c986af5021530ea41684c8faade2e16e6297b90a23f1be282660ea6"
+  },
+  "openGates": [
+    "physical-device acceptance",
+    "measured GPU texture, presentation and reclamation budgets",
+    "WP17.P1 release acceptance"
+  ]
+}

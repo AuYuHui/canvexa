@@ -1,10 +1,25 @@
 import ExpoModulesCore
+import QuartzCore
 import UIKit
 import os
 
 private let probeAtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-probe-drawable")
 private let editorHandoffProbeAtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-probe-editor-handoff")
+private let b05EditorHandoffAtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-b05-editor-handoff")
+private let b10AtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-b10-cold")
+private let hostReplayAtLaunch = ["graphite", "canvas"].first { host in
+  ProcessInfo.processInfo.arguments.contains("--canvexa-b01-replay-\(host)")
+}
 private let drawableLog = Logger(subsystem: "dev.canvexa.benchmark", category: "drawable")
+
+public final class CanvexaColdLaunchSubscriber: ExpoAppDelegateSubscriber {
+  // Written during native app launch before the React runtime reads it.
+  nonisolated(unsafe) fileprivate static var started: CFTimeInterval?
+
+  public func appDelegateWillBeginInitialization() {
+    Self.started = CACurrentMediaTime()
+  }
+}
 
 public final class PresentationProbeModule: Module {
   public func definition() -> ModuleDefinition {
@@ -19,8 +34,18 @@ public final class PresentationProbeModule: Module {
     }
     Function("probeDrawableAtLaunch") { probeAtLaunch }
     Function("probeEditorHandoffAtLaunch") { editorHandoffProbeAtLaunch }
+    Function("b05EditorHandoffAtLaunch") { b05EditorHandoffAtLaunch }
+    Function("b10AtLaunch") { b10AtLaunch }
+    Function("b10LaunchElapsedMs") { (presentedTime: Double?) -> Double? in
+      guard let started = CanvexaColdLaunchSubscriber.started else { return nil }
+      return ((presentedTime ?? CACurrentMediaTime()) - started) * 1000
+    }
+    Function("reportB10") { (report: String) in
+      FileHandle.standardError.write(Data("[Canvexa B10] \(report)\n".utf8))
+    }
+    Function("hostReplayAtLaunch") { hostReplayAtLaunch }
     Function("reportDrawableProbe") { (report: String) in
-      if probeAtLaunch || editorHandoffProbeAtLaunch {
+      if probeAtLaunch || editorHandoffProbeAtLaunch || b05EditorHandoffAtLaunch {
         drawableLog.notice("[Canvexa drawable probe] \(report, privacy: .public)")
         FileHandle.standardError.write(Data("[Canvexa drawable probe] \(report)\n".utf8))
       }
@@ -45,6 +70,41 @@ public final class PresentationProbeModule: Module {
         return CanvexaMetalProbe.sample(in: view, requestId: requestId)
       }
     }.runOnQueue(.main)
+
+    AsyncFunction("armHostReplay") { (parentTag: Int) -> String in
+      return MainActor.assumeIsolated {
+        guard hostReplayAtLaunch != nil else { return "not-requested" }
+        guard let view = self.activeView(parentTag: parentTag) else { return "window-inactive" }
+        return CanvexaMetalProbe.armReplay(in: view)
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("finishHostReplay") { (parentTag: Int, completed: Bool, armRoundTripMs: Double) -> Bool in
+      return MainActor.assumeIsolated {
+        guard let host = hostReplayAtLaunch, let view = self.activeView(parentTag: parentTag),
+              var capture = CanvexaMetalProbe.finishReplay(in: view),
+              let frames = capture.removeValue(forKey: "samples") as? [[NSNumber]] else { return false }
+        for start in stride(from: 0, to: frames.count, by: 64) {
+          Self.writeReplay(["event": "drawables", "host": host, "offset": start,
+                            "samples": Array(frames[start..<min(start + 64, frames.count)])])
+        }
+        capture["event"] = "replay-finished"
+        capture["host"] = host
+        capture["completed"] = completed
+        capture["drawableCount"] = frames.count
+        capture["armRoundTripMs"] = armRoundTripMs
+        capture["screenMaximumHz"] = view.window?.windowScene?.screen.maximumFramesPerSecond
+        capture["scale"] = view.window?.windowScene?.screen.scale
+        capture["thermalState"] = ProcessInfo.processInfo.thermalState.rawValue
+        Self.writeReplay(capture)
+        return true
+      }
+    }.runOnQueue(.main)
+  }
+
+  private static func writeReplay(_ record: [String: Any]) {
+    guard let json = try? JSONSerialization.data(withJSONObject: record) else { return }
+    FileHandle.standardError.write(Data("[Canvexa B01 drawable] ".utf8) + json + Data("\n".utf8))
   }
 
   @MainActor

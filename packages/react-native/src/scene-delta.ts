@@ -14,6 +14,9 @@ export interface CanvasSceneDelta {
   readonly cells: readonly CellUpdate[];
   readonly reconnectPorts: SdkScene['reconnectPorts'];
   readonly hasVisualRegions: boolean;
+  readonly lodNodes?: SdkScene['lodNodes'];
+  readonly rasterNodes?: SdkScene['rasterNodes'];
+  readonly imageNodes?: SdkScene['imageNodes'];
 }
 
 const maxNodeUpdates = 512;
@@ -62,10 +65,14 @@ function samePreparedNode(a: Node, b: Node): boolean {
   // Opaque resources and route payloads are replaced as a whole.
   if (!a.picture || a.picture !== b.picture || a.clip || b.clip || a.imageParts || b.imageParts || a.connection || b.connection
     || a.runtimeHit || b.runtimeHit || a.visualHits || b.visualHits) return false;
+  if (a.lod !== b.lod && (!a.lod || !b.lod || a.lod.length !== b.lod.length || a.lod.some((level, index) => {
+    const next = b.lod![index];
+    return level.picture !== next.picture || level.enterBelowDp !== next.enterBelowDp || level.exitAboveDp !== next.exitAboveDp;
+  }))) return false;
   return a.id === b.id && a.elementGeneration === b.elementGeneration && a.group === b.group && a.locked === b.locked
     && a.pathEditable === b.pathEditable && a.pathControls === b.pathControls
     && a.hasLockedDescendant === b.hasLockedDescendant && a.parentIndex === b.parentIndex && a.opacity === b.opacity
-    && a.blend === b.blend
+    && a.blend === b.blend && a.rasterSource?.key === b.rasterSource?.key
     && a.snapTarget === b.snapTarget && a.textEditable === b.textEditable && sameNumbers(a.matrix, b.matrix)
     && sameNumbers(a.bounds, b.bounds) && sameNumbers(a.worldBounds, b.worldBounds) && sameNumbers(a.cullBounds, b.cullBounds)
     && sameNumbers(a.selectionBounds, b.selectionBounds) && sameNumbers(a.transformBounds, b.transformBounds)
@@ -109,7 +116,8 @@ export function prepareCanvasSceneDelta(base: SdkScene, next: SdkScene, byteLimi
   const cells = changedCells(base.viewIndex, next.viewIndex);
   if (!cells) return null;
   const delta = { base: base.stamp, stamp: next.stamp, nodeCount: next.nodes.length, nodes, cells,
-    reconnectPorts: next.reconnectPorts, hasVisualRegions: next.hasVisualRegions };
+    reconnectPorts: next.reconnectPorts, hasVisualRegions: next.hasVisualRegions, ...(next.lodNodes ? { lodNodes: next.lodNodes } : {}),
+    ...(next.rasterNodes ? { rasterNodes: next.rasterNodes } : {}), ...(next.imageNodes ? { imageNodes: next.imageNodes } : {}) };
   return measureCanvasScenePayload(delta, byteLimit).complete ? delta : null;
 }
 
@@ -130,7 +138,8 @@ export function applyCanvasSceneDelta(active: SdkScene, delta: CanvasSceneDelta)
     else delete cells[key];
   }
   return { ...active, stamp: delta.stamp, nodes, viewIndex: { ...active.viewIndex, cells },
-    reconnectPorts: delta.reconnectPorts, hasVisualRegions: delta.hasVisualRegions };
+    reconnectPorts: delta.reconnectPorts, hasVisualRegions: delta.hasVisualRegions, lodNodes: delta.lodNodes,
+    rasterNodes: delta.rasterNodes, imageNodes: delta.imageNodes };
 }
 
 /** Refresh the revision of a guard carried by an unchanged node in a sparse publication. */

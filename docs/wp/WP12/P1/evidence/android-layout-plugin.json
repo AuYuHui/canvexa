@@ -1,0 +1,344 @@
+{
+  "platform": "android",
+  "kind": "Release simulator observation",
+  "workspaceHead": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
+  "artifact": {
+    "file": "app-release.apk",
+    "sha256": "e248acd528672dca6e485917379330e8219901a8621ee288612f002f1363e282"
+  },
+  "readouts": {
+    "stage": {
+      "x": 42,
+      "y": 920,
+      "width": 996,
+      "height": 871
+    },
+    "wrap": {
+      "mode": "wrap",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        192,
+        92
+      ],
+      "revision": 1,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "grid": {
+      "mode": "grid",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        205,
+        92
+      ],
+      "revision": 2,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "flex": {
+      "mode": "flex",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        155,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 3,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "wrap-back": {
+      "mode": "wrap",
+      "frame": [
+        300,
+        149
+      ],
+      "source": [
+        74,
+        92
+      ],
+      "grid": [
+        192,
+        92
+      ],
+      "revision": 4,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "plugin": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        120
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        213,
+        90
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "measured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "fallback-measured": {
+      "mode": "fallback",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        115,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "restored-measured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "fallback-reloaded": {
+      "mode": "fallback",
+      "frame": [
+        300,
+        205
+      ],
+      "source": [
+        155,
+        92
+      ],
+      "grid": [
+        146,
+        148
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "plugin-reloaded": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        120
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        213,
+        90
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "remeasured": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 5,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "baked": {
+      "mode": "baked",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 6,
+      "offset": [
+        14,
+        14
+      ]
+    },
+    "undone": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        72,
+        90
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 7,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "dragged": {
+      "mode": "plugin",
+      "frame": [
+        300,
+        197
+      ],
+      "source": [
+        112,
+        112
+      ],
+      "grid": [
+        72,
+        144
+      ],
+      "revision": 8,
+      "offset": [
+        40,
+        22
+      ]
+    }
+  },
+  "changedPixels": {
+    "wrapFromBuiltinCycle": 0,
+    "restoredMeasuredPlugin": 0,
+    "firstLayoutAfterMissingPluginReload": 0,
+    "remeasuredPluginAfterReload": 0,
+    "bakedLayout": 0,
+    "undoBaking": 0,
+    "activatePlugin": 49556,
+    "lateFontMeasurement": 98418,
+    "unloadPlugin": 70674,
+    "dragInPluginLayout": 26226,
+    "previousBuiltinReleaseBaseline": 0
+  },
+  "screenshots": {
+    "plugin": {
+      "file": "flow-frames/android-layout-plugin-plugin.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "ae562dfab026ed30a94d94e3ccbb05a9c02f139add26b1b6d4691ebeabc67231"
+    },
+    "measured": {
+      "file": "flow-frames/android-layout-plugin-measured.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "58decf7ea462ffaf22136afb1bf9aa28892ea492d11993d78c25a0945ea6d128"
+    },
+    "fallback-measured": {
+      "file": "flow-frames/android-layout-plugin-fallback-measured.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "d249d826f6bba915b62683ca507ed221170a27a4cf957d3c525b33a612993b7f"
+    },
+    "dragged": {
+      "file": "flow-frames/android-layout-plugin-dragged.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "75897f8456cd4e8f9bd9104f98a0465dbdc7b2119099d74398146f747f407a59"
+    }
+  }
+}

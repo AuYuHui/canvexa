@@ -1,0 +1,577 @@
+{
+  "recordedAt": "2026-12-03T06:01:55+00:00",
+  "fixtureJsonSha256": "f5e8c33c7ba4d7b48c8ad853ee217e6fb0b905a610add5c7f53862857d7c23f2",
+  "fixtureSourceSha256": "a75b08d1dfa5db4855361a2b3297659502bb85dd8760117476ac41ad0c6e8e59",
+  "androidBeforePixelAlignmentMaxDp": 0.5809517451695037,
+  "observation": "Platform input focus, React mount effects, native layout, and matching application window buffers",
+  "platforms": {
+    "android": {
+      "runtime": "Android API 36 ARM64 emulator; system Gboard",
+      "artifact": {
+        "kind": "APK",
+        "sha256": "ff2b36208ea0c60894d7f63d89b575632bfff3d2dbacbd3eb1660d5386fbe483"
+      },
+      "ui": {
+        "stage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        },
+        "initialRevision": "Revision 1 · Source 20, 20",
+        "initialObservation": "Window scene 1:2 sampled",
+        "competingOwnerCount": 1,
+        "draft": "Card 01 draft",
+        "competingFocus": true,
+        "cancelledRevision": "Revision 1 · Source 20, 20",
+        "reopenedSource": "Card 01",
+        "submitKey": "Done",
+        "committedRevision": "Revision 2 · Source 20, 20",
+        "commitObservation": "Window scene 1:3 sampled",
+        "nativeTextInputsAfterCommit": 0,
+        "reloadedRevision": "Revision 2 · Source 20, 20",
+        "reloadObservation": "Window scene 2:1 sampled",
+        "persistedLabel": "Card 02 ok"
+      },
+      "peakMountedEditorEffects": 1,
+      "maxNativeLayoutErrorDp": 0.18095201764787916,
+      "events": [
+        {
+          "event": "prepared",
+          "seedMs": 426.09629198908806,
+          "prepareMs": 19.099374994635582,
+          "elements": 1000,
+          "visibleCards": 20,
+          "edges": 15
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 1,
+          "documentRevision": 1,
+          "sceneRevision": 2,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 1,
+          "attempt": 2,
+          "textureReadbackMs": 4.420583,
+          "windowCopyMs": 1.402042,
+          "requestMs": 484.7127510011196
+        },
+        {
+          "event": "native-layout",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1,
+          "layout": {
+            "x": 16.761905670166016,
+            "y": 14.857142448425293,
+            "width": 66.28571319580078,
+            "height": 25.904762268066406
+          },
+          "placement": {
+            "left": 16.6,
+            "top": 14.821428571428573,
+            "width": 66.4,
+            "height": 26.085714285714285,
+            "fontSize": 12
+          },
+          "dpError": 0.18095201764787916
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "native-focus",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "native-layout",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2,
+          "layout": {
+            "x": 16.761905670166016,
+            "y": 14.857142448425293,
+            "width": 66.28571319580078,
+            "height": 25.904762268066406
+          },
+          "placement": {
+            "left": 16.6,
+            "top": 14.821428571428573,
+            "width": 66.4,
+            "height": 26.085714285714285,
+            "fontSize": 12
+          },
+          "dpError": 0.18095201764787916
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "native-focus",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "native-layout",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3,
+          "layout": {
+            "x": 107.80952453613281,
+            "y": 14.857142448425293,
+            "width": 66.28571319580078,
+            "height": 25.904762268066406
+          },
+          "placement": {
+            "left": 107.9,
+            "top": 14.821428571428573,
+            "width": 66.4,
+            "height": 26.085714285714285,
+            "fontSize": 12
+          },
+          "dpError": 0.18095201764787916
+        },
+        {
+          "event": "native-focus",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "native-edit-ended",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3,
+          "shouldCommit": true,
+          "textLength": 10
+        },
+        {
+          "event": "editor-retiring",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 1,
+          "documentRevision": 2,
+          "sceneRevision": 3,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 2,
+          "routeEpoch": 3,
+          "attempt": 2,
+          "textureReadbackMs": 6.210583,
+          "windowCopyMs": 1.193416,
+          "requestMs": 117.99454200267792
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 2,
+          "documentRevision": 2,
+          "sceneRevision": 1,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 3,
+          "attempt": 2,
+          "textureReadbackMs": 1.223667,
+          "windowCopyMs": 1.331584,
+          "requestMs": 52.839124992489815
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        },
+        {
+          "event": "native-layout",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4,
+          "layout": {
+            "x": 107.80952453613281,
+            "y": 14.857142448425293,
+            "width": 66.28571319580078,
+            "height": 25.904762268066406
+          },
+          "placement": {
+            "left": 107.9,
+            "top": 14.821428571428573,
+            "width": 66.4,
+            "height": 26.085714285714285,
+            "fontSize": 12
+          },
+          "dpError": 0.18095201764787916
+        },
+        {
+          "event": "native-focus",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        }
+      ],
+      "captures": {
+        "initial": {
+          "file": "b05-android-initial.png",
+          "sha256": "862514ccc5d8cfbd4976fbfa51809d79cef06b223f71615aef7219a0465f1e1a"
+        },
+        "competing": {
+          "file": "b05-android-competing.png",
+          "sha256": "aebaaf89ffab162f2dd49d3937fa39053a9c7339c3ddf1573be1c4eff6d82980"
+        },
+        "committed": {
+          "file": "b05-android-committed.png",
+          "sha256": "e2ca38ebcc8482e51f60bad934579e657dc9e0ba64102ed150eef4b63a799d04"
+        }
+      }
+    },
+    "ios": {
+      "runtime": "iPhone 18 Pro Max iOS 27.0 Simulator; system keyboard",
+      "artifact": {
+        "kind": "Hermes main.jsbundle",
+        "sha256": "fb69111b1be4dadb8111e7ae3f3e4ce671c5c1a1b44f684f39f5818d5b7907fb"
+      },
+      "ui": {
+        "stage": {
+          "y": 262,
+          "width": 408,
+          "x": 16,
+          "height": 357
+        },
+        "initialRevision": "Revision 1 · Source 20, 20",
+        "initialObservation": "Window scene 1:2 sampled",
+        "competingOwnerCount": 1,
+        "draft": "Card 01 draft",
+        "competingFocus": true,
+        "cancelledRevision": "Revision 1 · Source 20, 20",
+        "reopenedSource": "Card 01",
+        "submitKey": "完成",
+        "committedRevision": "Revision 2 · Source 20, 20",
+        "commitObservation": "Window scene 1:3 sampled",
+        "nativeTextInputsAfterCommit": 0,
+        "reloadedRevision": "Revision 2 · Source 20, 20",
+        "reloadObservation": "Window scene 2:1 sampled",
+        "persistedLabel": "Card 02 ok"
+      },
+      "peakMountedEditorEffects": 1,
+      "maxNativeLayoutErrorDp": 0.14999999999999858,
+      "events": [
+        {
+          "event": "prepared",
+          "seedMs": 54.58208417892456,
+          "prepareMs": 12.70395803451538,
+          "elements": 1000,
+          "visibleCards": 20,
+          "edges": 15
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 1,
+          "documentRevision": 1,
+          "sceneRevision": 2,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 1,
+          "attempt": 2,
+          "windowCopyMs": 16.503875143826008,
+          "requestMs": 122.28812503814697
+        },
+        {
+          "event": "native-layout",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1,
+          "layout": {
+            "x": 18,
+            "y": 16,
+            "width": 71.33333587646484,
+            "height": 28
+          },
+          "placement": {
+            "left": 17.85,
+            "top": 15.9375,
+            "width": 71.39999999999999,
+            "height": 28.049999999999997,
+            "fontSize": 12
+          },
+          "dpError": 0.14999999999999858
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "native-focus",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 1
+        },
+        {
+          "event": "native-layout",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2,
+          "layout": {
+            "x": 18,
+            "y": 16,
+            "width": 71.33333587646484,
+            "height": 28
+          },
+          "placement": {
+            "left": 17.85,
+            "top": 15.9375,
+            "width": 71.39999999999999,
+            "height": 28.049999999999997,
+            "fontSize": 12
+          },
+          "dpError": 0.14999999999999858
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "native-focus",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "source",
+          "elementGeneration": 1,
+          "documentGeneration": 1,
+          "routeEpoch": 2
+        },
+        {
+          "event": "native-layout",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3,
+          "layout": {
+            "x": 116,
+            "y": 16,
+            "width": 71.33333587646484,
+            "height": 28
+          },
+          "placement": {
+            "left": 116.02499999999999,
+            "top": 15.9375,
+            "width": 71.39999999999999,
+            "height": 28.049999999999997,
+            "fontSize": 12
+          },
+          "dpError": 0.06666412353514772
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "native-focus",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "native-edit-ended",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3,
+          "shouldCommit": true,
+          "textLength": 10
+        },
+        {
+          "event": "editor-retiring",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 1,
+          "documentRevision": 2,
+          "sceneRevision": 3,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 2,
+          "routeEpoch": 3,
+          "attempt": 2,
+          "windowCopyMs": 17.197583336383104,
+          "requestMs": 137.7218747138977
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "target",
+          "elementGeneration": 2,
+          "documentGeneration": 1,
+          "routeEpoch": 3
+        },
+        {
+          "event": "window-scene-observed",
+          "documentId": "b05-native",
+          "documentGeneration": 2,
+          "documentRevision": 2,
+          "sceneRevision": 1,
+          "registryRevision": 2,
+          "metricsRevision": 0,
+          "id": 3,
+          "attempt": 2,
+          "windowCopyMs": 16.136583406478167,
+          "requestMs": 82.66675043106079
+        },
+        {
+          "event": "native-layout",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4,
+          "layout": {
+            "x": 116,
+            "y": 16,
+            "width": 71.33333587646484,
+            "height": 28
+          },
+          "placement": {
+            "left": 116.02499999999999,
+            "top": 15.9375,
+            "width": 71.39999999999999,
+            "height": 28.049999999999997,
+            "fontSize": 12
+          },
+          "dpError": 0.06666412353514772
+        },
+        {
+          "event": "editor-mounted",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        },
+        {
+          "event": "native-focus",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        },
+        {
+          "event": "editor-unmounted",
+          "elementId": "target",
+          "elementGeneration": 1002,
+          "documentGeneration": 2,
+          "routeEpoch": 4
+        }
+      ],
+      "captures": {
+        "initial": {
+          "file": "b05-ios-initial.png",
+          "sha256": "3fbfd4ed66e101c33b99d8027e9500f7a9a9f3123990ed6b2eb7991ab35043cb"
+        },
+        "competing": {
+          "file": "b05-ios-competing.png",
+          "sha256": "052a3357c18fdae938b88d65f469e7f2c633aed4c062352befafe7265aa126b9"
+        },
+        "committed": {
+          "file": "b05-ios-committed.png",
+          "sha256": "6fc03506193c7a30305fedf09e6a865122b6c80d7395c700713ce99cb401d9c6"
+        }
+      }
+    }
+  },
+  "iosPhysical": {
+    "build": "Release",
+    "installed": true,
+    "nativeExecutableSha256": "907a0279eb6ee9aa07223ace249d4568e43883e3d345cc34ca258a76e1d9f650",
+    "hermesBundleSha256": "1d1ea38dcebb1d9e8d1c2033f949bed9def1c865eb34bea019e07de201351669",
+    "result": "LOCKED_AT_LAUNCH"
+  }
+}

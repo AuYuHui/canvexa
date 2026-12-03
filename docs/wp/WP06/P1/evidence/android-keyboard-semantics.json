@@ -1,0 +1,117 @@
+{
+  "platform": "android",
+  "runtime": "Android arm64 emulator API 36",
+  "configuration": "Release",
+  "recordedAt": "2026-12-03T05:12:23+00:00",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "2910c1631ab8d69330d38c1c20e0c8b0a773a4096e92a18c94dee1e154de0b03"
+  },
+  "fixture": "M1 SDK / Canvas elements",
+  "nativeUi": {
+    "nativeFocus": "Arrow keys browse · Enter selects · E edits · R or Shift+R follows a relation · Esc closes",
+    "initial": {
+      "label": "Depends on",
+      "selected": false
+    },
+    "down": {
+      "label": "Source card",
+      "selected": false
+    },
+    "end": {
+      "label": "Alternate card",
+      "selected": false
+    },
+    "relatedFirst": {
+      "label": "Source card",
+      "selected": false
+    },
+    "relatedLast": {
+      "label": "Target card",
+      "selected": true
+    },
+    "selected": {
+      "label": "Target card",
+      "selected": true
+    },
+    "editedDraft": "Source card Keyboard",
+    "returnedFocus": {
+      "label": "Source card Keyboard",
+      "selected": false
+    },
+    "committed": "Revision 2 · Source 76, 156",
+    "afterReload": {
+      "label": "Depends on",
+      "selected": false
+    }
+  },
+  "captures": {
+    "initial": {
+      "file": "android-keyboard-initial.png",
+      "sha256": "0e6d767e686b9376da37a7c9524ccac9659f255afd6ccb61a93b4151a21c4d0d"
+    },
+    "relation-source": {
+      "file": "android-keyboard-relation-source.png",
+      "sha256": "0dbb077b860fa0fa8744e76fb5172ad9eaf5edf543f2ec7f80982d2dadd67d91"
+    },
+    "selected": {
+      "file": "android-keyboard-selected.png",
+      "sha256": "ac47308bac45b3e7c849d0091a23871b7d4f1e7674c6d9086058f50bbf68ebe0"
+    },
+    "editor": {
+      "file": "android-keyboard-editor.png",
+      "sha256": "9c06e420c6e09757b184fee759109e905676b973c8ec3f6159344b30d603c2a0"
+    },
+    "talkback-target": {
+      "file": "android-keyboard-talkback-target.png",
+      "sha256": "c14f3c66870afe3985a8f1302f5f1a8a1143c20af51b2379ad85a13f80358678"
+    }
+  },
+  "focusEvents": [
+    {
+      "event": "focus-confirmed",
+      "target": "[3,\"source\",16]"
+    },
+    {
+      "event": "focus-confirmed",
+      "target": "[3,\"wire\",21]"
+    },
+    {
+      "event": "focus-confirmed",
+      "target": "[3,\"target\",17]"
+    }
+  ],
+  "talkBack": {
+    "enabled": true,
+    "nativeActionStart": "Depends on",
+    "nativeAccessibilityFocus": [
+      "Source card Keyboard",
+      "Depends on",
+      "Target card"
+    ],
+    "harnessSha256": "0009490306ec87e716e30bcec3fe988eac260d1131d5856c7641fd6a77f18c6c",
+    "trace": {
+      "file": "android-keyboard-talkback-actions.txt",
+      "sha256": "3782a95d275f9631d0d58a6a2bdf1bde3b24a45e2d6a4f0ed61242b1d1272eae"
+    }
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "imports": [
+      "getCanvasSemanticRelations",
+      "navigateCanvasSemanticCursor"
+    ],
+    "coreArchiveSha256": "e0c3cf0018158a319c4656136bf9771f48d05c8886686dc3a3ac10f6711fd10a",
+    "hermesBundles": {
+      "android": {
+        "file": "index-f5277a0334f1a4fb02f18e724486799f.hbc",
+        "sha256": "1b9662cae1769a9c520912da2e77303ad8952afd9635300b7c08b69b024dcd76"
+      },
+      "ios": {
+        "file": "index-b7d1b0ebd455eea47f1513b490d2f5a3.hbc",
+        "sha256": "39e750916df7eff90c7a078e7cffef698ad2b7d335cd4910c31fdac743b766f2"
+      }
+    }
+  },
+  "result": "PASS_EMULATOR_NATIVE_KEYS_AND_RELATED_ACCESSIBILITY_ACTIONS"
+}

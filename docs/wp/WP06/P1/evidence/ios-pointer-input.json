@@ -1,0 +1,69 @@
+{
+  "platform": "ios",
+  "configuration": "Release",
+  "runtime": "iPhone 18 Pro Max Simulator, iOS 27.0",
+  "recordedAt": "2026-12-03T05:04:54+00:00",
+  "artifact": {
+    "kind": "Hermes main.jsbundle",
+    "sha256": "2c71bfcc56127463db3c7287ace3321a4866d859b3ab90c83fda6b76253ae9aa"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "coreTarballSha256": "d386d03dfaa214393c15b698052488013e0281ca88f7d61fa3911844d4c18b25",
+    "packagedHermesSha256": "637b28134ba57ae431e97777b973326755118f6f0e6a7b2e99d8617537544bde"
+  },
+  "canvasCrop": [
+    48,
+    936,
+    1272,
+    2007
+  ],
+  "nativeUi": {
+    "stage": {
+      "x": 16,
+      "y": 312,
+      "width": 408,
+      "height": 357
+    },
+    "touchPen": "Pen strokes · 1",
+    "touchRevision": "Revision 2 · Source 74, 70",
+    "touchUndo": "Pen strokes · 0",
+    "touchReload": "Pen strokes · 1"
+  },
+  "captures": {
+    "vector-normal": {
+      "file": "ios-pointer-vector-normal.png",
+      "sha256": "fcd2f9e4c8ed7cc6b2553cd71a47cd34ebd321caa0b46f03e5d5d3bbe9d72d62"
+    },
+    "touch-committed": {
+      "file": "ios-pointer-touch-committed.png",
+      "sha256": "7e41e5c8eace2d71836e32e4d72bad6f9600180a606f8f4af8f37f93ef721f0e"
+    },
+    "touch-reloaded": {
+      "file": "ios-pointer-touch-reloaded.png",
+      "sha256": "b7c5e8adb99b61a825bd15a541e17e6756f26b7c11a649794d4c18dee306e9b7"
+    }
+  },
+  "events": [
+    {
+      "event": "committed",
+      "id": "zz-pen-000001",
+      "origin": [
+        100.39215686274511,
+        337.2549019607843
+      ],
+      "points": 25,
+      "finish": 1796274294796,
+      "committedAt": 1796274294799,
+      "documentRevision": 2,
+      "lastPoint": [
+        433.4640522875817,
+        0
+      ]
+    }
+  ],
+  "changedPixels": {
+    "touchReload": 0
+  },
+  "result": "PASS_SIMULATOR_TOUCH_REGRESSION"
+}

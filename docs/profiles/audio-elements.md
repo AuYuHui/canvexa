@@ -20,4 +20,11 @@
 
 ### Release 模拟器验证
 
-iPhone 18 Pro Max（iOS 27.0）验证单声道和立体声 WAV 播放。暂停后从 1.37 秒跳到 2.00 秒，画布波形相差 0 像素。后台返回后保持暂停在 3.43 秒。换源后波形变化 33,016 像素。删除撤销和重载后分别恢复与新音源波形逐像素一致的画面。缺失文件触发加载错误并显示占位。共用生命周期代码通过了视频的播放、暂停跳转、后台、换源、删除撤销、重载和失败回归。 [iOS 操作记录](../wp/WP13/P1/evidence/ios-audio-elements.json)
+双端均验证了单声道和立体声 WAV 播放，Android 系统同时记录到活跃的 AudioTrack。Seek 前后的波形相差 0 像素。换源时旧播放器关闭且波形更新，撤销删除和重载后各自恢复与新音源波形逐像素一致的画面。两端都在音频播完后从开头重新播放。共用生命周期代码通过了视频的播放、暂停跳转、后台、换源、删除撤销、重载和失败回归。
+
+| Release 模拟器 | 暂停 Seek | 返回前台后暂停位置 | 换源后波形变化像素 | 证据 |
+|---|---:|---:|---:|---|
+| iPhone 18 Pro Max · iOS 27.0 | 3.73 → 2.00 s | 3.65 s | 33,016 | [操作记录](../wp/WP13/P1/evidence/ios-audio-elements.json) · [单声道波形](../wp/WP13/P1/evidence/ios-audio-mono-waveform.png) |
+| Android 16 · API 36 ARM64 | 1.16 → 2.00 s | 2.64 s | 22,829 | [操作记录](../wp/WP13/P1/evidence/android-audio-elements.json) · [立体声波形](../wp/WP13/P1/evidence/android-audio-stereo-waveform.png) |
+
+缺失文件触发播放错误并显示原位占位。Expo Audio 的 Android 播放器可以在原生错误事件之后发出空错误的空闲快照。SDK 在加载前订阅状态并保留最近的错误，直到来源成功加载。双端 Release 均验证了错误能在后续状态更新中保持可见。

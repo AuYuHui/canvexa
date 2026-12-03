@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { appendPenSample, beginPenDraft, CanvasEngine, hitTest, MAX_PEN_POINTS, penStroke } from '@canvexa/core';
+import { appendPenSample, beginPenDraft, CanvasEngine, hitTest, MAX_PEN_POINTS, penPressureShape, penStroke } from '@canvexa/core';
 
 function createShape(type, props) {
   const engine = new CanvasEngine(type);
@@ -75,6 +75,43 @@ test('bounded Pen sampling preserves the release point and shares committed stro
   expect(hitTest(engine.scene, release)).toBe('ink');
   engine.replaceDocument(engine.save());
   expect(engine.scene.elements.ink.draw[0].contours[0]).toStrictEqual(path);
+});
+
+test('pressure strokes keep paint, hit, history and serialized samples aligned', () => {
+  let draft = beginPenDraft([0, 0], 2, 0);
+  draft = appendPenSample(draft, [30, 0], false, 0);
+  draft = appendPenSample(draft, [60, 0], false, 2);
+  draft = appendPenSample(draft, [90, 0], true, undefined);
+  expect(draft.pressures).toEqual([0, 0, 1, 1]);
+  const paint = { color: '#5371fe', width: 20 };
+  const props = { points: draft.points, pressures: draft.pressures, stroke: paint };
+  const engine = createShape('pen', props);
+  const draw = penPressureShape(draft.points, draft.pressures, paint.width, paint.color);
+  expect(engine.scene.elements.shape.draw[0]).toStrictEqual(draw);
+  expect(hitTest(engine.scene, [15, 6])).toBeNull();
+  expect(hitTest(engine.scene, [75, 6])).toBe('shape');
+  expect(() => engine.transaction('Malformed samples', (tx) => tx.setProps('shape', { ...props, pressures: [0, 1] })))
+    .toThrow(/pressure stroke/);
+  const saved = engine.save();
+  engine.undo();
+  expect(hitTest(engine.scene, [75, 6])).toBeNull();
+  engine.redo();
+  expect(hitTest(engine.scene, [75, 6])).toBe('shape');
+  engine.replaceDocument(saved);
+  expect(engine.scene.elements.shape.draw[0]).toStrictEqual(draw);
+});
+
+test('compaction preserves pressure and position pairs within the path budget', () => {
+  let draft = beginPenDraft([0, 0], 1, 0);
+  for (let x = 1; x <= 600; x += 1) draft = appendPenSample(draft, [x, 0], false, x / 600);
+  draft = appendPenSample(draft, [605, 0], true, 1);
+  expect(draft.points.length).toBeLessThanOrEqual(MAX_PEN_POINTS);
+  expect(draft.pressures).toEqual(draft.points.map(([x]) => Math.min(1, x / 600)));
+  expect(draft.points.at(-1)).toEqual([605, 0]);
+  const fullStroke = Array.from({ length: MAX_PEN_POINTS }, (_, index) => [3 * index, 0]);
+  const engine = createShape('pen', { points: fullStroke, pressures: fullStroke.map(() => 1), stroke });
+  expect(engine.scene.elements.shape.draw[0].contours.every(({ segments }) => segments.length <= 128)).toBe(true);
+  expect(hitTest(engine.scene, [189, 1])).toBe('shape');
 });
 
 test('ellipse picking follows nested reflected and skewed transforms and the transform history', () => {

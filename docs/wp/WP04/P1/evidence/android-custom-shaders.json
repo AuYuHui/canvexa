@@ -1,0 +1,389 @@
+{
+  "platform": "android",
+  "kind": "Release simulator observation",
+  "workspaceHead": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
+  "artifact": {
+    "file": "app-release.apk",
+    "sha256": "224e8d77c37e2c62d07ec3580ef643f6048650737bef6d91d7be3c303f20a674"
+  },
+  "fixtureSourceSHA256": "50ef3e8ee28aef1dbb8d3338d429f429563bcbc8733513cfc0c6200890bdd0b6",
+  "shaderSourceSHA256": "cead85eaefa6efd349757acb494c278ce5083c9d15943541fba998cd30bc234b",
+  "readouts": {
+    "initial": {
+      "position": "Revision 1 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      }
+    },
+    "rejected": {
+      "position": "Revision 1 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      }
+    },
+    "warm": {
+      "position": "Revision 1 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        220,
+        100,
+        79
+      ]
+    },
+    "warm-png": "Saved PNG · Revision 1 · 568 × 440",
+    "cool": {
+      "position": "Revision 2 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        73,
+        177,
+        156
+      ]
+    },
+    "cool-png": "Saved PNG · Revision 2 · 568 × 440",
+    "undone": {
+      "position": "Revision 3 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        220,
+        100,
+        79
+      ]
+    },
+    "redone": {
+      "position": "Revision 4 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        73,
+        177,
+        156
+      ]
+    },
+    "unloaded": {
+      "position": "Revision 4 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      }
+    },
+    "fallback-reloaded": {
+      "position": "Revision 4 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      }
+    },
+    "restored": {
+      "position": "Revision 4 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        73,
+        177,
+        156
+      ]
+    },
+    "handles-before": {
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      }
+    },
+    "preview": {
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "gestureTime": 1796268422322,
+      "capturedAt": 1796268423802,
+      "from": {
+        "x": 495,
+        "y": 1371
+      },
+      "to": {
+        "x": 562,
+        "y": 1316
+      }
+    },
+    "committed": {
+      "position": "Revision 5 · Source 110, 104",
+      "rect": {
+        "x": 42,
+        "y": 1051,
+        "width": 996,
+        "height": 871
+      },
+      "sample": [
+        73,
+        177,
+        156
+      ]
+    },
+    "stall": "UI drag submissions during JS stall · 14"
+  },
+  "samples": {
+    "warm-first-band": {
+      "world": [
+        223,
+        275
+      ],
+      "viewport": [
+        220,
+        100,
+        79
+      ],
+      "rasterExport": [
+        220,
+        100,
+        79,
+        255
+      ]
+    },
+    "warm-second-band": {
+      "world": [
+        218,
+        290
+      ],
+      "viewport": [
+        226,
+        175,
+        72
+      ],
+      "rasterExport": [
+        225,
+        174,
+        71,
+        255
+      ]
+    },
+    "cool-first-band": {
+      "world": [
+        223,
+        275
+      ],
+      "viewport": [
+        73,
+        177,
+        156
+      ],
+      "rasterExport": [
+        72,
+        177,
+        156,
+        255
+      ]
+    },
+    "cool-second-band": {
+      "world": [
+        218,
+        290
+      ],
+      "viewport": [
+        66,
+        114,
+        221
+      ],
+      "rasterExport": [
+        65,
+        113,
+        221,
+        255
+      ]
+    },
+    "path-hole": {
+      "world": [
+        268,
+        336
+      ],
+      "viewport": [
+        32,
+        50,
+        80
+      ],
+      "rasterExport": [
+        32,
+        50,
+        80,
+        255
+      ]
+    },
+    "outside-parent-clip": {
+      "world": [
+        478,
+        326
+      ],
+      "viewport": [
+        16,
+        23,
+        34
+      ],
+      "rasterExport": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "changedPixels": {
+    "rejectedShaders": 0,
+    "unloadedToAuthoredGradient": 0,
+    "reloadUnregistered": 0,
+    "undoPalette": 0,
+    "redoPalette": 0,
+    "restoreRegisteredCanvas": 0,
+    "previewToCommit": 0,
+    "activateShader": 49321,
+    "changePalette": 49321,
+    "pathDragDuringJsStall": 13175
+  },
+  "assets": {
+    "authored-gradient": {
+      "path": "custom-shaders/android-authored-gradient.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "0529783d1642bd907fffe175880f2d25524155b52296b5905d0def0500bc3e81"
+    },
+    "warm": {
+      "path": "custom-shaders/android-warm.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "da2651fa7578380eb6aefe57109abd9390370ab3bc57d90192223ca2ccc43612"
+    },
+    "cool": {
+      "path": "custom-shaders/android-cool.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "760d640bff7b76fe3e3c9a95617b01ff9a057fcc89eb3c8483abbf0b209f30e6"
+    },
+    "path-preview": {
+      "path": "custom-shaders/android-path-preview.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "1252bfd4ec0dd4779ed983d9e2257b97b0389ce62b9726bb371c003dac2e9b9b"
+    },
+    "path-committed": {
+      "path": "custom-shaders/android-path-committed.png",
+      "pixelSize": [
+        996,
+        871
+      ],
+      "sha256": "1252bfd4ec0dd4779ed983d9e2257b97b0389ce62b9726bb371c003dac2e9b9b"
+    },
+    "warm-export": {
+      "path": "custom-shaders/android-warm-export.png",
+      "pixelSize": [
+        568,
+        440
+      ],
+      "sha256": "75eca2245beb96677378738736f14e5c44f93d3b2f5096a586af5924aa0e2146"
+    },
+    "cool-export": {
+      "path": "custom-shaders/android-cool-export.png",
+      "pixelSize": [
+        568,
+        440
+      ],
+      "sha256": "1f94b7333361a7e4cab86093564deb42959afc409c2a32404e0612958a2a8ab9"
+    }
+  },
+  "hostClockCheck": {
+    "samplesAfterRun": [
+      {
+        "hostBeforeMs": 1796268497284,
+        "deviceMs": 1796268485172,
+        "hostAfterMs": 1796268497320,
+        "hostMinusDeviceMs": 12130
+      },
+      {
+        "hostBeforeMs": 1796268497320,
+        "deviceMs": 1796268485208,
+        "hostAfterMs": 1796268497356,
+        "hostMinusDeviceMs": 12130
+      },
+      {
+        "hostBeforeMs": 1796268497356,
+        "deviceMs": 1796268485240,
+        "hostAfterMs": 1796268497388,
+        "hostMinusDeviceMs": 12132
+      }
+    ],
+    "hostMinusDeviceMs": 12130,
+    "samplingUncertaintyMs": 19.0,
+    "estimatedPreviewReadbackOnDeviceClockMs": 1796268411672
+  },
+  "trace": {
+    "path": "custom-shaders/android-preview-events.jsonl",
+    "sha256": "4efbf9bbb66bbd138ac206e8357ef4135dabc975e3d801adc6a18afaf71fde47",
+    "stall": {
+      "event": "js-stall-preview",
+      "started": 1796268409795,
+      "ended": 1796268417796,
+      "sample": {
+        "first": 1796268410379,
+        "last": 1796268410948,
+        "frames": 14,
+        "maxOffset": 55.6844486302139
+      }
+    },
+    "commit": {
+      "event": "committed",
+      "address": {
+        "contour": 0,
+        "segment": 0,
+        "part": "control"
+      },
+      "world": [
+        333.8962247682135,
+        170.6546277973221
+      ],
+      "revision": 5
+    }
+  }
+}

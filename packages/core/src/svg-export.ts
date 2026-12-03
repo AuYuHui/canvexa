@@ -1,5 +1,5 @@
 import type { CanvasEngine } from './engine.js';
-import { collectExportElements, resolveExportTarget, type ExportOptions } from './export.js';
+import { collectExportElements, resolveExportTarget, type ExportOptions, type ExportScope } from './export.js';
 import { identity } from './math.js';
 import { CANVAS_SVG_LIMITS, SVG_NAMESPACE } from './svg-import.js';
 import type { DrawInstruction, Matrix2D, Rect, SceneStamp, ShapeContour, ShapeGradient, ShapeMask, ShapeStroke } from './types.js';
@@ -48,6 +48,12 @@ function gradientSvg(id: string, paint: ShapeGradient) {
 export function exportCanvasSvg({ scene }: CanvasEngine, target: ExportOptions['target']): CanvasSvgExport {
   const { region, roots } = resolveExportTarget(scene, target);
   const { elementIds } = collectExportElements(scene, region, roots);
+  return encodeCanvasSvg({ scene, elementIds, region });
+}
+
+/** Encodes the captured draw order and clipping closure of an export job. */
+export function encodeCanvasSvg({ scene, elementIds, region, width = region[2], height = region[3] }:
+  Pick<ExportScope, 'scene' | 'elementIds' | 'region'> & Partial<Pick<ExportScope, 'width' | 'height'>>): CanvasSvgExport {
   const definitions: string[] = [];
   const body: string[] = [];
   const clipIds = new Map<string, string>();
@@ -87,7 +93,7 @@ export function exportCanvasSvg({ scene }: CanvasEngine, target: ExportOptions['
         return '<path d="' + path([contour]) + '" fill="none"' + strokeSvg(draw, connection) + '/>';
       }
       case 'shape': {
-        check(!draw.imageFill && (!draw.effects || !Object.keys(draw.effects).length),
+        check(!draw.imageFill && !draw.shaderFill && (!draw.effects || !Object.keys(draw.effects).length),
           'UNSUPPORTED_SVG_EXPORT', 'SVG cannot export this image paint or paint effect on ' + id);
         check(draw.stroke?.alignment !== 'outside', 'UNSUPPORTED_SVG_EXPORT', 'SVG cannot export an outside stroke on ' + id);
         const d = path(draw.contours);
@@ -133,7 +139,6 @@ export function exportCanvasSvg({ scene }: CanvasEngine, target: ExportOptions['
     for (const draw of element.draw) body.push(bounded(drawable(draw, id)));
     if (group) body.push(bounded('</g>'));
   }
-  const [,, width, height] = region;
   const source = '<svg xmlns="' + SVG_NAMESPACE + '" width="' + width + '" height="' + height
     + '" viewBox="' + region.join(' ') + '">' + (definitions.length ? '<defs>' + definitions.join('') + '</defs>' : '')
     + body.join('') + '</g>'.repeat(chain.length) + '</svg>';

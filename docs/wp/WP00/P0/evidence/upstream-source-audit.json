@@ -1,0 +1,276 @@
+{
+  "recordedAt": "2026-12-03T05:40:54+00:00",
+  "worktreeBase": "d428b9196158c224628fb10cfe958b7e2ad5ad97",
+  "specSha256": "44302fc5d765698794c1f27b4934a9962f8feb6172430d2db5be1c2c413f526d",
+  "lockfileSha256": "5d25b887ae0b98b6b31f15826e3b410841cddec067b01865ef40d3a06fb08b28",
+  "skiaPatchSha256": "38c769647a1c79fed5e8e415f5b423fdf71dd1d1af9b8fdd10d5a6a7b28b08e4",
+  "nativeBinaries": {
+    "skiaRelease": "binaries-158.1.0",
+    "skiaRevisionLabel": "m158a",
+    "dawnRevision": "1716e88cc9e58398fab5d4473f7f2e858667b677",
+    "dawnPatchNames": [
+      "metal-platforms.patch",
+      "metal-suspend-submissions-in-background.patch",
+      "vulkan-fifo-three-images-android.patch"
+    ],
+    "skiaManifestSha256": "50642f928bb6e41eb834db79f3ccebfbc9e5d90749ffd7d77dd4d2cea21bb738",
+    "webGpuPackageVersion": "0.26.0",
+    "webGpuManifestSha256": "50642f928bb6e41eb834db79f3ccebfbc9e5d90749ffd7d77dd4d2cea21bb738",
+    "matchingDawnLock": true
+  },
+  "sources": [
+    {
+      "repository": "https://github.com/leaferjs/leafer",
+      "revision": "e416702d24d80ffb415db0b3dc44f001cedf998c",
+      "version": "2.3.4",
+      "archiveSha256": "1ba579acdc6165c8571ecaf38fb70cf092484c1670ad1c995513ff5be50632a0",
+      "usage": "reference",
+      "license": {
+        "id": "MIT",
+        "file": "LICENSE",
+        "sha256": "59646fafdf669b2550a07550553707b31c95734246de753d63463f8eed760a66"
+      },
+      "files": {
+        "packages/math/src/Matrix.ts": {
+          "sha256": "cbd7f31af90b88941ee049138a9d7ea655993d2ee8206ca7212142bb226793a9"
+        },
+        "packages/math/src/MatrixHelper.ts": {
+          "sha256": "100bbae08fd3000e4cf266468a619843530510816afd4c7160ae565f42db7562"
+        },
+        "packages/math/src/Bounds.ts": {
+          "sha256": "79078a2891d64465febc123d9ca04e272483317b875abfe4b73007a47408d4f4"
+        },
+        "packages/path/src/PathConvert.ts": {
+          "sha256": "c72ed505c150f9cc95fa17d1378bb058d20af7c058a5e2d70b0f26c48b6a7d11"
+        },
+        "packages/path/src/PathBounds.ts": {
+          "sha256": "5c929ce22f7e203d3a88e137d63500551592a407587dfe624f48e5c18ba6d55f"
+        },
+        "packages/display-module/display-module/src/LeafRender.ts": {
+          "sha256": "2c546952af7a15a0310621ef50c383000fb11622f42969cba8ec656cb6c1d43d"
+        },
+        "packages/display-module/display-module/src/LeafMatrix.ts": {
+          "sha256": "c5d4fffa69260394a4871e6f288fac2d9981cb7c727fb4aaf973be0b6b85e94c"
+        },
+        "packages/partner/layouter/src/Layouter.ts": {
+          "sha256": "9eda8d627491dc14407b1f72688438b310b7831881ae448746e2d56801923f96"
+        },
+        "packages/partner/watcher/src/Watcher.ts": {
+          "sha256": "51308dea851cb08683ffc5034a55e91d0f04a636455c1e094d1c3f80550df0a0"
+        },
+        "packages/partner/selector/src/Selector.ts": {
+          "sha256": "753be38289b888cd5f1d4d92a94d350e0f24bda6fde515f6d5afbe836a3c4e89"
+        },
+        "packages/partner/selector/src/Picker.ts": {
+          "sha256": "e9e3cda327179bb96fcf07a66b8b76998a32d8e3703c4d4119362009352e3454"
+        },
+        "packages/partner/renderer/src/Renderer.ts": {
+          "sha256": "97556aeb175f01754a5b0fc46ffddf27e95e927a99471e3bbed19d98f1e10cde"
+        },
+        "packages/platform/platform/src/Platform.ts": {
+          "sha256": "eacc4ca1d8103b20bc959fb7352164cb8e4e0e29f720dcd4e7ce748da81fcfd0"
+        },
+        "packages/canvas/canvas-web/src/LeaferCanvas.ts": {
+          "sha256": "fe6207ea12b138ff52bc6c514d585a8a7ffa46537c91a7a88361216f1ae72a6a"
+        },
+        "packages/canvas/canvas-web/src/index.ts": {
+          "sha256": "5b222c0280061944e71f2c799532dab0bb74c10c1d1bce66c206052ce385086c"
+        },
+        "packages/debug/src/Plugin.ts": {
+          "sha256": "d8b9a4819124217ee56bded419c7a26f777340d09e280a3acfe77bd7818f1403"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/leaferjs/leafer-ui",
+      "revision": "32f360d150f478811f0f31b96eb34461dd82a05d",
+      "version": "2.3.4",
+      "archiveSha256": "aa4c07359a44d8cabb126f46b88009bcd1502a9d285d3ea86e43d6083430a426",
+      "usage": "reference",
+      "license": {
+        "id": "MIT",
+        "file": "LICENSE",
+        "sha256": "59646fafdf669b2550a07550553707b31c95734246de753d63463f8eed760a66"
+      },
+      "files": {
+        "packages/display/src/Rect.ts": {
+          "sha256": "0b5c074d2fac1d9bf6d91bab22bece5e0641a06747f1734f55ad219703fd33c7"
+        },
+        "packages/display/src/Ellipse.ts": {
+          "sha256": "61391f58dbb78503e12cf6bfbbe33a7beb105e28415c4cf392bf860eb9925995"
+        },
+        "packages/display/src/Line.ts": {
+          "sha256": "40bc293a097716a9e68694b8730aa2450d121dab31bd6937ddfeb158f525c755"
+        },
+        "packages/display/src/Path.ts": {
+          "sha256": "b24665b29096d7c12a337b3de2612b8cdb2a4a7a88f54570e439378deae0a59f"
+        },
+        "packages/display/src/Box.ts": {
+          "sha256": "dab0002a91b54d4d87ec582314952c0a6b863d440d764cb2cefb2d472e90761d"
+        },
+        "packages/display/src/Group.ts": {
+          "sha256": "d2691ccd39cc68e65f1705365997b57b3da1ee7840ec9eba26d6341f454b419e"
+        },
+        "packages/display/src/Text.ts": {
+          "sha256": "78c66613c4f97fe3de28bf41148414a2f5aa0e7b4b3113f8e6e0efd54faed57c"
+        },
+        "packages/display/src/Leafer.ts": {
+          "sha256": "130fd2784ee9811c012b908b1ff13dc214ac37849b1bef0affe659a2f728faf5"
+        },
+        "packages/partner/paint/src/Fill.ts": {
+          "sha256": "128209e7a3911ef47ce1243921aa4ef4bb6153913f4993f20e514051adeabd46"
+        },
+        "packages/partner/paint/src/Stroke.ts": {
+          "sha256": "6dce6501b3b79973d6657f4a36dd29a900289d4d9d1bc00be9edc8824ac3f651"
+        },
+        "packages/partner/text/src/TextConvert.ts": {
+          "sha256": "3ed28b90a2ff4ec7a37c3f3be33ef6ba69b46bb3b365de24b5fa73bebedebd3f"
+        },
+        "packages/partner/text/src/TextRows.ts": {
+          "sha256": "6e469260bd748948ed0d2d74abdf9aea07c378cc770c89f3c6b1085fa722bd43"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/leaferjs/leafer-in",
+      "revision": "4b94e5be5248899c7fe7cad1cb147813d8ac7c78",
+      "version": "2.3.4",
+      "archiveSha256": "a5a7f7cd4ad23a2576405886c419e61c3bed1c6787165b9e4ffd23148feab7c7",
+      "usage": "reference",
+      "license": {
+        "id": "MIT",
+        "file": "LICENSE",
+        "sha256": "59646fafdf669b2550a07550553707b31c95734246de753d63463f8eed760a66"
+      },
+      "files": {
+        "packages/editor/src/Editor.ts": {
+          "sha256": "f3764e5a8549e3ee5bdcff5df4038fe6596654d33eb09a05ac17e9f897ec3762"
+        },
+        "packages/editor/src/tool/EditTool.ts": {
+          "sha256": "0eea4a58ea6234e99658042bbc98f34606b4c9d2dd09276652d509d17e912841"
+        },
+        "packages/text-editor/src/TextEditor.ts": {
+          "sha256": "4db8091652e2b385f95991490acbeaa35fe619efae503bbc98f204c4db511438"
+        },
+        "packages/text-editor/src/index.ts": {
+          "sha256": "12b19bc4442e4c1de10818fdf6c8041cfb6b32f5731780dd0319c416f9c15104"
+        },
+        "packages/resize/src/resize.ts": {
+          "sha256": "0a9608465cd2e0f4f2b20e211a9f56e1fbeb35a4113bf8050eac4138a82bae77"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/xyflow/xyflow",
+      "revision": "9635a064f9d44cc10c460e3a0c9ca20ad0852450",
+      "version": "@xyflow/system 1.0.1",
+      "archiveSha256": "92e5d8ff171c115e12f2844b87ec5430dbf26a625c7196cf6ec836320581a305",
+      "usage": "reference",
+      "license": {
+        "id": "MIT",
+        "file": "LICENSE",
+        "sha256": "023119ac20fb1c8c9930abe0bcd196989a1960388529a96fc43cebf96f07c9ff"
+      },
+      "files": {
+        "packages/system/src/types/nodes.ts": {
+          "sha256": "1396627c09aa617febafbb9e130e216de4cbf5e26afd3adb72a3b83c27a896fc"
+        },
+        "packages/system/src/types/edges.ts": {
+          "sha256": "f64b51cf3cb4e0c5318610d44c479bb16f369a96efce711168bf615b8dff88d2"
+        },
+        "packages/system/src/utils/edges/bezier-edge.ts": {
+          "sha256": "cedae29c746d69b15160eabba05a96c6c42e7fff5c2efcb88a956d38bb27d906"
+        },
+        "packages/system/src/utils/edges/smoothstep-edge.ts": {
+          "sha256": "e1b9e3fa72a1e2fb476a159decc2d14f210cf2b8be0311512398ea32c5c8b340"
+        },
+        "packages/system/src/utils/connections.ts": {
+          "sha256": "fdde5ea4d0206a77c86de038fac71dc2eaa667f0ba8d2bf68584a7cbf5c3f09f"
+        },
+        "packages/system/src/utils/graph.ts": {
+          "sha256": "dcdfe0524cbd9de0017ffea095f07675154ba7ac141902bcef683e372d078ca9"
+        },
+        "packages/system/src/xyhandle/XYHandle.ts": {
+          "sha256": "9e102a383ec42feb142ba60f95e638b6db6cb2d63afce6f37e7d5e2ace7a7ac2"
+        },
+        "packages/system/src/xypanzoom/XYPanZoom.ts": {
+          "sha256": "b038f099e35a1e7187e33e930f973a185df7c71f629e095f02eed7b1fbcc625c"
+        },
+        "packages/system/src/xyresizer/XYResizer.ts": {
+          "sha256": "108745a4669db8d7d549b1c966123455c48e4b27cda4dc904c60c838f5af339f"
+        },
+        "packages/system/package.json": {
+          "sha256": "d1d14dc1f8ffce2f21344bade79f0df90998f697160068a96a88ebb1e95f24b7"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/wcandillon/react-native-skia",
+      "revision": "13bdf30cb2600d750340c2b6f39d45911377e6e7",
+      "version": "3.13.1",
+      "archiveSha256": "25a52e47d32bdda6b016ba65c585c931cdc7605d2ed4e9f3e0282a578481e7bc",
+      "usage": "patched-dependency",
+      "license": {
+        "id": "MIT",
+        "file": "packages/skia/LICENSE.md",
+        "sha256": "0f640925534e9644a79e942b814510fb757e5727bd3648d49fe685fea640c8ea"
+      },
+      "files": {
+        "packages/skia/src/views/SkiaGraphiteView.tsx": {
+          "sha256": "906e6910f2d502530b3a4d0ef39dc32344c6d35913097cbe0ec1b549375f4d49",
+          "matchesInstalled": true
+        },
+        "packages/skia/src/skia/types/Graphite.ts": {
+          "sha256": "126b836649b80fa700550a40fdd8b4fc0b398f99b33c9e75313493deda3e7fdf",
+          "matchesInstalled": true
+        },
+        "packages/skia/apple/SkiaView.mm": {
+          "sha256": "4db5b5078b69a11e3bbb4bea723c2b4d65a8cdec0a308c4f5beccbd27dd6fd6f",
+          "afterPatchSha256": "5d72504cd90aef7e64329f8ec28f94567c49add5a601a05f87fd0ac901718de3",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/rnskia/RNSkWindowSurface.cpp": {
+          "sha256": "8837597de97f54e0c7229ae1eb9e85ef949fd61f329bc8f88eb2e867c2d14b6a",
+          "afterPatchSha256": "36d66efd4cc832d440297785bc590c94245840c09f5495ed4d38732e3adbb913",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/rnskia/RNSkGraphiteTarget.h": {
+          "sha256": "74762c13ed93eac492af0702c56e973af4b110d51cca0589dcd5553a0492b91d",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/rnskia/RNDawnContext.h": {
+          "sha256": "c86220550d4b5438c3c9d7aff18dc4ba82b97ba5e29454bf0b67e47a098170d9",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/api/JsiSkGraphiteContext.h": {
+          "sha256": "a58b7b2c9dead3cf1634efacdf102bf8586f15ba28c21bd6362b1cc3f69c4967",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/api/JsiSkGraphiteRecording.h": {
+          "sha256": "3063b56cf973f00a572b4e428d8974997f3cb7f02a38d82d9882d9f26ff040bd",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/api/JsiSkRuntimeEffect.h": {
+          "sha256": "5bb2ec47fbd5ae8f354deed473b59f32154f33a86fd7c6adde0fc2d53c7c8ce3",
+          "matchesInstalled": true
+        },
+        "packages/skia/cpp/api/JsiSkImage.h": {
+          "sha256": "8fd9d604bfb63170ed100a6d3342874a877d0cdd9203abbd0854f4a30819bd24",
+          "matchesInstalled": true
+        },
+        "packages/skia/android/build.gradle": {
+          "sha256": "f8b63f4e9bfae4a5dce49bbf4141efc58496edf5485fd7a8302edeba058ed129",
+          "matchesInstalled": true
+        },
+        "packages/skia/react-native-skia.podspec": {
+          "sha256": "b0699639d2a6601abd3089c8c095d35026e281a89babc9552afd2863922c33e1",
+          "matchesInstalled": true
+        },
+        "packages/skia/binaries.json": {
+          "sha256": "50642f928bb6e41eb834db79f3ccebfbc9e5d90749ffd7d77dd4d2cea21bb738",
+          "matchesInstalled": true
+        }
+      }
+    }
+  ]
+}

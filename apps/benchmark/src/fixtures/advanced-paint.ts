@@ -1,7 +1,13 @@
-import { CanvasEngine } from '@canvexa/core';
+import { CanvasEngine, type ElementEffect } from '@canvexa/core';
+import { channelSwapEffect } from '@canvexa/example-card/effect';
+
+export const channelSwapReference: ElementEffect = {
+  key: channelSwapEffect.key, version: channelSwapEffect.version, options: { mix: 1, shadow: true },
+};
 
 export function createAdvancedPaintEngine(): CanvasEngine {
   const engine = new CanvasEngine('advanced-paint');
+  engine.registerEffectPlugin(channelSwapEffect);
   engine.transaction('Seed advanced paint', (tx) => {
     tx.create({ id: 'source', type: 'rect', transform: { matrix: [1, 0, 0, 1, 58, 66] }, props: {
       width: 148, height: 119,

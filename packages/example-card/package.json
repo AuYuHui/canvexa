@@ -28,6 +28,38 @@
       "types": "./dist/connector-route.d.ts",
       "default": "./dist/connector-route.js"
     },
+    "./layout": {
+      "types": "./dist/layout.d.ts",
+      "default": "./dist/layout.js"
+    },
+    "./svg-codec": {
+      "types": "./dist/svg-codec.d.ts",
+      "default": "./dist/svg-codec.js"
+    },
+    "./effect": {
+      "types": "./dist/effect.d.ts",
+      "default": "./dist/effect.js"
+    },
+    "./shader": {
+      "types": "./dist/shader.d.ts",
+      "default": "./dist/shader.js"
+    },
+    "./lod": {
+      "types": "./dist/lod.d.ts",
+      "default": "./dist/lod.js"
+    },
+    "./inspector": {
+      "types": "./dist/inspector.d.ts",
+      "default": "./dist/inspector.js"
+    },
+    "./raster": {
+      "types": "./dist/raster.d.ts",
+      "default": "./dist/raster.js"
+    },
+    "./appearance": {
+      "types": "./dist/appearance.d.ts",
+      "default": "./dist/appearance.js"
+    },
     "./path-controls": {
       "types": "./dist/path-controls.d.ts",
       "default": "./dist/path-controls.js"

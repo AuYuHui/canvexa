@@ -1,9 +1,11 @@
 import {
   appendPenSample, beginPenDraft, commitCanvasImageCrop, commitCanvasPathControl, createSmartSnap, createSnapEdges, fitCameraToBounds,
-  getCanvasSemanticNode, getEditableCanvasImageCrop, getSceneBounds, penStroke, solveImageCrop,
+  CanvasError, canvasInspectorRequest, getCanvasInspector, getCanvasSemanticNode, getEditableCanvasImageCrop, getSceneBounds, penPressureShape, penStroke, solveImageCrop,
   isJsonObject, isScenePointVisible, sameEndpoint, sampleTransformTimeline, sampleTransformTransition, screenToWorld, SELECTION_ARRANGEMENT_LABELS, solvePathControl,
-  type CameraCenter, type CameraPose, type CanvasEngine, type CanvasSemanticAction, type CanvasSemanticIdentity, type CommandIdentity, type PenDraft,
-  type CanvasSnap, type ConnectorRoute, type DefinitionInstallReceipt, type Endpoint, type ImageCropCommand, type ImageCropGesture,
+  type CameraCenter, type CameraPose, type CanvasAppearanceCommit, type CanvasEngine, type CanvasSemanticAction, type CanvasSemanticIdentity,
+  type CommandIdentity, type PenDraft,
+  type CanvasInspectorModel, type CanvasSnap, type ConnectorRoute, type DefinitionInstallReceipt, type Endpoint, type ExtensionCommandReceipt,
+  type ImageCropCommand, type ImageCropGesture, type JsonObject,
   type ImageCropPreview, type Matrix2D, type PathControlCommand,
   type PathControlHandle, type PathControlPreview, type Point, type Rect,
   type PreparedCameraTimeline, type PreparedDefinitionUpdate, type PreparedTransformTimeline, type ReconnectCommand, type ReconnectReceipt,
@@ -11,22 +13,31 @@ import {
   type TransformCommand, type TransformTransition,
 } from '@canvexa/core';
 import { exampleCardVariants } from '@canvexa/example-card';
+import { channelSwapEffect } from '@canvexa/example-card/effect';
+import { masonryLayout } from '@canvexa/example-card/layout';
 import { ribbon } from '@canvexa/example-card/path-controls';
+import { stripeShader } from '@canvexa/example-card/shader';
+import { previewCanvasAppearance, registerCanvasShaderEffect, type CanvasAppearancePreview, type CanvasAppearanceProgram } from '@canvexa/react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PixelRatio } from 'react-native';
 import {
-  useCompetingGestures, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture,
+  MouseButton, PointerType, useCompetingGestures, useHoverGesture, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture,
 } from 'react-native-gesture-handler';
 import { Easing, useAnimatedReaction, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
-import type { SkImage } from 'react-native-skia';
+import type { SkImage, SkTypefaceFontProvider } from 'react-native-skia';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { WORLD_HEIGHT, WORLD_WIDTH } from './fixtures/scene';
 import { runSvgAction, type SvgAction } from './sdk-svg-io';
 import { B03_IMAGE_WIDTH, B03_THUMBNAIL_WIDTH } from './fixtures/b03';
-import { flowModes, measureFlowCard } from './fixtures/flow-layout';
+import { applyB10FirstEffect, B10_INPUT_TARGET } from './fixtures/b10';
+import { channelSwapReference } from './fixtures/advanced-paint';
+import { flowModes, masonryFlow, measureFlowCard } from './fixtures/flow-layout';
 import { layoutFrameLarge, layoutFrameSmall } from './fixtures/layout';
+import { stripeReference } from './fixtures/path-edit';
 import type { Frame } from './probes/camera';
+import type { PreparedB10Effect } from './probes/b10';
+import { b10LaunchElapsedMs, reportB10 } from './probes/presentation-probe';
 import { B07_ORIGIN, B07_PRODUCER_HOLD_MS, B07_WRITES, performB07Write } from './probes/b07';
 import type { SdkFrameSample } from './hosts/graphite-host';
 import { EMPTY_INK } from './probes/ink';
@@ -68,6 +79,7 @@ const connectorRoutes: readonly ConnectorRoute[] = ['straight', 'bezier', 'step'
 const affineLabels = { move: 'Move selection', resize: 'Resize selection', rotate: 'Rotate selection', skew: 'Skew selection' };
 const selectionEasing = Easing.bezier(0.77, 0, 0.175, 1).factory();
 const penPaint = { color: '#75e4ce', width: 9 } as const;
+const noAffine: Matrix2D = [1, 0, 0, 1, 0, 0];
 
 type Active = { kind: 'pan'; initial: CameraPose } | { kind: 'drag'; zoom: number } | { kind: 'reconnect' }
   | { kind: 'pen' }
@@ -77,9 +89,9 @@ type Active = { kind: 'pan'; initial: CameraPose } | { kind: 'drag'; zoom: numbe
   | { kind: 'affine'; gesture: SelectionGesture; snap?: CanvasSnap; base?: SelectionAffine };
 type EditingTool = 'point' | 'marquee' | 'transform' | 'skew' | 'pen' | 'path' | 'crop';
 type Action = 'undo' | 'redo' | 'reload' | 'cycle-connector-route' | 'replace-image' | 'remove-images' | 'resize-layout-frame'
-  | 'apply-source-layout' | 'cycle-flow' | 'measure-flow' | 'apply-flow' | 'cycle-star-tips' | 'reverse-arrow'
-  | 'cycle-stroke-alignment' | 'cycle-paint-effects' | 'toggle-frame-collapse' | 'toggle-persistence-image' | 'move-persistence-source'
-  | 'toggle-path-extension' | TransferAction | SvgAction;
+  | 'apply-source-layout' | 'cycle-flow' | 'measure-flow' | 'apply-flow' | 'toggle-layout-plugin' | 'cycle-star-tips' | 'reverse-arrow'
+  | 'cycle-stroke-alignment' | 'cycle-paint-effects' | 'toggle-effect-plugin' | 'toggle-frame-collapse' | 'toggle-persistence-image' | 'move-persistence-source'
+  | 'toggle-path-extension' | 'toggle-shader' | 'change-shader-palette' | 'reject-shader' | 'b10-effect' | TransferAction | SvgAction;
 type EditSource = 'canvas' | 'semantics';
 type CameraCommand = 'fit-all' | 'fit-selection' | 'zoom-to-element';
 type SelectionCommand = 'group' | 'ungroup' | 'duplicate' | 'delete' | 'lock' | 'unlock';
@@ -87,17 +99,20 @@ type SelectionTarget = { readonly id: string; readonly elementGeneration: number
 type AuthorRequest = { kind: 'drag'; command: TransformCommand }
   | { kind: 'pen-create'; draft: PenDraft; stamp: SceneStamp; finishedAt: number }
   | { kind: 'path-edit'; command: PathControlCommand }
+  | { kind: 'appearance'; command: CanvasAppearanceCommit }
   | { kind: 'image-crop'; command: ImageCropCommand }
   | { kind: 'reconnect'; command: ReconnectCommand }
   | { kind: 'action'; action: Action }
   | { kind: 'selection-edit'; command: SelectionCommand; ids: readonly string[]; stamp: SceneStamp }
   | { kind: 'arrange'; operation: SelectionArrangement; ids: readonly string[]; stamp: SceneStamp }
   | { kind: 'affine-edit'; label: string; matrix: Matrix2D; pivot: Point; ids: readonly string[]; stamp: SceneStamp }
+  | { kind: 'inspect'; target: SelectionTarget; stamp: SceneStamp }
   | { kind: 'edit'; elementId: string; pose: CameraPose; stamp: SceneStamp; source: EditSource };
 type AuthorUpdate =
   | { kind: 'drag'; scene: SdkScene; delivery: Delivery }
   | { kind: 'reconnect'; scene: SdkScene; receipt: ReconnectReceipt }
-  | { kind: 'replace'; scene: SdkScene; retainEditor: boolean; select?: readonly string[]; pressure?: ProjectionPressure }
+  | { kind: 'replace'; scene: SdkScene; retainEditor: boolean; select?: readonly string[]; pressure?: ProjectionPressure;
+    inspectorReceipt?: ExtensionCommandReceipt }
   | { kind: 'fault'; scene: SdkScene };
 type AuthorMessage = AuthorUpdate | { kind: 'activate-definition'; requestId: number; installId: number };
 type SceneReplacement = Extract<AuthorUpdate, { kind: 'replace' }>;
@@ -140,7 +155,9 @@ interface VisualTap {
 }
 
 type RunningTransition = ({ readonly target: TransformTransition } | {
-  readonly timeline: PreparedTransformTimeline;
+  readonly timeline: PreparedTransformTimeline | undefined;
+  readonly appearance?: CanvasAppearanceProgram;
+  readonly paint?: CanvasAppearancePreview;
   readonly elementId: string;
   readonly pausedAt?: number;
 }) & {
@@ -161,15 +178,18 @@ interface InteractionState {
   readonly marquee?: Rect;
   readonly affine?: SelectionAffine;
   readonly penDraft?: PenDraft;
+  readonly hover?: { readonly index: number; readonly stamp: SdkScene['stamp'] };
   readonly controlIndex?: number;
   readonly pathPreview?: PathControlPreview;
   readonly cropPreview?: ImageCropPreview;
   readonly transition?: RunningTransition;
+  readonly pendingAppearance?: CanvasAppearancePreview;
   readonly guideOverlay?: Pick<SdkRenderFrame, 'snapGuides' | 'snapGuideSegments'>;
   readonly reconnect: ReconnectGesture | null;
   readonly reconnectSequence: number;
   readonly revision: number;
   readonly locked: boolean;
+  readonly cameraWhileLocked?: boolean;
   readonly halted: boolean;
   readonly topologyTiming?: Omit<NonNullable<SdkRenderFrame['topology']>, 'active' | 'movedNodes' | 'affectedRoutes'>;
 }
@@ -187,8 +207,8 @@ function usesSelectionLayout(tool: EditingTool): boolean {
   return tool === 'transform' || tool === 'skew';
 }
 
-function renderFrame({ scene, drag, moved, revision, selection, tool, layout, marquee, affine, guideOverlay, reconnect, penDraft,
-  locked, topologyTiming, controlIndex, pathPreview, cropPreview }: InteractionState,
+function renderFrame({ scene, drag, moved, revision, selection, tool, layout, marquee, affine, guideOverlay, reconnect, penDraft, hover,
+  locked, topologyTiming, controlIndex, pathPreview, cropPreview, transition, pendingAppearance }: InteractionState,
   zoom: number): SdkRenderFrame {
   'worklet';
   const last = drag.items[drag.items.length - 1];
@@ -196,11 +216,20 @@ function renderFrame({ scene, drag, moved, revision, selection, tool, layout, ma
   const motion = affine && layout ? layout.moved : moved;
   const dragActive = !!last && !last.ended;
   const delta = dragOffset(drag);
-  const path = penDraft ? penStroke(penDraft.points) : null;
+  let penPreview: SdkRenderFrame['penPreview'];
+  if (penDraft?.pressures) {
+    const shape = penPressureShape(penDraft.points, penDraft.pressures, penPaint.width, penPaint.color);
+    if (shape) penPreview = { origin: penDraft.origin, shape, tail: penDraft.points[penDraft.points.length - 1] };
+  } else if (penDraft) {
+    const path = penStroke(penDraft.points);
+    if (path) penPreview = { origin: penDraft.origin, path, ...penPaint };
+  }
   return { scene, moved: motion.mask, movedIndices: motion.indices, delta, dragActive, revision,
     selectedConnection: connector,
     marquee, transformBox: usesSelectionLayout(tool) ? layout?.bounds : undefined, ...(tool === 'skew' ? { skewHandles: true } : {}), affine, ...guideOverlay,
-    penPreview: path && penDraft ? { origin: penDraft.origin, path, ...penPaint } : undefined,
+    appearance: pendingAppearance ?? (transition && 'timeline' in transition ? transition.paint : undefined),
+    penPreview, hoveredIndex: !locked && tool === 'point' && !dragActive && hover && sameCanvasSceneStamp(scene.stamp, hover.stamp)
+      ? hover.index : undefined,
     pathControls: tool === 'path' && controlIndex !== undefined ? { index: controlIndex, preview: pathPreview } : undefined,
     cropControls: tool === 'crop' && controlIndex !== undefined ? { index: controlIndex, preview: cropPreview } : undefined,
     selectedElements: selection.length ? Object.fromEntries(selection.map(({ id }) => [id, true] as const)) : undefined, reconnect, zoom,
@@ -340,6 +369,7 @@ function createAuthorHandoff(initial: SdkScene, engine: CanvasEngine, send: (env
     if (applied) {
       if (value.kind === 'drag') engine.acknowledgeTransform(value.delivery.receipt);
       if (value.kind === 'reconnect') engine.acknowledgeReconnect(value.receipt);
+      if (value.kind === 'replace' && value.inspectorReceipt) engine.acknowledgeExtensionCommand(value.inspectorReceipt);
       if (value.kind === 'replace' && value.pressure) {
         const acknowledged = value.pressure.coverage.filter((receipt) => engine.acknowledgeTransform(receipt));
         console.info('[Canvexa B07 projection]', JSON.stringify({ event: 'ui-applied', documentRevision: stamp.documentRevision,
@@ -389,6 +419,8 @@ export function useSdkInteraction(
   engine: CanvasEngine, width: number, tile: SkImage, canObservePresentation: boolean, topologyProfile: string | undefined,
   topologyFixture: 'B04' | 'B09', indexViewport = false, selectionTools = false,
   imageBudgets?: Partial<Pick<ImageCacheLimits, 'bytes' | 'encodedBytes'>>, smartGuides = false,
+  paragraphFonts?: SkTypefaceFontProvider,
+  observeColdEffect?: (effect: PreparedB10Effect, publish: () => void) => void,
 ) {
   const measureTopology = topologyProfile !== undefined;
   const prepareWithCache = useCallback((cache: SdkPreparationCache | undefined) => prepareSdkScene(engine, tile, indexViewport, selectionTools,
@@ -400,7 +432,7 @@ export function useSdkInteraction(
       } else if (counts.visualPictureBuilds || counts.visualPicturesReused) {
         console.info('[Canvexa composite]', JSON.stringify({ event: 'prepared-scene', documentRevision, sceneRevision, ...counts }));
       }
-    }), [engine, tile, indexViewport, selectionTools, topologyFixture, topologyProfile]);
+    }, paragraphFonts), [engine, tile, indexViewport, paragraphFonts, selectionTools, topologyFixture, topologyProfile]);
   const [{ scene: initial, prepareMs, cache }] = useState(() => {
     const start = performance.now();
     const cache: SdkPreparationCache = { pictures: new Map(), strokes: new Map() };
@@ -423,6 +455,9 @@ export function useSdkInteraction(
   const [timelineState, setTimelineState] = useState<'idle' | 'playing' | 'paused'>('idle');
   const [editor, setEditor] = useState<EditorRoute | null>(null);
   const route = useRef<EditorRoute | null>(null);
+  const [inspector, setInspector] = useState<CanvasInspectorModel | null>(null);
+  const inspectorRoute = useRef<CanvasInspectorModel | null>(null);
+  const inspectorOrigin = useRef({ generation: 0, sequence: 0 });
   const fit = width / WORLD_WIDTH;
   const pixelRatio = PixelRatio.get();
   const { camera, setPose: setCameraPose, fitTo, coast, pinchBy, settle: settleCamera, stop: stopCamera,
@@ -566,9 +601,9 @@ export function useSdkInteraction(
     scheduleOnUI(() => {
       'worklet';
       const current = state.get();
-      state.set({ ...current, locked: false, affine: undefined, guideOverlay: undefined, penDraft: undefined,
-        pathPreview: undefined, cropPreview: undefined,
-        revision: current.revision + (current.affine || current.penDraft || current.pathPreview || current.cropPreview ? 1 : 0) });
+      state.set({ ...current, locked: false, cameraWhileLocked: undefined, affine: undefined, guideOverlay: undefined, penDraft: undefined,
+        pathPreview: undefined, cropPreview: undefined, pendingAppearance: undefined,
+        revision: current.revision + (current.affine || current.penDraft || current.pathPreview || current.cropPreview || current.pendingAppearance ? 1 : 0) });
     });
   }, [state]);
 
@@ -617,7 +652,7 @@ export function useSdkInteraction(
       const variant = exampleCardVariants[installedVariant.current === 0 ? 1 : 0];
       candidate = engine.stageDefinitionUpdate(variant.definition, variant.hash);
       const cache = { ...preparationCache.current };
-      const scene = prepareSdkScene(candidate, tile, indexViewport, selectionTools, cache);
+      const scene = prepareSdkScene(candidate, tile, indexViewport, selectionTools, cache, undefined, paragraphFonts);
       const manifest = rejectAbi ? { ...candidate.manifest, abiVersion: candidate.manifest.abiVersion + 1 } : candidate.manifest;
       const installation: DefinitionInstallation = { requestId, base: candidate.base, scene, manifest };
       const timeout = setTimeout(() => abortDefinition(requestId, 'UI installation timed out'), 2000);
@@ -640,7 +675,7 @@ export function useSdkInteraction(
       if (candidate) engine.discardDefinitionUpdate(candidate);
       abortDefinition(requestId, String(error));
     }
-  }, [abortDefinition, definitionRequest, engine, indexViewport, installedDefinition, onDefinitionReceipt, selectionTools, state, tile]);
+  }, [abortDefinition, definitionRequest, engine, indexViewport, installedDefinition, onDefinitionReceipt, paragraphFonts, selectionTools, state, tile]);
 
   useEffect(() => () => {
     const pending = pendingDefinition.current;
@@ -659,6 +694,31 @@ export function useSdkInteraction(
 
   const onAuthorRequest = useCallback((request: AuthorRequest) => {
     try {
+      if (request.kind === 'appearance') {
+        const commit = engine.commitAppearanceTimeline(request.command);
+        if (!commit) {
+          release();
+          setStatus('Appearance unchanged');
+          return;
+        }
+        publish({ kind: 'replace', scene: prepare(), retainEditor: false });
+        setDocument(engine.document);
+        setStatus('Appearance committed');
+        console.info('[Canvexa appearance]', JSON.stringify({ event: 'committed', documentRevision: engine.document.documentRevision }));
+        return;
+      }
+      if (request.kind === 'inspect') {
+        const model = sameCanvasSceneStamp(request.stamp, engine.scene.stamp) ? getCanvasInspector(engine, request.target.id) : null;
+        if (!model || model.elementGeneration !== request.target.elementGeneration || AppState.currentState === 'background') {
+          setStatus('Inspector target is unavailable');
+          release();
+          return;
+        }
+        inspectorRoute.current = model;
+        setInspector(model);
+        setStatus('');
+        return;
+      }
       if (request.kind === 'path-edit' || request.kind === 'image-crop') {
         let commit;
         try {
@@ -697,14 +757,15 @@ export function useSdkInteraction(
         const existing = Object.values(engine.document.elements);
         do id = 'zz-pen-' + String(++nextPenId.current).padStart(6, '0');
         while (engine.document.elements[id] || existing.some((record) => record.parentId === null && record.order === id));
-        const { origin, points } = request.draft;
+        const { origin, points, pressures } = request.draft;
         engine.transaction('Draw pen stroke', (tx) => tx.create({ id, type: 'pen', transform: { matrix: [1, 0, 0, 1, ...origin] },
-          props: { points, stroke: penPaint } }));
+          props: { points, stroke: penPaint, ...(pressures ? { pressures } : {}) } }));
         setStatus('Pen stroke saved');
         publish({ kind: 'replace', scene: prepare(), retainEditor: false });
         setDocument(engine.document);
         console.info('[Canvexa pen]', JSON.stringify({ event: 'committed', id, origin, points: points.length, finish: request.finishedAt,
-          committedAt: Date.now(), documentRevision: engine.document.documentRevision, lastPoint: points[points.length - 1] }));
+          committedAt: Date.now(), documentRevision: engine.document.documentRevision, lastPoint: points[points.length - 1],
+          ...(pressures ? { pressureRange: [Math.min(...pressures), Math.max(...pressures)] } : {}) }));
         return;
       }
       if (request.kind === 'edit') {
@@ -820,7 +881,37 @@ export function useSdkInteraction(
           : incorporated ? 'Connector reconnected' : 'Reconnect superseded');
       } else if (request.kind === 'action') {
         const { action } = request;
-        if (action === 'save-svg' || action === 'clear-svg' || action === 'open-svg') {
+        if (action === 'b10-effect') {
+          if (!observeColdEffect || engine.document.elements[B10_INPUT_TARGET]?.effect) {
+            release();
+            return;
+          }
+          const started = performance.now();
+          const launchElapsedMs = b10LaunchElapsedMs();
+          reportB10({ event: 'effect-requested', launchElapsedMs, effect: stripeShader.key });
+          registerCanvasShaderEffect(engine, stripeShader);
+          const installed = performance.now();
+          applyB10FirstEffect(engine);
+          const projected = performance.now();
+          const { worldBounds, draw } = engine.scene.elements[B10_INPUT_TARGET];
+          if (!worldBounds || draw[0]?.kind !== 'shape' || !draw[0].shaderFill) throw new Error('B10 shader projection is unavailable');
+          const scene = prepare();
+          const effect = { started, launchElapsedMs, stamp: scene.stamp, bounds: worldBounds,
+            installMs: installed - started, projectionMs: projected - installed, pictureMs: performance.now() - projected };
+          reportB10({ event: 'effect-prepared', effect: stripeShader.key, ...effect });
+          observeColdEffect(effect, () => {
+            try {
+              publish({ kind: 'replace', scene, retainEditor: false });
+              setDocument(engine.document);
+            } catch (error) {
+              release();
+              reportB10({ event: 'effect-publication-failed', reason: String(error) });
+            }
+          });
+          return;
+        }
+        if (action === 'save-svg' || action === 'clear-svg' || action === 'open-svg'
+          || action === 'save-svg-plugin' || action === 'open-svg-plugin') {
           setTransferBusy(true);
           void runSvgAction(engine, action).then(({ status, changed }) => {
             if (changed) {
@@ -854,6 +945,33 @@ export function useSdkInteraction(
           if (installed) engine.unregister(ribbon.type);
           else engine.register(ribbon);
           setStatus(installed ? 'Controls unloaded' : 'Controls registered');
+        } else if (action === 'toggle-shader') {
+          const unavailable = engine.scene.elements.source.effectPluginUnavailable;
+          if (unavailable) registerCanvasShaderEffect(engine, stripeShader);
+          else engine.unregisterEffectPlugin(stripeShader.key);
+          setStatus(unavailable ? 'Shader active' : 'Shader unavailable · Authored paint');
+        } else if (action === 'change-shader-palette') {
+          const effect = engine.document.elements.source.effect ?? stripeReference;
+          const palette = isJsonObject(effect.options) && effect.options.palette === 'cool' ? 'warm' : 'cool';
+          engine.transaction('Change shader palette', (tx) => tx.setEffect('source', { ...effect, options: { palette, band: 24 } }));
+          setStatus('Shader palette · ' + palette);
+        } else if (action === 'reject-shader') {
+          const probes = [
+            { definition: { ...stripeShader, key: 'example.invalid-sksl' as const, source: 'half4 main(float2 p) { return undeclared; }' },
+              code: 'SHADER_COMPILATION_FAILED' },
+            { definition: { ...stripeShader, key: 'example.invalid-shader-abi' as const,
+              uniforms: [{ name: 'unknownColor', size: 3 as const }, ...stripeShader.uniforms.slice(1)] }, code: 'SHADER_ABI_MISMATCH' },
+          ];
+          for (const { definition, code } of probes) {
+            try {
+              registerCanvasShaderEffect(engine, definition);
+              engine.unregisterEffectPlugin(definition.key);
+              throw new Error('Invalid shader was installed');
+            } catch (error) {
+              if (!(error instanceof CanvasError) || error.code !== code) throw error;
+            }
+          }
+          setStatus('Rejected invalid source and uniform layout');
         } else if (action === 'cycle-connector-route') {
           const wire = engine.document.elements.wire;
           const route = engine.scene.elements.wire?.connection?.route;
@@ -893,6 +1011,15 @@ export function useSdkInteraction(
           const next = flowModes[(flowModes.findIndex((flow) => flow.mode === mode) + 1) % flowModes.length];
           engine.transaction('Change flow mode', (tx) => tx.setLayout('frame', { flow: next }));
           setStatus('Flow changed · ' + next.mode);
+        } else if (action === 'toggle-layout-plugin') {
+          if (engine.document.elements.frame.layout?.flow?.mode !== 'plugin') {
+            engine.transaction('Use masonry layout', (tx) => tx.setLayout('frame', { flow: masonryFlow }));
+          } else if (engine.scene.elements.frame.layoutPluginUnavailable) {
+            engine.registerLayoutPlugin(masonryLayout);
+          } else {
+            engine.unregisterLayoutPlugin(masonryLayout.key);
+          }
+          setStatus(engine.scene.elements.frame.layoutPluginUnavailable ? 'Layout plugin unavailable · Built-in fallback' : 'Layout plugin active');
         } else if (action === 'measure-flow') {
           const props = engine.document.elements.source.props;
           if (isJsonObject(props) && typeof props.label === 'string') {
@@ -952,6 +1079,18 @@ export function useSdkInteraction(
             });
             setStatus('Effects · ' + filter + ' / ' + blend);
           }
+        } else if (action === 'toggle-effect-plugin') {
+          if (!engine.document.elements.masked.effect) {
+            engine.transaction('Apply channel swap effect', (tx) => {
+              tx.setEffect('masked', channelSwapReference);
+              tx.setEffect('shadow', channelSwapReference);
+            });
+          } else if (engine.scene.elements.masked.effectPluginUnavailable) {
+            engine.registerEffectPlugin(channelSwapEffect);
+          } else {
+            engine.unregisterEffectPlugin(channelSwapEffect.key);
+          }
+          setStatus(engine.scene.elements.masked.effectPluginUnavailable ? 'Effect plugin unavailable · Authored paint' : 'Effect plugin active');
         } else if (action === 'cycle-star-tips' || action === 'reverse-arrow') {
           const element = engine.document.elements[action === 'cycle-star-tips' ? 'source' : 'arrow'];
           if (element && isJsonObject(element.props)) {
@@ -984,7 +1123,9 @@ export function useSdkInteraction(
       }
       setDocument(engine.document);
     } catch (error) {
-      if (request.kind === 'edit' || ((request.kind === 'selection-edit' || request.kind === 'affine-edit' || request.kind === 'pen-create')
+      if (request.kind === 'edit' || request.kind === 'inspect'
+        || (request.kind === 'appearance' && sameCanvasSceneStamp(request.command.base, engine.scene.stamp))
+        || ((request.kind === 'selection-edit' || request.kind === 'affine-edit' || request.kind === 'pen-create')
         && engine.scene.stamp.sceneRevision === request.stamp.sceneRevision)) {
         release();
       } else {
@@ -993,7 +1134,52 @@ export function useSdkInteraction(
       }
       setStatus(String(error));
     }
-  }, [canObservePresentation, engine, fit, prepare, publish, release, width]);
+  }, [canObservePresentation, engine, fit, observeColdEffect, prepare, publish, release, width]);
+
+  const cancelInspector = (model: CanvasInspectorModel) => {
+    if (inspectorRoute.current !== model) return;
+    inspectorRoute.current = null;
+    setInspector(null);
+    setStatus('Property edit cancelled');
+    release();
+  };
+
+  const applyInspector = (model: CanvasInspectorModel, changes: JsonObject): string | undefined => {
+    if (inspectorRoute.current !== model || handoff.stalled || handoff.stats.ordered) return 'The Inspector is unavailable.';
+    if (!sameCanvasSceneStamp(model.stamp, engine.scene.stamp) || model.extensionRevision !== engine.extensionRevision) {
+      return 'The canvas changed. Close and reopen Inspector.';
+    }
+    const { documentGeneration } = model.stamp;
+    if (inspectorOrigin.current.generation !== documentGeneration) inspectorOrigin.current = { generation: documentGeneration, sequence: 0 };
+    const sequence = inspectorOrigin.current.sequence + 1;
+    let receipt: ExtensionCommandReceipt;
+    try {
+      receipt = engine.dispatchCommand(canvasInspectorRequest(model, changes, 'benchmark-inspector', sequence));
+    } catch (error) { return String(error); }
+    inspectorOrigin.current.sequence = sequence;
+    if (receipt.status === 'rejected') {
+      engine.acknowledgeExtensionCommand(receipt);
+      return receipt.reason === 'INVALID_PROPS' ? 'These values are incompatible with the card.' : `Cannot apply properties (${receipt.reason}).`;
+    }
+    inspectorRoute.current = null;
+    setInspector(null);
+    if (receipt.commit) {
+      try {
+        publish({ kind: 'replace', scene: prepare(), retainEditor: false, inspectorReceipt: receipt });
+        setStatus('Properties applied');
+      } catch (error) {
+        engine.acknowledgeExtensionCommand(receipt);
+        release();
+        setStatus(`Properties saved. Scene refresh failed (${String(error)}).`);
+      }
+      setDocument(engine.document);
+    } else {
+      engine.acknowledgeExtensionCommand(receipt);
+      setStatus('Properties unchanged');
+      release();
+    }
+    return undefined;
+  };
 
   const commitEdit = (session: TextEditSession) => {
     if (handoff.stalled) return;
@@ -1069,7 +1255,8 @@ export function useSdkInteraction(
     endedAt: number, wallTime: number, reason?: string) => {
     console.info('[Canvexa element motion]', JSON.stringify({ event, matrix, startedAt: motion.startedAt,
       endedAt, frames: motion.frames, wallTime, reason,
-      ...('timeline' in motion ? { timeline: true, elapsedMs: motion.pausedAt ?? Math.min(motion.durationMs, endedAt - motion.startedAt) } : {}),
+      ...('timeline' in motion ? { timeline: true, appearance: !!motion.appearance,
+        elapsedMs: motion.pausedAt ?? Math.min(motion.durationMs, endedAt - motion.startedAt) } : {}),
     }));
   }, []);
 
@@ -1079,7 +1266,7 @@ export function useSdkInteraction(
     if (!motion) return current;
     scheduleOnRN(reportTransition, keepPose ? 'takeover' : 'cancelled', motion, current.affine?.matrix, performance.now(), Date.now(), reason);
     return { ...current, transition: undefined, affine: keepPose ? current.affine : undefined,
-      revision: current.revision + (keepPose ? 0 : 1) };
+      revision: current.revision + (keepPose && !('timeline' in motion && motion.paint) ? 0 : 1) };
   }, [reportTransition]);
 
   const reportDefinitionPublication = useCallback((requestId: number, registryRevision: number) => {
@@ -1296,9 +1483,10 @@ export function useSdkInteraction(
     return () => subscription.remove();
   }, [active, handoff, interruptTransition, pinch, settleCamera, state]);
 
-  const commitAffine = (current: InteractionState, label: string, matrix: Matrix2D, pivot: Point): boolean => {
+  const commitAffine = (current: InteractionState, label: string, matrix: Matrix2D, pivot: Point, paint?: CanvasAppearancePreview): boolean => {
     'worklet';
-    if (!current.layout || matrix.every((value, i) => value === (i === 0 || i === 3 ? 1 : 0))) {
+    const identity = matrix.every((value, i) => value === noAffine[i]);
+    if (!current.layout || (identity && !paint)) {
       state.set({ ...current, affine: undefined, guideOverlay: undefined, revision: current.revision + 1 });
       return false;
     }
@@ -1308,8 +1496,12 @@ export function useSdkInteraction(
       scheduleOnRN(setStatus, 'Selection exceeds the coordinate range');
       return false;
     }
-    state.set({ ...current, affine, guideOverlay: undefined, locked: true, revision: current.revision + 1 });
-    scheduleOnRN(onAuthorRequest, { kind: 'affine-edit', label, matrix, pivot,
+    state.set({ ...current, affine, guideOverlay: undefined, pendingAppearance: paint, locked: true, revision: current.revision + 1 });
+    if (paint) {
+      const { id, elementGeneration } = paint.program;
+      scheduleOnRN(onAuthorRequest, { kind: 'appearance', command: { id, elementGeneration, base: current.scene.stamp,
+        ...(identity ? {} : { affine: { matrix, pivot } }) } });
+    } else scheduleOnRN(onAuthorRequest, { kind: 'affine-edit', label, matrix, pivot,
       ids: current.selection.map(({ id }) => id), stamp: current.scene.stamp });
     return true;
   };
@@ -1328,21 +1520,23 @@ export function useSdkInteraction(
     const elapsed = Math.max(0, now - motion.startedAt);
     const progress = elapsed / motion.durationMs;
     const finished = progress >= 1 || reducedMotion.get();
-    const matrix = 'timeline' in motion ? sampleTransformTimeline(motion.timeline, finished ? motion.durationMs : elapsed)
+    const at = finished ? motion.durationMs : elapsed;
+    const matrix = 'timeline' in motion ? motion.timeline ? sampleTransformTimeline(motion.timeline, at) : noAffine
       : sampleTransformTransition(motion.target, finished ? 1 : selectionEasing(progress));
+    const paint = 'timeline' in motion && motion.appearance ? previewCanvasAppearance(motion.appearance, at) ?? undefined : undefined;
     if (!matrix) {
       state.set(interruptTransition(current, 'invalid transform'));
       return;
     }
     const affine = previewAffine(matrix, motion.pivot);
-    const sampled = { ...motion, frames: motion.frames + 1 };
+    const sampled = { ...motion, frames: motion.frames + 1, ...(paint ? { paint } : {}) };
     if (!canPreviewSelection(current.scene, current.layout.moved, affine.matrix)) {
       state.set(interruptTransition(current, 'coordinate range'));
       scheduleOnRN(setStatus, 'Selection exceeds the coordinate range');
       return;
     }
     if (finished) {
-      if (commitAffine({ ...current, transition: undefined }, 'timeline' in motion ? 'Play transform timeline' : 'Animate selection', matrix, motion.pivot)) {
+      if (commitAffine({ ...current, transition: undefined }, 'timeline' in motion ? 'Play transform timeline' : 'Animate selection', matrix, motion.pivot, paint)) {
         scheduleOnRN(reportTransition, 'submitted', sampled, affine.matrix, now, Date.now());
       }
       return;
@@ -1369,11 +1563,18 @@ export function useSdkInteraction(
       revision: current.revision + 1 });
   });
 
+  const clearHover = () => {
+    'worklet';
+    const current = state.get();
+    if (current.hover) state.set({ ...current, hover: undefined, revision: current.revision + 1 });
+  };
   const pan = usePanGesture({
     maxPointers: 1,
     minDistance: dragDistance,
+    mouseButton: MouseButton.LEFT,
     onTouchesDown: ({ numberOfTouches, allTouches }) => {
       'worklet';
+      clearHover();
       if (!state.get().locked) stopCamera('touch');
       if (numberOfTouches === 1 && allTouches[0]) panStart.set([allTouches[0].x, allTouches[0].y]);
       const kind = active.get()?.kind;
@@ -1383,10 +1584,10 @@ export function useSdkInteraction(
     onActivate: (event) => {
       'worklet';
       const current = state.get();
-      if (pinch.get() !== null || current.locked) return;
+      if (pinch.get() !== null || (current.locked && !current.cameraWhileLocked)) return;
       stopCamera('touch');
       const pose = camera.get();
-      if (transportStalled.get()) {
+      if (transportStalled.get() || current.cameraWhileLocked) {
         active.set({ kind: 'pan', initial: pose });
         return;
       }
@@ -1408,10 +1609,11 @@ export function useSdkInteraction(
       if (current.tool !== 'point') {
         if (current.halted || current.drag.items.length) return;
         if (current.tool === 'pen') {
-          const draft = beginPenDraft(start, 2 / pose.zoom);
+          const pressure = event.pointerType === PointerType.STYLUS ? event.stylusData?.pressure : undefined;
+          const draft = beginPenDraft(start, 2 / pose.zoom, pressure);
           if (!draft) return;
           active.set({ kind: 'pen' });
-          state.set({ ...current, penDraft: appendPenSample(draft, worldAt([event.x, event.y], pose)), revision: current.revision + 1 });
+          state.set({ ...current, penDraft: appendPenSample(draft, worldAt([event.x, event.y], pose), false, pressure), revision: current.revision + 1 });
         } else if (current.tool === 'marquee') {
           active.set({ kind: 'marquee', start });
         } else if (current.layout) {
@@ -1511,7 +1713,8 @@ export function useSdkInteraction(
       }
       if (gesture.kind === 'pen') {
         if (!current.penDraft) return;
-        const draft = appendPenSample(current.penDraft, worldAt([event.x, event.y], camera.get()));
+        const pressure = event.pointerType === PointerType.STYLUS ? event.stylusData?.pressure : undefined;
+        const draft = appendPenSample(current.penDraft, worldAt([event.x, event.y], camera.get()), false, pressure);
         if (draft !== current.penDraft) state.set({ ...current, penDraft: draft, revision: current.revision + 1 });
         return;
       }
@@ -1586,7 +1789,8 @@ export function useSdkInteraction(
       if (gesture?.kind === 'pen') {
         const current = state.get();
         if (!current.penDraft) return;
-        const draft = appendPenSample(current.penDraft, worldAt([event.x, event.y], camera.get()), true);
+        const pressure = event.pointerType === PointerType.STYLUS ? event.stylusData?.pressure : undefined;
+        const draft = appendPenSample(current.penDraft, worldAt([event.x, event.y], camera.get()), true, pressure);
         if (!penStroke(draft.points)) {
           state.set({ ...current, penDraft: undefined, revision: current.revision + 1 });
           return;
@@ -1649,7 +1853,8 @@ export function useSdkInteraction(
   const pinchGesture = usePinchGesture({
     onActivate: ({ focalX, focalY }) => {
       'worklet';
-      if (state.get().locked) return;
+      const current = state.get();
+      if (current.locked && !current.cameraWhileLocked) return;
       stopCamera('pinch');
       cancelGesture();
       pinch.set({ scale: 1, focus: [focalX, focalY] });
@@ -1681,10 +1886,13 @@ export function useSdkInteraction(
   const runAction = (action: Action | 'edit', elementId?: string, source: EditSource = 'canvas') => {
     'worklet';
     const current = state.get();
-    if (transportStalled.get() || current.locked || current.halted || current.drag.items.length || active.get() || pinch.get() !== null) return;
+    const cameraWhileLocked = action === 'b10-effect';
+    const gesture = active.get();
+    if (transportStalled.get() || current.locked || current.halted || current.drag.items.length
+      || (gesture && (!cameraWhileLocked || gesture.kind !== 'pan')) || (pinch.get() !== null && !cameraWhileLocked)) return;
     if (action === 'edit' && (!elementId || !canvasGroupAllows(current.groupScope, elementId))) return;
     if (current.groupScope && action !== 'edit' && action !== 'undo' && action !== 'redo' && action !== 'reload') return;
-    state.set({ ...interruptTransition(current, action), locked: true });
+    state.set({ ...interruptTransition(current, action), locked: true, cameraWhileLocked });
     if (action === 'edit' && elementId) {
       stopCamera('edit');
       scheduleOnRN(onAuthorRequest, { kind: 'edit', elementId, pose: camera.get(), stamp: current.scene.stamp, source });
@@ -1695,8 +1903,10 @@ export function useSdkInteraction(
 
   const tap = useTapGesture({
     maxDistance: dragDistance,
+    mouseButton: MouseButton.LEFT,
     onTouchesDown: ({ numberOfTouches, allTouches }) => {
       'worklet';
+      clearHover();
       visualTap.set(null);
       if (numberOfTouches > 1) {
         multiTouchTap.set(true);
@@ -1746,8 +1956,43 @@ export function useSdkInteraction(
       visualTap.set(null);
     },
   });
+  const updateHover = (x: number, y: number, pointerType: PointerType) => {
+    'worklet';
+    const current = state.get();
+    if ((pointerType !== PointerType.MOUSE && pointerType !== PointerType.STYLUS) || current.tool !== 'point'
+      || current.locked || current.halted || current.drag.items.length || active.get() || pinch.get()) {
+      clearHover();
+      return;
+    }
+    const pose = camera.get();
+    const node = hitSdkScene(renderFrame(current, pose.zoom), worldAt([x, y], pose), undefined, current.groupScope);
+    if (!node?.worldBounds) {
+      clearHover();
+      return;
+    }
+    const { scene } = current;
+    const previous = current.hover;
+    if (previous && scene.nodes[previous.index] === node && sameCanvasSceneStamp(scene.stamp, previous.stamp)) return;
+    const index = scene.nodes.indexOf(node);
+    if (index >= 0) state.set({ ...current, hover: { index, stamp: scene.stamp }, revision: current.revision + 1 });
+  };
+  const hoverGesture = useHoverGesture({
+    onBegin: ({ x, y, pointerType }) => {
+      'worklet';
+      updateHover(x, y, pointerType);
+    },
+    onUpdate: ({ x, y, pointerType }) => {
+      'worklet';
+      updateHover(x, y, pointerType);
+    },
+    onFinalize: () => {
+      'worklet';
+      clearHover();
+    },
+  });
   const manipulation = useSimultaneousGestures(pan, pinchGesture);
-  const gesture = useCompetingGestures(manipulation, tap);
+  const touchGestures = useCompetingGestures(manipulation, tap);
+  const gesture = useSimultaneousGestures(touchGestures, hoverGesture);
 
   const frame = useDerivedValue<Frame>(() => {
     const { x, y, zoom } = camera.get();
@@ -1943,9 +2188,10 @@ export function useSdkInteraction(
     scheduleOnRN(setStatus, 'Selection animation cancelled');
   });
 
-  const controlTimeline = (elementId: string, program: PreparedTransformTimeline,
-    action: 'play' | 'pause' | 'seek', positionMs = 0) => scheduleOnUI((elementId: string, program: PreparedTransformTimeline,
-    action: 'play' | 'pause' | 'seek', positionMs: number, base: SceneStamp) => {
+  const controlTimeline = (elementId: string, program: PreparedTransformTimeline | undefined,
+    action: 'play' | 'pause' | 'seek', positionMs = 0, appearance?: CanvasAppearanceProgram) => scheduleOnUI((elementId: string,
+    program: PreparedTransformTimeline | undefined, action: 'play' | 'pause' | 'seek', positionMs: number, base: SceneStamp,
+    appearance?: CanvasAppearanceProgram) => {
     'worklet';
     const current = state.get();
     if (!canRunCommand() || !foreground.get() || !sameCanvasSceneStamp(current.scene.stamp, base)) return;
@@ -1954,20 +2200,26 @@ export function useSdkInteraction(
     if ((transition && !existing) || (action === 'pause' && !existing) || (action === 'play' && existing && existing.pausedAt === undefined)) return;
     const node = current.scene.nodes.find(({ id }) => id === elementId);
     if (!node || node.locked || node.hasLockedDescendant || node.connection || !canvasGroupAllows(current.groupScope, node.id)) return;
+    const painted = existing?.appearance ?? appearance;
+    if (painted && (painted.id !== elementId || painted.elementGeneration !== node.elementGeneration
+      || !sameCanvasSceneStamp(painted.stamp, current.scene.stamp))) return;
     const layout = existing ? current.layout : selectionLayout(current.scene, [elementId]);
     if (!layout) return;
     const pivot = existing?.pivot ?? selectionControls(layout.bounds, camera.get().zoom).center;
     const timeline = existing?.timeline ?? program;
-    const { durationMs } = timeline;
+    const durationMs = Math.max(timeline?.durationMs ?? 0, painted?.durationMs ?? 0);
+    if (!durationMs) return;
     if (action === 'seek' && !Number.isFinite(positionMs)) return;
     const now = performance.now();
     const elapsed = action === 'seek' ? Math.min(durationMs, Math.max(0, positionMs))
       : action === 'pause' && existing ? Math.min(durationMs, Math.max(0, now - existing.startedAt)) : existing?.pausedAt ?? 0;
     const advancing = action === 'play';
-    const motion = { timeline, elementId, durationMs, pivot, frames: existing?.frames ?? 0, startedAt: now - elapsed,
+    const at = advancing && reducedMotion.get() ? durationMs : elapsed;
+    const paint = painted ? previewCanvasAppearance(painted, at) ?? undefined : undefined;
+    const motion = { timeline, appearance: painted, paint, elementId, durationMs, pivot, frames: existing?.frames ?? 0, startedAt: now - elapsed,
       ...(advancing ? {} : { pausedAt: elapsed }) };
-    const matrix = sampleTransformTimeline(timeline, advancing && reducedMotion.get() ? durationMs : elapsed);
-    const endpoint = sampleTransformTimeline(timeline, durationMs);
+    const matrix = timeline ? sampleTransformTimeline(timeline, at) : noAffine;
+    const endpoint = timeline ? sampleTransformTimeline(timeline, durationMs) : noAffine;
     if (!matrix || !endpoint || !canPreviewSelection(current.scene, layout.moved, previewAffine(matrix, pivot).matrix)
       || !canPreviewSelection(current.scene, layout.moved, previewAffine(endpoint, pivot).matrix)) {
       scheduleOnRN(setStatus, 'Timeline exceeds the coordinate range');
@@ -1978,7 +2230,7 @@ export function useSdkInteraction(
       transition: motion, revision: current.revision + 1 };
     if (current.tool !== 'transform') scheduleOnRN(setTool, 'transform');
     if (advancing && reducedMotion.get()) {
-      if (commitAffine({ ...next, transition: undefined }, 'Play transform timeline', matrix, pivot)) {
+      if (commitAffine({ ...next, transition: undefined }, 'Play transform timeline', matrix, pivot, paint)) {
         scheduleOnRN(reportTransition, 'submitted', { ...motion, pausedAt: durationMs }, affine.matrix, now, Date.now(), 'reduced motion');
       }
       return;
@@ -1986,7 +2238,7 @@ export function useSdkInteraction(
     state.set(next);
     const event = action === 'seek' ? 'seeked' : action === 'pause' ? 'paused' : existing ? 'resumed' : 'started';
     scheduleOnRN(reportTransition, event, motion, affine.matrix, now, Date.now());
-  }, elementId, program, action, positionMs, engine.scene.stamp);
+  }, elementId, program, action, positionMs, engine.scene.stamp, appearance);
 
   const toggleGrid = () => scheduleOnUI(() => {
     'worklet';
@@ -2053,6 +2305,16 @@ export function useSdkInteraction(
 
   const requestAction = (action: Action) => scheduleOnUI(runAction, action);
   const requestEdit = (elementId: string) => scheduleOnUI(runAction, 'edit', elementId);
+  const requestInspector = () => scheduleOnUI(() => {
+    'worklet';
+    if (!canRunCommand() || !foreground.get()) return;
+    const current = state.get();
+    const target = current.selection[0];
+    if (current.selection.length !== 1 || target.connection || !canvasGroupAllows(current.groupScope, target.id)) return;
+    stopCamera('inspector');
+    state.set({ ...interruptTransition(current, 'inspector'), locked: true });
+    scheduleOnRN(onAuthorRequest, { kind: 'inspect', target, stamp: current.scene.stamp });
+  });
 
   const requestDefinitionUpdate = (rejectAbi: boolean) => scheduleOnUI((rejectAbi: boolean) => {
     'worklet';
@@ -2093,7 +2355,7 @@ export function useSdkInteraction(
     tool, toggleEditorTool, flipSelection, transitioning, startSelectionTransition, cancelSelectionTransition, controlTimeline, timelineState,
     runLod, requestOriginals, pinImages, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate,
     requestProjectionBurst, projectionPressure, producerHoldUntil, observeProjection,
-    commitEdit, cancelEdit,
+    commitEdit, cancelEdit, inspector, requestInspector, applyInspector, cancelInspector,
     onEditorActivationFailure, onEditorSceneObserved,
   };
 }

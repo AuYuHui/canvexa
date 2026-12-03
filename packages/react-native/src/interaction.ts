@@ -11,6 +11,7 @@ export { advanceCanvasTouch, CANVAS_LONG_PRESS_MS, type CanvasContact, type Canv
 export * from './sdk-drag.js';
 export * from './sdk-group-editing.js';
 export * from './sdk-image-cache.js';
+export * from './sdk-image-lod.js';
 export * from './sdk-reconnect.js';
 export { nearestCanvasTextCaret, selectCanvasTextRange } from './sdk-text-selection.js';
 export * from './sdk-selection-transform.js';

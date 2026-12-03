@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   AppState,
+  findNodeHandle,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -22,18 +24,24 @@ import emojiAsset from '../assets/b11/b11-emoji.ttf';
 import { Control } from './control';
 import { MediaBenchmark } from './media/media-benchmark';
 import { MediaElementBenchmark, type MediaElementKind } from './media/media-element-benchmark';
+import { AnimatedImageBenchmark } from './media/animated-image-benchmark';
 import { prepareB11RichTextScene } from './fixtures/b11-rich-scene';
 import { EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
 import { prepareTextScene } from './fixtures/text-scene';
+import type { VectorLoad } from './fixtures/vector-load';
 import { CanvasHost } from './hosts/canvas-host';
 import { GraphiteHost, type ProducerStats, type RecordingStage } from './hosts/graphite-host';
+import { LodBenchmark } from './lod-benchmark';
+import { RasterBenchmark } from './raster-benchmark';
+import { AdaptiveImageBenchmark } from './adaptive-image-benchmark';
 import { useBenchmarkCamera } from './probes/camera';
-import { drawableProbeAtLaunch, editorHandoffProbeAtLaunch } from './probes/presentation-probe';
+import { armHostReplay, b05EditorHandoffAtLaunch, b10AtLaunch, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, finishHostReplay, hostReplayAtLaunch } from './probes/presentation-probe';
 import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
 import { SdkBenchmark, type SdkMode } from './sdk-benchmark';
 
 type Host = 'canvas' | 'graphite';
 type BenchmarkFixture = Fixture | 'b11-text' | 'b11-rich-text';
+type BenchmarkDemo = MediaElementKind | 'animated-images' | 'custom-lod' | 'custom-raster' | 'adaptive-images' | 'b07-mixed' | 'b07-native';
 
 const faultControls: readonly { stage: RecordingStage; label: string; testID: string }[] = [
   { stage: 'beginRecording', label: 'Fail begin', testID: 'inject-fault-begin' },
@@ -60,6 +68,8 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
   const [generation, setGeneration] = useState(0);
   const [message, setMessage] = useState('Ready');
   const [faulted, setFaulted] = useState(false);
+  const surface = useRef<ComponentRef<typeof View>>(null);
+  const replayCapture = useRef<{ tag: number; armRoundTripMs: number } | null>(null);
   const injectFailure = useSharedValue<RecordingStage | null>(null);
   const scale = width / WORLD_WIDTH;
 
@@ -71,6 +81,16 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
     setRunning(false);
     setMessage(completed ? 'Replay complete' : 'Replay stopped');
     report(completed ? 'replay-complete' : 'replay-stopped');
+    const capture = replayCapture.current;
+    replayCapture.current = null;
+    const finish = finishHostReplay;
+    if (capture && finish) {
+      setTimeout(() => {
+        void finish(capture.tag, completed, capture.armRoundTripMs).then((recorded) => {
+          if (!recorded) report('replay-capture-unavailable');
+        }).catch(() => report('replay-capture-unavailable'));
+      }, 150);
+    }
   }, [report]);
 
   const { frame, gesture, reset, run } = useBenchmarkCamera(width, !editing && !running, onRunEnd, scene.inkEnabled, inkMode);
@@ -108,6 +128,34 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
     report('replay-start', { warmupMs: 5000, sampleMs: 20000 });
     run();
   };
+
+  const startRecordedReplay = useEffectEvent((tag: number, armRoundTripMs: number) => {
+    replayCapture.current = { tag, armRoundTripMs };
+    startReplay();
+  });
+  useEffect(() => {
+    if (hostReplayAtLaunch !== host || fixture !== 'basic' || !armHostReplay) return;
+    let canceled = false;
+    const arm = armHostReplay;
+    const deadline = performance.now() + 2500;
+    void (async () => {
+      while (!canceled && performance.now() < deadline) {
+        const tag = findNodeHandle(surface.current);
+        if (tag != null) {
+          const started = performance.now();
+          const status = await arm(tag);
+          if (canceled) return;
+          if (status === 'armed') {
+            startRecordedReplay(tag, performance.now() - started);
+            return;
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (!canceled) report('replay-arm-timeout');
+    })().catch(() => { if (!canceled) report('replay-capture-unavailable'); });
+    return () => { canceled = true; };
+  }, [fixture, host, report]);
 
   const stallJS = () => {
     report('js-stall-start', { durationMs: 500 });
@@ -148,7 +196,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
         )}
       </View>
       <GestureDetector gesture={gesture}>
-        <View collapsable={false} style={[styles.stage, { width, height: WORLD_HEIGHT * scale }]} testID="scene">
+        <View ref={surface} collapsable={false} style={[styles.stage, { width, height: WORLD_HEIGHT * scale }]} testID="scene">
           {host === 'canvas' ? (
             <CanvasHost key={generation} scene={scene} frame={frame} />
           ) : (
@@ -194,10 +242,14 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
   );
 }
 
-function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes, onContainers, onPaint, onImages, onB03, onB04, onRasterPressure, onLayout, onFlow, onExport, onText, onTimeline, onVector, onAdvancedPaint, onContainerClips, onCameraWidgets, onSmartGuides, onPersistence, onTransfer, onSvg, onPathEdit, onGroupEdit, onImageCrop, onPathExtension }: {
+function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes, onContainers, onPaint, onImages, onVectorLoad, onB03, onB04, onB05, onB10, onRasterPressure, onLayout, onFlow, onExport, onText, onTimeline, onAppearance, onVector, onAdvancedPaint, onContainerClips, onCameraWidgets, onSmartGuides, onPersistence, onTransfer, onSvg, onPathEdit, onGroupEdit, onImageCrop, onPathExtension, onInspector }: {
   onMedia: () => void; onSdk: () => void; onTopology: () => void; onShapes: () => void; onContainers: () => void;
-  onMediaElement: (kind: MediaElementKind) => void;
-  onPaint: () => void; onImages: () => void; onB03: () => void; onB04: () => void; onRasterPressure: () => void;
+  onMediaElement: (kind: BenchmarkDemo) => void;
+  onVectorLoad: (kind: VectorLoad) => void;
+  onInspector: () => void;
+  onAppearance: () => void;
+  onB10: () => void;
+  onPaint: () => void; onImages: () => void; onB03: () => void; onB04: () => void; onB05: () => void; onRasterPressure: () => void;
   onLayout: () => void; onFlow: () => void; onExport: () => void;
   onText: () => void; onTimeline: () => void; onVector: () => void; onAdvancedPaint: () => void;
   onContainerClips: () => void; onCameraWidgets: () => void; onSmartGuides: () => void; onPersistence: () => void; onTransfer: () => void;
@@ -207,10 +259,10 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
   onGroupEdit: () => void;
   onImageCrop: () => void;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const stageWidth = Math.max(1, Math.min(width - 32, 430));
-  const [host, setHost] = useState<Host>('graphite');
-  const [fixture, setFixture] = useState<BenchmarkFixture>('mixed');
+  const [host, setHost] = useState<Host>(hostReplayAtLaunch ?? 'graphite');
+  const [fixture, setFixture] = useState<BenchmarkFixture>(hostReplayAtLaunch ? 'basic' : 'mixed');
   const [draft, setDraft] = useState('');
   const [richBuild, setRichBuild] = useState(0);
   const rich = fixture === 'b11-rich-text';
@@ -273,7 +325,8 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
         <Control label="5,000 shapes" testID="fixture-vector-5000" selected={fixture === 'vector-5000'}
           onPress={() => setFixture('vector-5000')} />
       </View>
-      {!textBenchmark && <View style={styles.controls}>
+      {!textBenchmark && <ScrollView style={[styles.destinations, { maxHeight: height * 0.22 }]}
+        contentContainerStyle={styles.controls}>
         <Control label="M1 SDK" testID="open-sdk" onPress={onSdk} />
         <Control label="B09 Topology" testID="open-b09" onPress={onTopology} />
         <Control label="Standard shapes" testID="open-shapes" onPress={onShapes} />
@@ -282,27 +335,39 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
         <Control label="Image assets" testID="open-images" onPress={onImages} />
         <Control label="Video element" testID="open-video-element" onPress={() => onMediaElement('video')} />
         <Control label="Audio element" testID="open-audio-element" onPress={() => onMediaElement('audio')} />
+        <Control label="Animated images" testID="open-animated-images" onPress={() => onMediaElement('animated-images')} />
+        <Control label="B02 Standard" testID="open-b02" onPress={() => onVectorLoad('b02')} />
         <Control label="B03 Images" testID="open-b03" onPress={onB03} />
         <Control label="B04 Editor" testID="open-b04" onPress={onB04} />
+        <Control label="B05 Native" testID="open-b05" onPress={onB05} />
+        <Control label="B06 High Refresh" testID="open-b06" onPress={() => onVectorLoad('b06')} />
         <Control label="B07 Raster pressure" testID="open-raster-pressure" onPress={onRasterPressure} />
+        <Control label="B10 Cold" testID="open-b10" onPress={onB10} />
         <Control label="Layout" testID="open-layout" onPress={onLayout} />
         <Control label="Flow layout" testID="open-flow" onPress={onFlow} />
         <Control label="Export" testID="open-export" onPress={onExport} />
         <Control label="SVG exchange" testID="open-svg" onPress={onSvg} />
         <Control label="Text paragraphs" testID="open-sdk-text" onPress={onText} />
         <Control label="Transform timeline" testID="open-timeline" onPress={onTimeline} />
+        <Control label="Appearance timeline" testID="open-appearance" onPress={onAppearance} />
         <Control label="Vector elements" testID="open-vector" onPress={onVector} />
         <Control label="Path editing" testID="open-path-edit" onPress={onPathEdit} />
         <Control label="Custom control points" testID="open-path-extension" onPress={onPathExtension} />
         <Control label="Group editing" testID="open-group-edit" onPress={onGroupEdit} />
         <Control label="Image cropping" testID="open-image-crop" onPress={onImageCrop} />
         <Control label="Advanced paint" testID="open-advanced-paint" onPress={onAdvancedPaint} />
+        <Control label="Custom LOD" testID="open-custom-lod" onPress={() => onMediaElement('custom-lod')} />
+        <Control label="Raster cache" testID="open-custom-raster" onPress={() => onMediaElement('custom-raster')} />
+        <Control label="Adaptive images" testID="open-adaptive-images" onPress={() => onMediaElement('adaptive-images')} />
+        <Control label="B07 mixed pressure" testID="open-b07-mixed" onPress={() => onMediaElement('b07-mixed')} />
+        <Control label="B07 native media" testID="open-b07-native" onPress={() => onMediaElement('b07-native')} />
+        <Control label="Inspector" testID="open-custom-inspector" onPress={onInspector} />
         <Control label="Container clips" testID="open-container-clips" onPress={onContainerClips} />
         <Control label="Camera widgets" testID="open-camera-widgets" onPress={onCameraWidgets} />
         <Control label="Smart guides" testID="open-smart-guides" onPress={onSmartGuides} />
         <Control label="Autosave" testID="open-persistence" onPress={onPersistence} />
         <Control label="Clipboard & package" testID="open-transfer" onPress={onTransfer} />
-      </View>}
+      </ScrollView>}
       {!Skia.gpu.isAvailable ? (
         <Text accessibilityRole="alert" style={styles.message} testID="gpu-unavailable">
           Graphite GPU unavailable on this device.
@@ -319,8 +384,8 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
 }
 
 export function BenchmarkApp() {
-  const [screen, setScreen] = useState<'benchmark' | 'media' | MediaElementKind | SdkMode>(
-    drawableProbeAtLaunch || editorHandoffProbeAtLaunch ? 'sdk' : 'benchmark',
+  const [screen, setScreen] = useState<'benchmark' | 'media' | BenchmarkDemo | SdkMode>(
+    b10AtLaunch ? 'b10' : b05EditorHandoffAtLaunch ? 'b05' : drawableProbeAtLaunch || editorHandoffProbeAtLaunch ? 'sdk' : 'benchmark',
   );
   const goBack = () => setScreen('benchmark');
   return (
@@ -329,20 +394,31 @@ export function BenchmarkApp() {
         <StatusBar barStyle="light-content" />
         {screen === 'media' && <MediaBenchmark onBack={goBack} />}
         {(screen === 'video' || screen === 'audio') && <MediaElementBenchmark key={screen} kind={screen} onBack={goBack} />}
-        {screen !== 'benchmark' && screen !== 'media' && screen !== 'video' && screen !== 'audio' && (
+        {screen === 'animated-images' && <AnimatedImageBenchmark onBack={goBack} />}
+        {screen === 'custom-lod' && <LodBenchmark onBack={goBack} />}
+        {screen === 'custom-raster' && <RasterBenchmark onBack={goBack} />}
+        {screen === 'adaptive-images' && <AdaptiveImageBenchmark onBack={goBack} />}
+        {screen === 'b07-mixed' && <AdaptiveImageBenchmark onBack={goBack} mixed />}
+        {screen === 'b07-native' && <AdaptiveImageBenchmark onBack={goBack} mixed nativeMedia />}
+        {screen !== 'benchmark' && screen !== 'media' && screen !== 'video' && screen !== 'audio' && screen !== 'animated-images'
+          && screen !== 'custom-lod' && screen !== 'custom-raster' && screen !== 'adaptive-images'
+          && screen !== 'b07-mixed' && screen !== 'b07-native' && (
           <SdkBenchmark key={screen} onBack={goBack} mode={screen} />
         )}
         {screen === 'benchmark' && <BenchmarkScreen onMedia={() => setScreen('media')} onMediaElement={setScreen} onSdk={() => setScreen('sdk')}
           onTopology={() => setScreen('topology')} onShapes={() => setScreen('shapes')} onContainers={() => setScreen('containers')}
-          onPaint={() => setScreen('paint')} onImages={() => setScreen('images')} onB03={() => setScreen('b03')}
-          onB04={() => setScreen('b04')} onRasterPressure={() => setScreen('raster-pressure')}
+          onPaint={() => setScreen('paint')} onImages={() => setScreen('images')} onVectorLoad={setScreen} onB03={() => setScreen('b03')}
+          onB04={() => setScreen('b04')} onB05={() => setScreen('b05')} onRasterPressure={() => setScreen('raster-pressure')}
+          onB10={() => setScreen('b10')}
           onLayout={() => setScreen('layout')} onFlow={() => setScreen('flow')}
           onExport={() => setScreen('export')} onText={() => setScreen('text')} onTimeline={() => setScreen('timeline')}
+          onAppearance={() => setScreen('appearance')}
           onVector={() => setScreen('vector')} onAdvancedPaint={() => setScreen('advanced-paint')}
           onContainerClips={() => setScreen('container-clips')} onCameraWidgets={() => setScreen('camera-widgets')}
           onSmartGuides={() => setScreen('smart-guides')} onPersistence={() => setScreen('persistence')}
           onTransfer={() => setScreen('transfer')} onSvg={() => setScreen('svg')} onPathEdit={() => setScreen('path-edit')}
           onGroupEdit={() => setScreen('group-edit')} onImageCrop={() => setScreen('image-crop')}
+          onInspector={() => setScreen('inspector')}
           onPathExtension={() => setScreen('path-extension')} />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -355,6 +431,7 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   title: { color: '#f1f5fa', fontSize: 23, fontWeight: '700', marginVertical: 6 },
   controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5 },
+  destinations: { alignSelf: 'stretch', flexGrow: 0 },
   stage: { overflow: 'hidden', backgroundColor: '#101722' },
   editor: {
     position: 'absolute',

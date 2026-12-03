@@ -1,0 +1,143 @@
+{
+  "platform": "android",
+  "configuration": "Release",
+  "device": "Android arm64 emulator, API 36",
+  "recordedAt": "2026-12-03 03:52:48 UTC",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "88ca1e59e91cfc8d31daf21ef04d6916d90188d38b411e47963ccb9a2f3a8672"
+  },
+  "archiveConsumer": {
+    "command": "expo export --platform ios --platform android",
+    "typecheck": "PASS",
+    "sdkArchives": [
+      {
+        "name": "core",
+        "sha256": "a8c97686945486661ac9da267562faf44f47fccf0c88cae9775dcf219ecfa261"
+      },
+      {
+        "name": "example-card",
+        "sha256": "f5df17c74a1b0e81b22bd6985073988a691b81be699ca43df433242d6a5415d8"
+      },
+      {
+        "name": "react-native",
+        "sha256": "30f86de77fd19db824a8682cab7a16e49c27c1a72c90c4dee9b06eab55b1e8d6"
+      }
+    ],
+    "hermesSha256": "05b09f12c4144026897498408af3150c55eeb5c22e3eff511f690aaaf09464b9"
+  },
+  "samples": {
+    "baseline": {
+      "stamp": "Revision 1 · Source 70, 84",
+      "values": "168 wide · #58d9b0 · plain · Indicator on",
+      "title": "Label · Project card"
+    },
+    "baseline-pixels": [
+      [
+        44,
+        70,
+        99
+      ],
+      [
+        16,
+        23,
+        34
+      ]
+    ],
+    "after-cancel": {
+      "stamp": "Revision 1 · Source 70, 84",
+      "values": "168 wide · #58d9b0 · plain · Indicator on",
+      "title": "Label · Project card"
+    },
+    "after-background": {
+      "stamp": "Revision 1 · Source 70, 84",
+      "values": "168 wide · #58d9b0 · plain · Indicator on",
+      "title": "Label · Project card"
+    },
+    "validation": "Card width has an invalid value.",
+    "applied": {
+      "stamp": "Revision 2 · Source 70, 84",
+      "values": "200 wide · #f47799 · tinted · Indicator off",
+      "title": "Label · Inspector edited"
+    },
+    "applied-pixels": [
+      [
+        87,
+        77,
+        131
+      ],
+      [
+        87,
+        77,
+        131
+      ]
+    ],
+    "undo": {
+      "stamp": "Revision 3 · Source 70, 84",
+      "values": "168 wide · #58d9b0 · plain · Indicator on",
+      "title": "Label · Project card"
+    },
+    "redo": {
+      "stamp": "Revision 4 · Source 70, 84",
+      "values": "200 wide · #f47799 · tinted · Indicator off",
+      "title": "Label · Inspector edited"
+    },
+    "locked-apply": {
+      "index": 56,
+      "type": "android.widget.Button",
+      "label": "Apply",
+      "enabled": false,
+      "selected": false,
+      "editable": false,
+      "password": false,
+      "hintShowing": false,
+      "identifier": "canvas-inspector-apply",
+      "bundleId": "dev.canvexa.benchmark",
+      "rect": {
+        "x": 872,
+        "y": 2211,
+        "width": 145,
+        "height": 116
+      },
+      "visibleToUser": true,
+      "hittable": true,
+      "depth": 6,
+      "parentIndex": 34,
+      "ref": "e57",
+      "kind": "button"
+    },
+    "reload": {
+      "stamp": "Revision 5 · Source 70, 84",
+      "values": "200 wide · #f47799 · tinted · Indicator off",
+      "title": "Label · Inspector edited"
+    },
+    "screen-space": {
+      "beforeZoom": "Zoom 1.00×",
+      "afterZoom": "Zoom 3.00×",
+      "inputRect": {
+        "x": 63,
+        "y": 613,
+        "width": 954,
+        "height": 118
+      },
+      "zoomedInputRect": {
+        "x": 63,
+        "y": 709,
+        "width": 954,
+        "height": 118
+      }
+    }
+  },
+  "captures": {
+    "custom-inspector/android-before.png": "ff11da4f33d4b1571c6871e14be21899813c9073801afba059de0c900bd37210",
+    "custom-inspector/android-form.png": "0eebc411d2552c5f4d855d520df03ef1128e345462e4bcf003623f948efc93ac",
+    "custom-inspector/android-invalid.png": "395e294b70062f410cbf33ae705f8009389f29bd7329e20a43e00057ac16df35",
+    "custom-inspector/android-applied.png": "c0e5693536442bf63f71de893608a808aa97a9c2c37ab8cec8ef35e8e819fad1",
+    "custom-inspector/android-locked.png": "0afee76685edd74bec61187771aa558179c87500578390a11dda883ea924a5e9"
+  },
+  "openGates": [
+    "physical-device and accessibility input coverage",
+    "WP17.P1 release acceptance"
+  ]
+}

@@ -21,6 +21,7 @@ export interface CanvasVideoPlayerProps {
   readonly engine: CanvasEngine;
   readonly target: CanvasVideoTarget;
   readonly style: StyleProp<ViewStyle>;
+  readonly muted?: boolean;
   readonly controls: ComponentType<{ playback: CanvasVideoPlayback }>;
   readonly onInvalidated?: () => void;
 }
@@ -33,18 +34,24 @@ function seekPlayer(player: VideoPlayer, seconds: number) {
   player.currentTime = Math.max(0, Math.min(seconds, player.duration));
 }
 
-function NativeCanvasVideo({ engine, target, style, controls: Controls }: CanvasVideoPlayerProps) {
+function setPlayerMuted(player: VideoPlayer, muted: boolean) {
+  player.muted = muted;
+}
+
+function NativeCanvasVideo({ engine, target, style, muted = false, controls: Controls }: CanvasVideoPlayerProps) {
   const player = useVideoPlayer({ uri: target.asset.uri }, (video) => {
     video.loop = false;
     video.staysActiveInBackground = false;
     video.showNowPlayingNotification = false;
     video.timeUpdateEventInterval = 0.2;
+    setPlayerMuted(video, muted);
   });
   const [playback, setPlayback] = useState(() => readPlayback(player));
   const [firstFrame, setFirstFrame] = useState(false);
   const [error, setError] = useState<string>();
   const pause = useCallback(() => player.pause(), [player]);
   const { canControl, foreground, isMounted } = useCanvasMediaActivity(engine, target, getCanvasVideoTarget, pause);
+  useEffect(() => { setPlayerMuted(player, muted); }, [muted, player]);
   useEffect(() => {
     const refresh = () => setPlayback(readPlayback(player));
     const listeners = [

@@ -1,0 +1,152 @@
+{
+  "configuration": "Release",
+  "platform": "android",
+  "device": "Android arm64 emulator, API 36",
+  "recordedAt": "2026-12-03 04:04:50 UTC",
+  "result": "PASS_SIMULATOR_FUNCTIONAL",
+  "artifact": {
+    "kind": "APK",
+    "sha256": "86316d224e40602377c78181d5439dc36e07eabab6d14ebc9a35c03e22f364e2"
+  },
+  "archiveConsumer": {
+    "typecheck": "PASS",
+    "packagedHermesSha256": "bf72091a88ac4019743341eb0b46e9250d222b97fa9c002643ed562beed708db"
+  },
+  "samples": {
+    "canvas": {
+      "x": 42,
+      "y": 311,
+      "width": 996,
+      "height": 420
+    },
+    "warm": {
+      "ready": "Ready 2 · Built 2 · Reused 0 · 620400 bytes",
+      "time": "Worker 1.44 ms"
+    },
+    "picture-vs-raster": {
+      "pixels": 418320,
+      "different": 16453,
+      "above16": 1437,
+      "maximum": 39,
+      "mean": 0.2038224325874928
+    },
+    "aligned-pan": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 0 · Reused 2 · 620400 bytes"
+    },
+    "subpixel": "Raster draws 0",
+    "one-card": {
+      "draws": "Raster draws 1",
+      "ready": "Ready 1 · Built 1 · Reused 0 · 310200 bytes"
+    },
+    "picture-vs-mixed": {
+      "pixels": 418320,
+      "different": 8266,
+      "above16": 719,
+      "maximum": 39,
+      "mean": 0.1018638044240454
+    },
+    "undersized": {
+      "draws": "Raster draws 0",
+      "ready": "Ready 0 · Built 0 · Reused 0 · 0 bytes"
+    },
+    "picture-vs-fallback": {
+      "pixels": 418320,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "paint-change": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 1 · Reused 1 · 620400 bytes"
+    },
+    "paint-pixels": {
+      "pixels": 418320,
+      "different": 6469,
+      "above16": 6456,
+      "maximum": 143,
+      "mean": 1.3344536877669408
+    },
+    "document-generation": {
+      "draws": "Raster draws 2",
+      "ready": "Ready 2 · Built 2 · Reused 0 · 620400 bytes"
+    },
+    "paint-vs-reload": {
+      "pixels": 418320,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "paint-vs-remount": {
+      "pixels": 418320,
+      "different": 0,
+      "above16": 0,
+      "maximum": 0,
+      "mean": 0
+    },
+    "lod-regression-near": {
+      "zoom": 1.2,
+      "expected": [
+        "detail",
+        "detail"
+      ],
+      "rgb": [
+        [
+          40,
+          87,
+          142
+        ],
+        [
+          40,
+          87,
+          142
+        ]
+      ],
+      "rect": {
+        "x": 42,
+        "y": 311,
+        "width": 996,
+        "height": 477
+      }
+    },
+    "lod-regression-far": {
+      "zoom": 0.5,
+      "expected": [
+        "compact",
+        "compact"
+      ],
+      "rgb": [
+        [
+          178,
+          124,
+          35
+        ],
+        [
+          178,
+          124,
+          35
+        ]
+      ],
+      "rect": {
+        "x": 42,
+        "y": 311,
+        "width": 996,
+        "height": 477
+      }
+    }
+  },
+  "captures": {
+    "custom-raster/android-picture-canvas.png": "c3fd1d2d87ae2053375af1bd960cea20e648411893209b3d4238481bed3cf2e9",
+    "custom-raster/android-raster-canvas.png": "efefc62bfd0f8ad6b3a5419d4c0cde6b13ecd769bb9746f3d3eda19651b2902d",
+    "custom-raster/android-mixed-canvas.png": "3bf8b57c594a50f5295f413f8820d46e30cf66fda1d3d53e63ca8d2c15426bce",
+    "custom-raster/android-fallback-canvas.png": "c3fd1d2d87ae2053375af1bd960cea20e648411893209b3d4238481bed3cf2e9",
+    "custom-raster/android-repaint-canvas.png": "81ba39c0b40f5df5812429aefba951977b6ce31a5d6b4833ed239e1400d953b7"
+  },
+  "openGates": [
+    "physical-device acceptance",
+    "measured GPU texture, presentation and reclamation budgets",
+    "WP17.P1 release acceptance"
+  ]
+}
