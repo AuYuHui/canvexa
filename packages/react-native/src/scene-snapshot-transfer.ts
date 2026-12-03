@@ -56,29 +56,38 @@ export function encodeCanvasSceneSnapshot(scene: SdkScene): CanvasSceneSnapshotT
   return { stamp: scene.stamp, nodeCount: scene.nodes.length, json, handles, estimatedBytes, encodeMs: performance.now() - start };
 }
 
-function resolveReferences(value: unknown, handles: readonly unknown[]): unknown {
+function resolveMarker(value: string, handles: readonly unknown[]): unknown {
   'worklet';
-  if (typeof value === 'string' && value.startsWith(marker)) {
-    const code = value.slice(1);
-    if (code.startsWith(marker)) return code;
-    if (code === 'u') return undefined;
-    if (code === '-0') return -0;
-    if (code === 'NaN') return NaN;
-    if (code === 'Infinity') return Infinity;
-    if (code === '-Infinity') return -Infinity;
-    const index = Number(code);
-    if (!Number.isSafeInteger(index) || index < 0 || index >= handles.length || String(index) !== code || handles[index] === undefined) {
-      throw new Error('Invalid prepared scene handle');
-    }
-    return handles[index];
+  const code = value.slice(1);
+  if (code[0] === marker) return code;
+  if (code === 'u') return undefined;
+  if (code === '-0') return -0;
+  if (code === 'NaN') return NaN;
+  if (code === 'Infinity') return Infinity;
+  if (code === '-Infinity') return -Infinity;
+  const index = Number(code);
+  if (!Number.isSafeInteger(index) || index < 0 || index >= handles.length || String(index) !== code || handles[index] === undefined) {
+    throw new Error('Invalid prepared scene handle');
   }
+  return handles[index];
+}
+
+function resolveReferences(value: object, handles: readonly unknown[]): void {
+  'worklet';
   if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) value[i] = resolveReferences(value[i], handles);
-  } else if (value && typeof value === 'object') {
+    for (let i = 0; i < value.length; i++) {
+      const item: unknown = value[i];
+      if (typeof item === 'string' && item[0] === marker) value[i] = resolveMarker(item, handles);
+      else if (item && typeof item === 'object') resolveReferences(item, handles);
+    }
+  } else {
     const fields = value as Record<string, unknown>;
-    for (const key of Object.keys(fields)) fields[key] = resolveReferences(fields[key], handles);
+    for (const key of Object.keys(fields)) {
+      const item = fields[key];
+      if (typeof item === 'string' && item[0] === marker) fields[key] = resolveMarker(item, handles);
+      else if (item && typeof item === 'object') resolveReferences(item, handles);
+    }
   }
-  return value;
 }
 
 /** Materialize and validate the whole candidate before handing it to the active scene installer. */
@@ -87,7 +96,10 @@ export function decodeCanvasSceneSnapshot(packet: CanvasSceneSnapshotTransfer): 
   const { json, handles, stamp, nodeCount, estimatedBytes } = packet;
   if (json.length * 2 > estimatedBytes || estimatedBytes > CANVAS_SNAPSHOT_TRANSFER_LIMITS.estimatedBytes
     || handles.length > CANVAS_SNAPSHOT_TRANSFER_LIMITS.handles) throw new RangeError('Invalid prepared scene transfer budget');
-  const scene = resolveReferences(JSON.parse(json), handles) as SdkScene;
+  const candidate: unknown = JSON.parse(json);
+  if (!candidate || typeof candidate !== 'object') throw new Error('Invalid prepared scene snapshot');
+  resolveReferences(candidate, handles);
+  const scene = candidate as SdkScene;
   if (!scene || !scene.stamp || !sameCanvasSceneStamp(scene.stamp, stamp) || !Array.isArray(scene.nodes)
     || scene.nodes.length !== nodeCount || !Array.isArray(scene.reconnectPorts)) throw new Error('Invalid prepared scene snapshot');
   return scene;

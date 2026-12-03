@@ -42,7 +42,7 @@ export function createAuthorHandoff(initial: SdkScene | null, engine: CanvasEngi
       console.info('[Canvexa B07 transport]', JSON.stringify({ event: 'enqueued', serial: update.serial,
         documentRevision: value.scene.stamp.documentRevision, enqueueMs, diffMs,
         mode: delta ? 'delta' : 'snapshot', changedNodes: delta?.nodes.length, changedCells: delta?.cells.length,
-        payload: measureCanvasScenePayload(delta ?? value.scene),
+        ...(delta ? { payload: measureCanvasScenePayload(delta) } : {}),
         ...('snapshot' in wire.value ? { packedBytes: wire.value.snapshot.estimatedBytes,
           packedHandles: wire.value.snapshot.handles.length, encodeMs: wire.value.snapshot.encodeMs } : {}), timing: handoff.timing }));
     }
@@ -119,7 +119,7 @@ export function createAuthorHandoff(initial: SdkScene | null, engine: CanvasEngi
       console.warn('[Canvexa scene]', JSON.stringify({ event: delta ? 'delta-recovery' : 'snapshot-recovery', serial, reason, deltaAgeMs,
         ...(value.kind === 'replace' && value.pressure ? { documentRevision: value.scene.stamp.documentRevision,
           supersededRevision: previous.kind === 'replace' ? previous.scene.stamp.documentRevision : undefined,
-          payload: measureCanvasScenePayload(delta ?? value.scene),
+          ...(delta ? { payload: measureCanvasScenePayload(delta) } : {}),
           ...('snapshot' in wire.value ? { packedBytes: wire.value.snapshot.estimatedBytes,
             packedHandles: wire.value.snapshot.handles.length, encodeMs: wire.value.snapshot.encodeMs } : {}), timing: handoff.timing } : {}) }));
     };
