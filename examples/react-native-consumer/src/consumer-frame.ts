@@ -10,6 +10,7 @@ import { dragOffset, type ConnectPreview, type DragQueue, type ReconnectPreview,
 
 export interface FrameState {
   readonly scene: SdkScene;
+  readonly bootstrapping?: true;
   readonly drag: DragQueue;
   readonly moved: MovedNodes;
   readonly selected?: string;

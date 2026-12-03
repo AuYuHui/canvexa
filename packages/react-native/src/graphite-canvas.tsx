@@ -19,6 +19,7 @@ import { useCanvasImageDemand, type CanvasImageDemandOptions } from './canvas-im
 export interface CanvasGraphiteFrame {
   readonly camera: CameraPose;
   readonly content: SdkRenderFrame;
+  readonly ready?: false;
 }
 
 export interface GraphiteCanvasProps {
@@ -92,6 +93,7 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
     const width = active.width, height = active.height;
     if (width <= 0 || height <= 0) return;
     const next = frame.get();
+    if (next.ready === false) return;
     const last = previous.get();
     const { camera, content } = next;
     const viewport = content.viewport ?? [-camera.x / camera.zoom, -camera.y / camera.zoom,

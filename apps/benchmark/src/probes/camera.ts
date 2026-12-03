@@ -28,6 +28,7 @@ export interface Frame {
   inkRevision: number;
   grid?: { readonly worldSpacing: number; readonly pixelRatio: number };
   sdkContent?: SdkRenderFrame;
+  sdkBootstrapping?: true;
 }
 
 const IDENTITY = { x: 0, y: 0, zoom: 1 };

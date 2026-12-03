@@ -15,7 +15,7 @@ function wirePublication(envelope: SceneHandoffEnvelope<AuthorMessage>, delta: C
     select: value.select, pressure: value.pressure, enqueuedAt: Date.now(), attempt } };
 }
 
-export function createAuthorHandoff(initial: SdkScene, engine: CanvasEngine, send: (envelope: SceneHandoffEnvelope<AuthorWireMessage>) => void,
+export function createAuthorHandoff(initial: SdkScene | null, engine: CanvasEngine, send: (envelope: SceneHandoffEnvelope<AuthorWireMessage>) => void,
   query: (serial: number) => void, setStalled: (stalled: boolean) => void) {
   let authorBase: SdkScene | null = initial;
   let pending: { envelope: SceneHandoffEnvelope<AuthorMessage>; deltaAttempt: 0 | 1 | null } | null = null;
@@ -55,6 +55,10 @@ export function createAuthorHandoff(initial: SdkScene, engine: CanvasEngine, sen
     },
     failed(serial, attempt, error) {
       console.warn('[Canvexa scene]', JSON.stringify({ event: 'transport-failure', serial, attempt, error: String(error) }));
+    },
+    preparationFailed(error) {
+      console.warn('[Canvexa scene]', JSON.stringify({ event: 'preparation-failure', error: String(error) }));
+      setStalled(true);
     },
   });
 

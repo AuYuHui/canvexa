@@ -10,6 +10,7 @@ export interface SceneHandoffRecovery<T> {
   retry(envelope: SceneHandoffEnvelope<T>): void;
   stalled(serial: number): void;
   failed?(serial: number, attempt: 'send' | 'query' | 'retry', error: unknown): void;
+  preparationFailed?(error: unknown): void;
 }
 
 type RecoveryAttempt = 'query' | 'retry' | 'stalled';
@@ -168,7 +169,15 @@ export class SceneHandoff<T> {
     const pending = ordered ?? refresh;
     if (!pending) return;
     this.#maxQueueWaitMs = Math.max(this.#maxQueueWaitMs, this.now() - pending.requestedAt);
-    const value = 'value' in pending ? pending.value : pending.prepare();
+    let value: T;
+    try {
+      value = 'value' in pending ? pending.value : pending.prepare();
+    } catch (error) {
+      if (this.#refresh === refresh) this.#refresh = undefined;
+      if (!this.recovery?.preparationFailed) throw error;
+      this.recovery.preparationFailed(error);
+      return;
+    }
     if (ordered) this.#ordered = undefined;
     else if (this.#refresh === refresh) this.#refresh = undefined;
     const serial = this.#serial + 1;

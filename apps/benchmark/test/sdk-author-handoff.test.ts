@@ -19,6 +19,21 @@ function publish(revision: number, testSnapshotRecovery = false): AuthorMessage 
     pressure: { preparedAt: Date.now(), final: true, coverage: [], testSnapshotRecovery } };
 }
 
+it('bootstraps with a full candidate and only builds a delta after its matching acknowledgement', () => {
+  const sent: SceneHandoffEnvelope<AuthorWireMessage>[] = [];
+  const transport = createAuthorHandoff(null, new CanvasEngine('recovery'), (value) => sent.push(value), vi.fn(), vi.fn());
+  try {
+    transport.handoff.publishOrdered({ kind: 'replace', scene: scene(1), retainEditor: false });
+    transport.handoff.publishLatest(() => publish(2));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ serial: 1, value: { kind: 'replace', scene: scene(1) } });
+    transport.consume({ serial: 1, stamp, appliedAt: Date.now(), applied: true }, 'direct');
+    expect(sent[1]).toMatchObject({ serial: 2, value: { kind: 'delta', delta: { base: stamp, stamp: scene(2).stamp } } });
+  } finally {
+    transport.close();
+  }
+});
+
 it('refreshes an expired matching delta once, then falls back to the coalesced snapshot', () => {
   const sent: SceneHandoffEnvelope<AuthorWireMessage>[] = [];
   const transport = createAuthorHandoff(scene(1), new CanvasEngine('recovery'), (value) => sent.push(value), vi.fn(), vi.fn());

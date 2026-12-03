@@ -155,6 +155,7 @@ function GraphiteBenchmarkProducer({
     if (width <= 0 || height <= 0) return;
 
     const pose = frame.get();
+    if (pose.sdkBootstrapping) return;
     const beforeLod = lodState.get();
     const lod = advanceCanvasLod(beforeLod, pose.sdkContent, pose.scale, timestamp);
     if (lod !== beforeLod) lodState.set(lod);

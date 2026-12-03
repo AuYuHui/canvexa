@@ -1,0 +1,138 @@
+import type { CanvasEngine, SceneStamp } from '@canvexa/core';
+import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { applyCanvasSceneDelta, canActivateCanvasScene, CANVAS_SCENE_DELTA_LIMITS, canvasSceneDeltaExpired,
+  prepareCanvasSceneDelta, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
+import { SceneHandoff } from './scene-handoff.js';
+import { useSceneHandoffMailbox } from './scene-handoff-mailbox.js';
+import { prepareCanvasScene } from './sdk-scene-prepare.js';
+import type { CanvasSceneOptions, SdkPreparationCache, SdkScene } from './sdk-scene-types.js';
+
+type Projection = { readonly scene: SdkScene } | { readonly delta: CanvasSceneDelta; readonly sentAt: number };
+type Receipt = { readonly serial: number; readonly stamp: SceneStamp; readonly applied: boolean };
+
+export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<CanvasSceneOptions, 'cache'> | undefined,
+  onFault: ((stage: string, message: string) => void) | undefined) {
+  const active = useSharedValue<SdkScene | null>(null);
+  const { slot, send, close } = useSceneHandoffMailbox<Projection>();
+  const query = useSharedValue(0);
+  const lastReceipt = useSharedValue<Receipt | null>(null);
+  const requestedSnapshot = useSharedValue(0);
+  const [reporter] = useState(() => {
+    let handler = onFault;
+    return { update(next: typeof onFault) { handler = next; }, report(stage: string, message: string) { handler?.(stage, message); } };
+  });
+  useEffect(() => { reporter.update(onFault); }, [onFault, reporter]);
+  const cache = useRef<SdkPreparationCache>({ pictures: new Map(), strokes: new Map() });
+  const [transport] = useState(() => {
+    let base: SdkScene | null = null;
+    let awaiting: { serial: number; scene: SdkScene; delta: boolean } | null = null;
+    const handoff = new SceneHandoff<SdkScene>(({ serial, value }) => {
+      const delta = base && prepareCanvasSceneDelta(base, value);
+      awaiting = { serial, scene: value, delta: !!delta };
+      send({ serial, value: delta ? { delta, sentAt: Date.now() } : { scene: value } });
+    }, undefined, {
+      acknowledgeMs: 700, recoveryMs: 1500,
+      query: (serial) => query.set(serial),
+      retry: ({ serial, value }) => {
+        if (awaiting?.serial !== serial) return;
+        awaiting.delta = false;
+        send({ serial, value: { scene: value } });
+      },
+      stalled: () => reporter.report('sceneHandoff', 'Scene installation acknowledgement timed out'),
+      failed: (_serial, stage, error) => reporter.report(`sceneHandoff:${stage}`, String(error)),
+      preparationFailed: (error) => reporter.report('prepareScene', String(error)),
+    });
+    return {
+      handoff,
+      confirm(receipt: Receipt) {
+        if (awaiting?.serial !== receipt.serial || !sameCanvasSceneStamp(awaiting.scene.stamp, receipt.stamp)) return;
+        base = receipt.applied ? awaiting.scene : null;
+        awaiting = null;
+        handoff.consume(receipt.serial);
+      },
+      recover(serial: number) {
+        if (awaiting?.serial !== serial || !awaiting.delta) return;
+        awaiting.delta = false;
+        send({ serial, value: { scene: awaiting.scene } });
+      },
+      retire() {
+        handoff.close();
+        awaiting = null;
+        base = null;
+      },
+    };
+  });
+  const { handoff, confirm, recover, retire } = transport;
+
+  useAnimatedReaction(() => slot.get(), (next) => {
+    'worklet';
+    if (!next) return;
+    const previous = lastReceipt.get();
+    const { serial, value } = next;
+    slot.set(null);
+    if (previous && serial <= previous.serial) {
+      if (serial === previous.serial) scheduleOnRN(confirm, previous);
+      return;
+    }
+    const current = active.get();
+    const scene = 'scene' in value ? value.scene : current && !canvasSceneDeltaExpired(value.sentAt, Date.now(), CANVAS_SCENE_DELTA_LIMITS.ageMs)
+      ? applyCanvasSceneDelta(current, value.delta) : null;
+    if (!scene) {
+      if (requestedSnapshot.get() !== serial) {
+        requestedSnapshot.set(serial);
+        scheduleOnRN(recover, serial);
+      }
+      return;
+    }
+    const applied = !current || canActivateCanvasScene(current.stamp, scene.stamp);
+    if (applied) active.set(scene);
+    const receipt = { serial, stamp: scene.stamp, applied };
+    lastReceipt.set(receipt);
+    scheduleOnRN(confirm, receipt);
+  });
+
+  useAnimatedReaction(() => query.get(), (serial) => {
+    'worklet';
+    const receipt = lastReceipt.get();
+    if (receipt?.serial === serial) scheduleOnRN(confirm, receipt);
+  });
+
+  useEffect(() => {
+    let request: number | undefined;
+    const refresh = () => {
+      if (request !== undefined) return;
+      request = requestAnimationFrame(() => {
+        request = undefined;
+        handoff.publishLatest(() => prepareCanvasScene(engine, { indexViewport: true, selectionTools: true, ...options, cache: cache.current }));
+      });
+    };
+    const unsubscribe = engine.subscribeScene(refresh);
+    refresh();
+    return () => {
+      unsubscribe();
+      if (request !== undefined) cancelAnimationFrame(request);
+    };
+  }, [cache, engine, handoff, options]);
+
+  const lifetime = useRef({ epoch: 0 });
+  useEffect(() => {
+    const scope = lifetime.current;
+    const epoch = ++scope.epoch;
+    const subscription = AppState.addEventListener('change', (state) => handoff.setRecoveryPaused(state !== 'active'));
+    return () => {
+      subscription.remove();
+      queueMicrotask(() => {
+        if (scope.epoch !== epoch) return;
+        retire();
+        close();
+        cache.current = { pictures: new Map(), strokes: new Map() };
+        active.set(null);
+        lastReceipt.set(null);
+      });
+    };
+  }, [active, cache, close, handoff, lastReceipt, retire]);
+  return active;
+}

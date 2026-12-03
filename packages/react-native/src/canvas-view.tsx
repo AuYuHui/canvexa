@@ -1,12 +1,13 @@
 import { boundCamera, cameraPinch, type CameraPose, type CanvasEngine, type Point, type SceneStamp } from '@canvexa/core';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useCompetingGestures, useManualGesture, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { useAnimatedReaction, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GraphiteCanvas, type CanvasGraphiteFrame, type GraphiteCanvasProps } from './graphite-canvas.js';
-import { sameCanvasSceneStamp } from './scene-delta.js';
-import { hitSdkScene, noMovedNodes, prepareCanvasScene, type CanvasSceneOptions, type SdkPreparationCache } from './sdk-scene.js';
+import { emptyCanvasScene, sameCanvasSceneStamp } from './scene-delta.js';
+import { hitSdkScene, noMovedNodes, type CanvasSceneOptions } from './sdk-scene.js';
+import { useEngineSceneHandoff } from './use-engine-scene-handoff.js';
 
 interface CanvasViewSurfaceProps extends Omit<GraphiteCanvasProps, 'frame' | 'onFault'> {
   readonly children?: ReactNode;
@@ -58,37 +59,13 @@ function CanvasSurface({ style, children, testID, gesture, onLayout, onFault = i
 }
 
 function EngineCanvas({ engine, initialCamera = defaultCamera, sceneOptions, onSelectionChange, onFault, ...surface }: CanvasViewEngineProps) {
-  const [{ initial, cache }] = useState(() => {
-    const cache: SdkPreparationCache = { pictures: new Map(), strokes: new Map() };
-    return { cache, initial: prepareCanvasScene(engine, { indexViewport: true, selectionTools: true, ...sceneOptions, cache }) };
-  });
-  const scene = useSharedValue(initial);
+  const [bootstrap] = useState(() => emptyCanvasScene(engine.scene.stamp));
+  const scene = useEngineSceneHandoff(engine, sceneOptions, onFault);
   const viewport = useSharedValue<Point>([1, 1]);
   const camera = useSharedValue(boundCamera(initialCamera, [1, 1]));
   const selection = useSharedValue<{ id: string; generation: number; documentGeneration: number } | null>(null);
   const revision = useSharedValue(0);
   const pinch = useSharedValue<{ focus: Point; scale: number } | null>(null);
-
-  useEffect(() => {
-    let request: number | undefined;
-    const refresh = () => {
-      if (request !== undefined) return;
-      request = requestAnimationFrame(() => {
-        request = undefined;
-        try {
-          scene.set(prepareCanvasScene(engine, { indexViewport: true, selectionTools: true, ...sceneOptions, cache }));
-        } catch (error) {
-          onFault?.('prepareScene', String(error));
-        }
-      });
-    };
-    const unsubscribe = engine.subscribeScene(refresh);
-    refresh();
-    return () => {
-      unsubscribe();
-      if (request !== undefined) cancelAnimationFrame(request);
-    };
-  }, [cache, engine, onFault, scene, sceneOptions]);
 
   const onLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const { width, height } = nativeEvent.layout;
@@ -102,14 +79,14 @@ function EngineCanvas({ engine, initialCamera = defaultCamera, sceneOptions, onS
   const selectedNode = useDerivedValue(() => {
     const target = selection.get();
     const current = scene.get();
-    if (!target || current.stamp.documentGeneration !== target.documentGeneration) return undefined;
+    if (!target || !current || current.stamp.documentGeneration !== target.documentGeneration) return undefined;
     const node = current.nodes.find(({ id, elementGeneration }) => id === target.id && elementGeneration === target.generation);
     return node && node.opacity > 0 ? node : undefined;
   });
 
-  useAnimatedReaction(() => ({ id: selectedNode.get()?.id, stamp: scene.get().stamp }), (next, previous) => {
+  useAnimatedReaction(() => ({ id: selectedNode.get()?.id, stamp: scene.get()?.stamp }), (next, previous) => {
     'worklet';
-    if (next.id !== previous?.id) scheduleOnRN(emitSelection, next.id, next.stamp);
+    if (next.stamp && next.id !== previous?.id) scheduleOnRN(emitSelection, next.id, next.stamp);
   });
 
   const frame = useDerivedValue<CanvasGraphiteFrame>(() => {
@@ -117,8 +94,8 @@ function EngineCanvas({ engine, initialCamera = defaultCamera, sceneOptions, onS
     const current = scene.get();
     const selected = selectedNode.get();
     const [width, height] = viewport.get();
-    return { camera: pose, content: {
-      scene: current, moved: noMovedNodes.mask, movedIndices: noMovedNodes.indices, delta: [0, 0], dragActive: false,
+    return { camera: pose, ...(!current ? { ready: false as const } : {}), content: {
+      scene: current ?? bootstrap, moved: noMovedNodes.mask, movedIndices: noMovedNodes.indices, delta: [0, 0], dragActive: false,
       selectedConnection: selected?.connection ? selected.id : null,
       selectedElements: selected ? { [selected.id]: true } : undefined,
       reconnect: null, zoom: pose.zoom, revision: revision.get(),
@@ -152,7 +129,8 @@ function EngineCanvas({ engine, initialCamera = defaultCamera, sceneOptions, onS
     onDeactivate: ({ x, y, canceled }) => {
       'worklet';
       if (canceled || pinch.get()) return;
-      const { camera: pose, content } = frame.get();
+      const { camera: pose, content, ready } = frame.get();
+      if (ready === false) return;
       const node = hitSdkScene(content, [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom]);
       selection.set(node ? { id: node.id, generation: node.elementGeneration,
         documentGeneration: content.scene.stamp.documentGeneration } : null);

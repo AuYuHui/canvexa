@@ -122,6 +122,7 @@ export type RunningTransition = ({ readonly target: TransformTransition } | {
 
 export interface InteractionState {
   readonly scene: SdkScene;
+  readonly bootstrapping?: true;
   readonly drag: DragQueue;
   readonly moved: MovedNodes;
   readonly selection: readonly SelectionTarget[];

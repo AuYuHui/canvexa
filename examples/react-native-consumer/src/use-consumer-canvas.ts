@@ -15,14 +15,14 @@ import { applyNativeLevel, NativeControls, nativeControlsAdapter, nativeControls
 import { RichTextInput, richTextAdapter, richTextExample } from './rich-text';
 import {
   canPreview, hitSdkScene, movedNodes, NativeScreenInputHost, noMovedNodes, prepareCanvasScene,
-  prepareCanvasTextSelection, prepareUiHitProgram, type CanvasControlAction, type CanvasGraphiteFrame,
+  prepareCanvasTextSelection, prepareUiHitProgram, useSceneHandoffMailbox, type CanvasControlAction, type CanvasGraphiteFrame,
   type CanvasTextSelectionLayout, type CanvasToolbarTarget, type NativePanelCommand,
   type NativePanelRoute, type NativeScreenEdit, type NativeScreenInputEvent, type NativeScreenPanelEdit,
   type SdkScene, type UiHitFailure,
 } from '@canvexa/react-native';
 import {
   acceptsReconnect, acknowledgeDefinitionInstallation, carryUiHitPrograms, consumeDelivery, dragOffset,
-  emptyDragQueue, nearestReconnectPort, nextDragCommand, previewCanvasConnection, reconnectAutoPan,
+  emptyCanvasScene, emptyDragQueue, nearestReconnectPort, nextDragCommand, previewCanvasConnection, reconnectAutoPan, SceneHandoff,
   sameCanvasSceneStamp, type CanvasTouchSession, type ConnectPreview, type Delivery,
   type PreparedDefinitionInstallation, type SceneConnectionPort,
 } from '@canvexa/react-native/interaction';
@@ -106,7 +106,7 @@ function makeFixture() {
 export function useConsumerCanvas(width: number) {
   const [{ engine, nativeHost }] = useState(makeFixture);
   const [published, setPublished] = useState(() => ({ document: engine.document, scene: engine.scene }));
-  const [initial] = useState(() => prepareCanvasScene(engine, { selectionTools: true }));
+  const [initialStamp] = useState(() => engine.scene.stamp);
   const [status, setStatus] = useState('Ready');
   const [selected, setSelected] = useState<string | undefined>();
   const [routeEditing, setRouteEditing] = useState(false);
@@ -123,15 +123,43 @@ export function useConsumerCanvas(width: number) {
   const previousWidth = useRef(width);
   const viewport: Point = [width, width * worldHeight / worldWidth];
   const camera = useSharedValue<CameraPose>(boundCamera({ x: 0, y: 0, zoom: width / worldWidth }, viewport));
-  const state = useSharedValue<FrameState>({ scene: initial, drag: emptyDragQueue, moved: noMovedNodes, locked: false, revision: 0,
+  const state = useSharedValue<FrameState>({ scene: emptyCanvasScene(initialStamp), bootstrapping: true,
+    drag: emptyDragQueue, moved: noMovedNodes, locked: true, revision: 0,
     tool: null, toolSequence: 0, holdSequence: 0, extensionRevision: engine.extensionRevision,
     selectedConnection: null, editingRoute: null, reconnect: null, reconnectSequence: 0, connectSequence: 0 });
   const authorUpdates = useSharedValue<AuthorUpdate | null>(null);
+  const { slot: firstPublication, send: sendFirst, close: closeFirst } = useSceneHandoffMailbox<AuthorUpdate>();
+  const [startup] = useState(() => new SceneHandoff<AuthorUpdate>(sendFirst, undefined, {
+    acknowledgeMs: 700, recoveryMs: 1500, query: () => {}, retry: sendFirst,
+    stalled: () => setStatus('Initial canvas installation timed out'),
+    failed: (_, stage, error) => setStatus(`${stage}: ${String(error)}`),
+    preparationFailed: (error) => setStatus(String(error)),
+  }));
+  const acknowledgeStartup = useCallback((serial: number) => { startup.consume(serial); }, [startup]);
+  const startupLifetime = useRef({ epoch: 0 });
   const definitionRequest = useSharedValue(0);
   const installedDefinition = useSharedValue<DefinitionInstallation | null>(null);
   const hitFaults = useSharedValue<readonly UiHitFailure[]>([]);
   const touchSession = useSharedValue<CanvasTouchSession | null>(null);
   const capturedTouch = useSharedValue<CapturedCanvasTouch | null>(null);
+
+  useEffect(() => {
+    const lifetime = startupLifetime.current;
+    const epoch = ++lifetime.epoch;
+    if (!startup.stats.sent) startup.publishLatest(() => ({ kind: 'publish', scene: prepareCanvasScene(engine, { selectionTools: true }),
+      tool: engine.activeTool, extensionRevision: engine.extensionRevision }));
+    return () => queueMicrotask(() => {
+      if (lifetime.epoch !== epoch) return;
+      startup.close();
+      closeFirst();
+      authorUpdates.set(null);
+      scheduleOnUI(() => {
+        'worklet';
+        const current = state.get();
+        state.set({ ...current, scene: emptyCanvasScene(initialStamp), bootstrapping: true, locked: true });
+      });
+    });
+  }, [authorUpdates, closeFirst, engine, initialStamp, startup, state]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
@@ -408,10 +436,19 @@ export function useConsumerCanvas(width: number) {
     if (command) scheduleOnRN(commitDrag, command);
   };
 
-  useAnimatedReaction(() => authorUpdates.get(), (update, previous) => {
+  useAnimatedReaction(() => ({ update: authorUpdates.get(), initial: firstPublication.get() }), ({ update: latest, initial }) => {
     'worklet';
-    if (!update || update === previous) return;
+    const update = latest ?? initial?.value;
+    if (!update) return;
+    if (latest) authorUpdates.set(null);
     const current = state.get();
+    if (initial) {
+      firstPublication.set(null);
+      if (!latest && !current.bootstrapping) {
+        scheduleOnRN(acknowledgeStartup, initial.serial);
+        return;
+      }
+    }
     let scene: SdkScene;
     let delivery: Delivery | undefined;
     if (update.kind === 'activate-definition') {
@@ -446,7 +483,7 @@ export function useConsumerCanvas(width: number) {
       && current.scene.nodes.some(({ id, elementGeneration }) => id === routeTarget.id && elementGeneration === routeTarget.elementGeneration)
       ? routeTarget.id : null;
     const textLayout = update.kind === 'publish' && update.textLayout?.elementId === selected ? update.textLayout : undefined;
-    dispatch({ ...current, scene, drag, moved, selected, selectedConnection, editingRoute, routeDrag: undefined, textLayout, textRange: undefined,
+    dispatch({ ...current, bootstrapping: undefined, scene, drag, moved, selected, selectedConnection, editingRoute, routeDrag: undefined, textLayout, textRange: undefined,
       reconnect: null, connecting: undefined, locked: false, revision: current.revision + 1,
       reconnectSequence: scene.stamp.documentGeneration === base.documentGeneration ? current.reconnectSequence : 0,
       connectSequence: scene.stamp.documentGeneration === base.documentGeneration ? current.connectSequence : 0,
@@ -454,6 +491,7 @@ export function useConsumerCanvas(width: number) {
       extensionRevision: update.kind === 'publish' ? update.extensionRevision : current.extensionRevision,
       toolSequence: scene.stamp.documentGeneration === base.documentGeneration ? current.toolSequence : 0,
       holdSequence: scene.stamp.documentGeneration === base.documentGeneration ? current.holdSequence : 0 });
+    if (initial) scheduleOnRN(acknowledgeStartup, initial.serial);
     if (update.kind === 'activate-definition') scheduleOnRN(reportDefinition, update.request, update.installId, scene.stamp.registryRevision);
     if (update.kind === 'publish' && update.completedEdit !== undefined) {
       scheduleOnRN(retireEditor, update.completedEdit, scene.stamp.sceneRevision);
@@ -483,7 +521,8 @@ export function useConsumerCanvas(width: number) {
 
   const frame = useDerivedValue<CanvasGraphiteFrame>(() => {
     const pose = camera.get();
-    return { camera: pose, content: content(state.get(), pose.zoom) };
+    const current = state.get();
+    return { camera: pose, content: content(current, pose.zoom), ...(current.bootstrapping ? { ready: false as const } : {}) };
   });
   const reportCamera = useCallback((action: CanvasControlAction, pose: CameraPose) => {
     setStatus(action === 'fit-all' ? 'Fitted all' : action === 'fit-selection' ? 'Fitted selection' : 'Camera zoomed');

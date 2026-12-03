@@ -208,6 +208,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
     if (rasterPressure) observeProjection(frame, observed);
   }, [observeLod, observeProjection, rasterPressure, sampleB03]);
   useEffect(() => {
+    if (!prepareMs) return;
     if (hasImageLoad) console.info(`[Canvexa ${imageProfile}]`, JSON.stringify({ event: 'prepared', seedMs, prepareMs, elements: B03_ELEMENT_COUNT }));
     if (isB04) console.info('[Canvexa B04]', JSON.stringify({ event: 'prepared', seedMs, prepareMs, elements: B04_ELEMENT_COUNT }));
     if (isB05) console.info('[Canvexa B05]', JSON.stringify({ event: 'prepared', seedMs, prepareMs,

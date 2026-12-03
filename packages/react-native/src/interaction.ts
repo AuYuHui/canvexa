@@ -2,7 +2,7 @@ export { acknowledgeDefinitionInstallation, type PreparedDefinitionInstallation 
 export { carryUiHitPrograms } from './ui-hit-runtime.js';
 export { SceneHandoff, type SceneHandoffEnvelope, type SceneHandoffRecovery } from './scene-handoff.js';
 export { applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canvasNodeTransformGuard, canvasSceneDeltaExpired, prepareCanvasSceneDelta,
-  sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
+  canActivateCanvasScene, emptyCanvasScene, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
 export { measureCanvasScenePayload } from './scene-payload.js';
 export { NativeTextRoute } from './native-text-route.js';
 export { NativePanelRoute, type NativePanelCommand } from './native-panel-route.js';

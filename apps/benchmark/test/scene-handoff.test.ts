@@ -3,6 +3,23 @@ import { SceneHandoff, type SceneHandoffEnvelope } from '@canvexa/react-native/i
 import { expect, test, vi } from 'vitest';
 import { B07_ORIGIN, B07_WRITES, performB07Write } from '../src/probes/b07';
 
+test('discards a failed preparation and allows a later candidate to install', () => {
+  const send = vi.fn();
+  const preparationFailed = vi.fn();
+  const handoff = new SceneHandoff<number>(send, undefined, {
+    acknowledgeMs: 70, recoveryMs: 150, query: vi.fn(), retry: vi.fn(), stalled: vi.fn(), preparationFailed,
+  });
+  const rejected = new Error('invalid prepared scene');
+  handoff.publishOrdered(1);
+  handoff.publishLatest(() => { throw rejected; });
+  handoff.consume(1);
+  expect(preparationFailed).toHaveBeenCalledExactlyOnceWith(rejected);
+  expect(handoff.stats).toMatchObject({ awaitingUI: 0, deferredRefresh: 0 });
+  handoff.publishLatest(() => 3);
+  expect(send).toHaveBeenLastCalledWith({ serial: 2, value: 3 });
+  handoff.close();
+});
+
 test('prepares only the newest deferred snapshot while an older copy awaits consumption', () => {
   const sent: SceneHandoffEnvelope<number>[] = [];
   const handoff = new SceneHandoff<number>((envelope) => { sent.push(envelope); });

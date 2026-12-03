@@ -1,4 +1,5 @@
 export { CanvasView, type CanvasViewProps, type CanvasViewEngineProps } from './canvas-view.js';
+export { useSceneHandoffMailbox } from './scene-handoff-mailbox.js';
 export { type CanvasResourceSample } from './canvas-resource-sample.js';
 export { useCanvasGpuGeneration, activeGraphiteDevice } from './graphite-device.js';
 export { describeCanvasContent, drawCanvasPasses, scheduleCanvasFrame, type CanvasFramePlan } from './render-scheduler.js';

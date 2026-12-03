@@ -42,6 +42,20 @@ export function sameCanvasSceneStamp(a: SceneStamp, b: SceneStamp): boolean {
   return sameScope(a, b) && a.documentRevision === b.documentRevision && a.sceneRevision === b.sceneRevision;
 }
 
+export function emptyCanvasScene(stamp: SceneStamp): SdkScene {
+  'worklet';
+  return { stamp, nodes: [], reconnectPorts: [], hasVisualRegions: false };
+}
+
+/** A complete replacement may change document scope, but no version in its current scope may regress. */
+export function canActivateCanvasScene(previous: SceneStamp, candidate: SceneStamp): boolean {
+  'worklet';
+  if (candidate.documentGeneration !== previous.documentGeneration) return candidate.documentGeneration > previous.documentGeneration;
+  return candidate.documentId === previous.documentId && candidate.documentRevision >= previous.documentRevision
+    && candidate.sceneRevision >= previous.sceneRevision && candidate.registryRevision >= previous.registryRevision
+    && candidate.metricsRevision >= previous.metricsRevision;
+}
+
 function sameNumbers(a: readonly number[] | null | undefined, b: readonly number[] | null | undefined): boolean {
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;

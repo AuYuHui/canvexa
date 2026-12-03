@@ -637,11 +637,13 @@ export function useSdkGestures({
   const frame = useDerivedValue<Frame>(() => {
     const { x, y, zoom } = camera.get();
     const level = grid.get();
-    const content = renderFrame(state.get(), zoom);
+    const current = state.get();
+    const content = renderFrame(current, zoom);
     const viewport: Rect | undefined = indexViewport || content.snapGuides
       ? [(-x - 2) / zoom, (-y - 2) / zoom, (width + 4) / zoom, (fit * WORLD_HEIGHT + 4) / zoom] : undefined;
     return {
       x, y, scale: zoom, connector: 0, measuring: false, ink: EMPTY_INK, inkRevision: 0,
+      sdkBootstrapping: current.bootstrapping,
       grid: level ? { worldSpacing: level.worldSpacing, pixelRatio } : undefined,
       sdkContent: { ...content, imageAtlas: atlas.get(), viewport, imageDensityScale: indexViewport ? zoom * pixelRatio : undefined },
     };

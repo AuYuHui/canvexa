@@ -3,6 +3,7 @@ import {
   type Point, type PreparedDefinitionUpdate,
 } from '@canvexa/core';
 import { exampleCardVariants } from '@canvexa/example-card';
+import { useSceneHandoffMailbox } from '@canvexa/react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PixelRatio } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
@@ -15,8 +16,8 @@ import type { SdkFrameSample } from './hosts/graphite-host';
 import { useSdkCamera } from './sdk-camera';
 import {
   acknowledgeDefinitionInstallation, consumeDelivery, dragOffset, emptyDragQueue, nextDragCommand,
-  applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canvasSceneDeltaExpired, sameCanvasSceneStamp, type ImageCacheLimits,
-  type SceneHandoffEnvelope,
+  applyCanvasSceneDelta, CANVAS_SCENE_DELTA_LIMITS, canActivateCanvasScene, canvasSceneDeltaExpired, emptyCanvasScene,
+  sameCanvasSceneStamp, type ImageCacheLimits,
 } from '@canvexa/react-native/interaction';
 import { gridLevel } from './sdk-grid';
 import {
@@ -31,10 +32,11 @@ import { useSdkAuthorActions } from './use-sdk-author-actions';
 import { useSdkGestures } from './use-sdk-gestures';
 import { useSdkCommands } from './use-sdk-commands';
 
-function initialInteractionState(scene: SdkScene): InteractionState {
+function initialInteractionState(stamp: SdkScene['stamp']): InteractionState {
   return {
-    scene, drag: emptyDragQueue, moved: noMovedNodes, selection: [], groupScope: null, tool: 'point', layout: null,
-    reconnect: null, reconnectSequence: 0, revision: 0, locked: false, halted: false,
+    scene: emptyCanvasScene(stamp), bootstrapping: true, drag: emptyDragQueue, moved: noMovedNodes,
+    selection: [], groupScope: null, tool: 'point', layout: null,
+    reconnect: null, reconnectSequence: 0, revision: 0, locked: true, halted: false,
   };
 }
 
@@ -56,13 +58,9 @@ export function useSdkInteraction(
         console.info('[Canvexa composite]', JSON.stringify({ event: 'prepared-scene', documentRevision, sceneRevision, ...counts }));
       }
     }, paragraphFonts), [engine, tile, indexViewport, paragraphFonts, selectionTools, topologyFixture, topologyProfile]);
-  const [{ scene: initial, prepareMs, cache }] = useState(() => {
-    const start = performance.now();
-    const cache: SdkPreparationCache = { pictures: new Map(), strokes: new Map() };
-    const scene = prepareWithCache(cache);
-    return { scene, prepareMs: performance.now() - start, cache };
-  });
-  const preparationCache = useRef(cache);
+  const [initialStamp] = useState(() => engine.scene.stamp);
+  const [prepareMs, setPrepareMs] = useState(0);
+  const preparationCache = useRef<SdkPreparationCache>({ pictures: new Map(), strokes: new Map() });
   const prepare = useCallback(() => prepareWithCache(preparationCache.current), [prepareWithCache]);
   const [document, setDocument] = useState(engine.document);
   const { atlas, status: imageStatus, requestOriginals, pinImages } = useSdkImages(engine, document, tile, imageBudgets);
@@ -95,12 +93,12 @@ export function useSdkInteraction(
 
   const pinch = useSharedValue<{ readonly scale: number; readonly focus: Point } | null>(null);
 
-  const state = useSharedValue(initialInteractionState(initial));
-  const publication = useSharedValue<SceneHandoffEnvelope<AuthorWireMessage> | null>(null);
+  const state = useSharedValue(() => initialInteractionState(initialStamp));
+  const { slot: publication, send: sendPublication, close: closeMailbox } = useSceneHandoffMailbox<AuthorWireMessage>();
   const acknowledgementProbe = useSharedValue(0);
   const transportStalled = useSharedValue(false);
   const [{ handoff, consume: consumePublication, recover: recoverPublication, close: closePublications }] = useState(() =>
-    createAuthorHandoff(initial, engine, (update) => publication.set(update), (serial) => acknowledgementProbe.set(serial), (stalled) => {
+    createAuthorHandoff(null, engine, sendPublication, (serial) => acknowledgementProbe.set(serial), (stalled) => {
       transportStalled.set(stalled);
       setStatus((previous) => stalled ? sceneStalledStatus : previous === sceneStalledStatus ? '' : previous);
     }));
@@ -125,24 +123,29 @@ export function useSdkInteraction(
   }, [handoff]);
 
   const lifetime = useRef({ epoch: 0 });
-  const sceneStamp = initial.stamp;
   useEffect(() => {
     const scope = lifetime.current;
     const epoch = ++scope.epoch;
+    if (!handoff.stats.sent) handoff.publishLatest(() => {
+      const start = performance.now();
+      const scene = prepare();
+      setPrepareMs(performance.now() - start);
+      return { kind: 'replace', scene, retainEditor: false };
+    });
     return () => {
       // A development remount can reuse the same React state and transport.
       queueMicrotask(() => {
         if (epoch !== scope.epoch) return;
         if (pressureTimer.current !== undefined) clearTimeout(pressureTimer.current);
         closePublications();
-        publication.set(null);
+        closeMailbox();
         consumedPublication.set(null);
         installedDefinition.set(null);
         preparationCache.current = { pictures: new Map(), strokes: new Map() };
-        state.set(initialInteractionState({ stamp: sceneStamp, nodes: [], reconnectPorts: [], hasVisualRegions: false }));
+        state.set(initialInteractionState(initialStamp));
       });
     };
-  }, [closePublications, consumedPublication, installedDefinition, publication, sceneStamp, state]);
+  }, [closeMailbox, closePublications, consumedPublication, handoff, initialStamp, installedDefinition, prepare, state]);
 
   const runProjectionBurst = useCallback((probe: ProjectionProbe) => {
     const expireDelta = probe === 'expired-delta';
@@ -416,8 +419,7 @@ export function useSdkInteraction(
         }
         const { documentGeneration, sceneRevision } = update.scene.stamp;
         const currentStamp = before.scene.stamp;
-        if (documentGeneration < currentStamp.documentGeneration
-          || (documentGeneration === currentStamp.documentGeneration && sceneRevision < currentStamp.sceneRevision)) return;
+        if (!canActivateCanvasScene(currentStamp, update.scene.stamp)) return;
         if (update.kind === 'reconnect' && (before.reconnect?.sequence !== update.receipt.sequence
           || update.receipt.documentGeneration !== currentStamp.documentGeneration)) return;
         const changed = documentGeneration !== currentStamp.documentGeneration || sceneRevision !== currentStamp.sceneRevision;
