@@ -1,21 +1,33 @@
+import { prepareCanvasPaste } from './canvas-fragment.js';
 import { sameEndpoint } from './connector.js';
-import { draftCommands, finishDocument, isConnector, makeDraft, migrateDocument, readDocument, type Draft } from './document.js';
+import { normalizeConnectorRoute, type ConnectorRouteDefinition } from './connector-route.js';
+import { PREPARED_DEFINITION_ABI, sameRuntimeHit, type DefinitionInstallReceipt, type PreparedDefinitionUpdate } from './definition-install.js';
+import { draftCommands, elementLocks, elementsHiddenByCollapse, finishDocument, isConnector, makeDraft, migrateDocument, readDocument, type Draft } from './document.js';
+import { CanvasExtensions, type CanvasInputRouteDefinition, type CanvasToolDefinition, type CanvasToolGesture, type CanvasToolTap,
+  type ExtensionCommandDefinition, type ExtensionCommandReceipt, type ExtensionCommandRequest } from './extensions.js';
 import { applyHistory, changeSet, History } from './history.js';
 import { equalTransform, identity, invert, point } from './math.js';
+import { matchesNativeInput, normalizeNativeInputAdapter, type NativeInputAdapterManifest } from './native-input.js';
+import { assertPathControlProjection, planPathControlEdit, type PathControlCommand } from './path-edit.js';
 import { builtInDefinitions, endpoint, prepareDefinition, type Definitions } from './registry.js';
 import { connectedIds, projectScene } from './scene.js';
+import { planSelectionArrangement, SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selection-arrangement.js';
 import { TextEditSession } from './text-edit.js';
 import type {
-  CanvasDocument, CommandIdentity, Commit, ElementDefinition, ElementMeasurement, JsonValue, ReconnectCommand, ReconnectReceipt,
+  CanvasDocument, CanvasDocumentSnapshot, CommandIdentity, Commit, CompositeElementDefinition, ElementDefinition, ElementMeasurement,
+  ConnectCommand, ConnectConstraint, ConnectPort, ConnectReceipt,
+  DuplicateResult, JsonValue, Point, ReconnectCommand, ReconnectReceipt,
   ScenePublication, SceneSnapshot, SceneStamp, Transaction, TransformCommand, TransformGuard, TransformReceipt,
 } from './types.js';
 import { CanvasError, check, id, integer, isJsonObject, isObject } from './validation.js';
+import { hitAffineRect, hitAffineShape, isScenePointVisible, singleShape } from './view.js';
 
 interface EngineState {
   document: CanvasDocument;
   scene: SceneSnapshot;
   generations: ReadonlyMap<string, number>;
   measurements: ReadonlyMap<string, ElementMeasurement>;
+  elementGeneration: number;
 }
 
 interface BuildOptions {
@@ -23,14 +35,27 @@ interface BuildOptions {
   prune?: boolean;
   keepDocument?: boolean;
   measurements?: ReadonlyMap<string, ElementMeasurement>;
+  regenerate?: ReadonlySet<string>;
+  connectorRoutes?: ReadonlyMap<string, ConnectorRouteDefinition>;
+}
+
+interface DefinitionCandidate {
+  readonly handle: PreparedDefinitionUpdate;
+  readonly base: EngineState;
+  readonly state: EngineState;
+  readonly definitions: Map<string, ReturnType<typeof prepareDefinition>>;
+  readonly history: History;
+  readonly baseUndo: History['undo'];
+  readonly baseRedo: History['redo'];
 }
 
 interface Origin {
-  kind: 'transform' | 'reconnect';
+  kind: 'transform' | 'connect' | 'reconnect' | 'extension';
   lastSequence: number;
-  pending: Map<number, TransformReceipt | ReconnectReceipt>;
+  pending: Map<number, EngineReceipt>;
 }
 
+type EngineReceipt = TransformReceipt | ConnectReceipt | ReconnectReceipt | ExtensionCommandReceipt;
 const MAX_ORIGINS = 16;
 const MAX_PENDING_RECEIPTS = 64;
 
@@ -44,14 +69,46 @@ function sameGuard(a: TransformGuard, b: TransformGuard) {
     });
 }
 
+function captureGuard({ document, scene }: EngineState, id: string): TransformGuard {
+  const first = document.elements[id];
+  const prepared = scene.elements[id];
+  check(!prepared?.locked && !prepared?.hasLockedDescendant, 'ELEMENT_LOCKED', 'Element cannot move while its subtree is locked');
+  check(first && !isConnector(first) && prepared.status === 'ready' && !prepared.hiddenByCollapse,
+    'UNAVAILABLE_TARGET', 'Element cannot start a transform');
+  check(!prepared.layoutDragDisabled, 'LAYOUT_DRAG_DISABLED', 'The parent flow disables ordinary dragging for this item');
+  const { documentId, documentGeneration, documentRevision, registryRevision, metricsRevision } = scene.stamp;
+  const chain: TransformGuard['chain'][number][] = [];
+  let record: CanvasDocument['elements'][string] | undefined = first;
+  while (record) {
+    const element = scene.elements[record.id];
+    const geometry: unknown[] = element.clip || element.opacity !== undefined
+      ? [element.bounds, element.ports, element.clip ?? null, element.opacity ?? 1] : [element.bounds, element.ports];
+    if (element.clipShape || record.collapsed) geometry.push({ clipShape: element.clipShape, collapsed: record.collapsed });
+    chain.push(Object.freeze({
+      id: record.id, elementGeneration: element.elementGeneration, transform: record.transform,
+      geometryKey: JSON.stringify(record.layout || element.layoutMatrix
+        ? [...geometry, record.layout, element.layoutMatrix, element.layoutDragDisabled ?? false] : geometry),
+    }));
+    record = record.parentId === null ? undefined : document.elements[record.parentId];
+  }
+  return Object.freeze({
+    documentId, documentGeneration, documentRevision, registryRevision, metricsRevision, chain: Object.freeze(chain),
+  });
+}
+
 export class CanvasEngine {
   #state: EngineState;
+  readonly #documentObservers = new Set<(snapshot: CanvasDocumentSnapshot) => void>();
+  readonly #extensions = new CanvasExtensions();
   #definitions = builtInDefinitions();
+  #connectorRoutes = new Map<string, ConnectorRouteDefinition>();
   #builtInTypes = new Set(this.#definitions.keys());
+  readonly #nativeInputAdapters = new Map<string, NativeInputAdapterManifest>();
   #history = new History();
   #origins = new Map<string, Origin>();
   #pendingReceipts = 0;
-  #elementGeneration = 0;
+  #definitionInstallId = 0;
+  #definitionCandidate: DefinitionCandidate | undefined;
   #routeEpoch = 0;
   #textEdit: TextEditSession | undefined;
   #busy = false;
@@ -68,6 +125,37 @@ export class CanvasEngine {
   get scene(): SceneSnapshot { return this.#state.scene; }
   get canUndo(): boolean { return this.#history.undo !== undefined; }
   get canRedo(): boolean { return this.#history.redo !== undefined; }
+  get activeTool() { return this.#extensions.activeTool; }
+  get extensionRevision(): number { return this.#extensions.revision; }
+
+  getConnectorRoute(key: string): ConnectorRouteDefinition | undefined {
+    return this.#connectorRoutes.get(key);
+  }
+
+  registerConnectorRoute(definition: ConnectorRouteDefinition): void {
+    this.#exclusive(() => {
+      const checked = normalizeConnectorRoute(definition);
+      check(!this.#connectorRoutes.has(checked.key), 'DUPLICATE_CONNECTOR_ROUTE', 'Connector route is already registered');
+      this.#installConnectorRoutes(new Map(this.#connectorRoutes).set(checked.key, checked));
+    });
+  }
+
+  unregisterConnectorRoute(key: string): void {
+    this.#exclusive(() => {
+      const routes = new Map(this.#connectorRoutes);
+      check(routes.delete(key), 'UNKNOWN_CONNECTOR_ROUTE', 'Connector route is not registered');
+      this.#installConnectorRoutes(routes);
+    });
+  }
+
+  #installConnectorRoutes(routes: Map<string, ConnectorRouteDefinition>): void {
+    const stamp = this.scene.stamp;
+    const next = Object.freeze({ ...stamp, registryRevision: stamp.registryRevision + 1, sceneRevision: stamp.sceneRevision + 1 });
+    this.#state = this.#buildState(makeDraft(this.document), next, this.#definitions, { keepDocument: true, connectorRoutes: routes });
+    this.#connectorRoutes = routes;
+  }
+
+  hasTool(key: string): boolean { return this.#extensions.hasTool(key); }
 
   /** Connector IDs in scene order, including persisted connections waiting for a port definition. */
   getConnections(elementId: string, portId?: string): readonly string[] {
@@ -76,6 +164,107 @@ export class CanvasEngine {
 
   transaction(label: string, run: (transaction: Transaction) => void): Commit | null {
     return this.#exclusive(() => this.#write(label, run));
+  }
+
+  commitPathControl(command: PathControlCommand): Commit | null {
+    return this.#exclusive(() => {
+      const edit = planPathControlEdit(this, command);
+      if (!edit) return null;
+      const { id } = command;
+      const before = this.scene;
+      return this.#write('Move path control point', (tx) => tx.setProps(id, edit.nextProps),
+        edit.control ? (scene) => assertPathControlProjection(id, before, scene, edit.preview) : undefined);
+    });
+  }
+
+  /** Arrange independent selection roots in world space as one undoable edit. */
+  arrangeSelection(elementIds: readonly string[], operation: SelectionArrangement, expected?: SceneStamp): Commit | null {
+    return this.#exclusive(() => {
+      const { stamp } = this.scene;
+      if (expected) check((Object.keys(stamp) as (keyof SceneStamp)[]).every((key) => stamp[key] === expected[key]),
+        'ARRANGEMENT_CONFLICT', 'Scene changed before arranging the selection');
+      const changes = planSelectionArrangement(this.scene, elementIds, operation);
+      return this.#write(SELECTION_ARRANGEMENT_LABELS[operation], (tx) => {
+        for (const { id, delta: [dx, dy] } of changes) {
+          if (Math.abs(dx) > 1e-9 || Math.abs(dy) > 1e-9) tx.transformSelection([id], [1, 0, 0, 1, dx, dy]);
+        }
+      });
+    });
+  }
+
+  registerCommand<P extends JsonValue>(definition: ExtensionCommandDefinition<P>): void {
+    this.#exclusive(() => this.#extensions.registerCommand(definition));
+  }
+
+  registerInputRoute(definition: CanvasInputRouteDefinition): void {
+    this.#exclusive(() => {
+      check(this.#definitions.has(definition.targetType), 'UNKNOWN_TYPE', 'Input route targets an unregistered element type');
+      this.#extensions.registerRoute(definition);
+    });
+  }
+
+  registerTool(definition: CanvasToolDefinition): void {
+    this.#exclusive(() => this.#extensions.registerTool(definition));
+  }
+
+  unregisterCommand(key: string): void { this.#exclusive(() => this.#extensions.unregisterCommand(key)); }
+  unregisterInputRoute(key: string): void { this.#exclusive(() => this.#extensions.unregisterRoute(key)); }
+  unregisterTool(key: string): void { this.#exclusive(() => this.#extensions.unregisterTool(key)); }
+
+  selectTool(key: string | null) {
+    return this.#exclusive(() => this.#extensions.selectTool(key));
+  }
+
+  dispatchCommand(request: ExtensionCommandRequest): ExtensionCommandReceipt {
+    check(isObject(request) && isObject(request.base), 'INVALID_COMMAND', 'Expected an extension command and Scene baseline');
+    return this.#dispatchExtension(request, () => [request.key, request.args]);
+  }
+
+  dispatchToolTap(request: CanvasToolTap): ExtensionCommandReceipt {
+    return this.dispatchToolGesture({ ...request, gesture: 'tap' });
+  }
+
+  dispatchToolGesture(request: CanvasToolGesture): ExtensionCommandReceipt {
+    check(isObject(request) && isObject(request.base) && isObject(request.tool),
+      'INVALID_COMMAND', 'Expected a tool gesture and Scene baseline');
+    return this.#dispatchExtension(request, () => {
+      const route = this.#extensions.resolveToolRoute(request.tool);
+      check(request.gesture === route.gesture, 'GESTURE_ROUTE_MISMATCH', 'Gesture does not match the active tool route');
+      id(request.elementId, 'route target ID');
+      const element = this.scene.elements[request.elementId];
+      const record = this.document.elements[request.elementId];
+      const tap = point(request.point, 'tool gesture point');
+      check(record?.type === route.targetType && element?.status === 'ready'
+        && element.elementGeneration === request.elementGeneration && element.bounds && element.worldBounds
+        && isScenePointVisible(this.scene, request.elementId, tap),
+      'UNAVAILABLE_TOOL_TARGET', 'Tool target is outside the active route');
+      const shape = singleShape(element.draw);
+      check(shape ? hitAffineShape(shape, element.worldBounds, element.worldMatrix, ...tap)
+        : hitAffineRect(element.bounds, element.worldBounds, element.worldMatrix, ...tap),
+      'UNAVAILABLE_TOOL_TARGET', 'Tool target is outside the active route');
+      return [route.commandKey, { elementId: request.elementId, elementGeneration: request.elementGeneration, point: tap }];
+    });
+  }
+
+  #dispatchExtension(
+    { originId, sequence, base, extensionRevision }: Pick<ExtensionCommandRequest, 'originId' | 'sequence' | 'base' | 'extensionRevision'>,
+    resolve: () => readonly [key: string, args: JsonValue],
+  ): ExtensionCommandReceipt {
+    const receipt = this.#receiveCommand('extension', originId, sequence, base, (identityFields) => {
+      const { stamp } = this.scene;
+      check(base.sceneRevision === stamp.sceneRevision && base.documentRevision === stamp.documentRevision
+        && base.registryRevision === stamp.registryRevision && base.metricsRevision === stamp.metricsRevision,
+      'STALE_EXTENSION_SCENE', 'Extension request targets an earlier Scene');
+      const [key, args] = resolve();
+      check(extensionRevision === this.extensionRevision, 'STALE_EXTENSION_REGISTRY', 'Extension request targets an earlier registry');
+      id(key, 'extension command key');
+      const command = this.#extensions.command(key);
+      const context = Object.freeze({ document: this.document, scene: this.scene });
+      const commit = this.#write(command.label, (transaction) => command.run(transaction, args, context));
+      return Object.freeze({ ...identityFields, kind: 'extension', status: 'accepted', stamp: this.scene.stamp, commit });
+    });
+    check('kind' in receipt && receipt.kind === 'extension', 'INVALID_COMMAND', 'Origin belongs to another command type');
+    return receipt;
   }
 
   undo(): Commit | null {
@@ -87,6 +276,16 @@ export class CanvasEngine {
   }
 
   save(): string { return JSON.stringify(this.document); }
+
+  captureDocument(): CanvasDocumentSnapshot {
+    return Object.freeze({ document: this.document, documentGeneration: this.scene.stamp.documentGeneration });
+  }
+
+  /** Observe committed author documents, including replacement and definition migrations. */
+  subscribeDocument(observer: (snapshot: CanvasDocumentSnapshot) => void): () => void {
+    this.#documentObservers.add(observer);
+    return () => { this.#documentObservers.delete(observer); };
+  }
 
   replaceDocument(serialized: string): SceneSnapshot {
     return this.#exclusive(() => {
@@ -101,18 +300,63 @@ export class CanvasEngine {
       this.#history = new History();
       this.#origins.clear();
       this.#pendingReceipts = 0;
+      this.#extensions.selectTool(null);
       return this.scene;
     });
   }
 
-  register<P extends JsonValue>(definition: ElementDefinition<P>): void {
+  /** Paste a resolved fragment into the active document as one undoable transaction. */
+  pasteDocument(serialized: string, roots: readonly string[], offset: Point = [24, 24], expected = this.captureDocument()): DuplicateResult {
+    return this.#exclusive(() => {
+      check(this.document === expected.document && this.scene.stamp.documentGeneration === expected.documentGeneration,
+        'CLIPBOARD_CONFLICT', 'Document changed before paste');
+      const { id, revision, draft } = readDocument(serialized);
+      migrateDocument(draft, this.#definitions);
+      const prepared = prepareCanvasPaste(this.document, finishDocument(id, revision, draft), roots, offset);
+      this.#recordDraft('Paste selection', prepared.draft, false);
+      return prepared.result;
+    });
+  }
+
+  register<P extends JsonValue>(definition: ElementDefinition<P> | CompositeElementDefinition<P>): void {
     this.#exclusive(() => {
       id(definition.type, 'element type');
       check(!this.#definitions.has(definition.type), 'DUPLICATE_TYPE', 'Element type already registered');
       const next = new Map(this.#definitions);
-      next.set(definition.type, prepareDefinition(definition));
+      next.set(definition.type, this.#bindDefinition(definition));
       this.#updateDefinitions(next);
     });
+  }
+
+  registerNativeInputAdapter(manifest: NativeInputAdapterManifest): NativeInputAdapterManifest {
+    return this.#exclusive(() => {
+      const checked = normalizeNativeInputAdapter(manifest);
+      check(!this.#nativeInputAdapters.has(checked.adapterKey), 'DUPLICATE_NATIVE_ADAPTER', 'Native adapter key is already registered');
+      check(![...this.#nativeInputAdapters.values()].some(({ componentKey }) => componentKey === checked.componentKey),
+        'DUPLICATE_NATIVE_COMPONENT', 'Native component key is already registered');
+      this.#nativeInputAdapters.set(checked.adapterKey, checked);
+      return checked;
+    });
+  }
+
+  unregisterNativeInputAdapter(adapterKey: string): void {
+    this.#exclusive(() => {
+      check(!this.#definitionCandidate && ![...this.#definitions.values()].some(({ nativeInput }) => nativeInput?.inputAdapterKey === adapterKey),
+        'NATIVE_ADAPTER_IN_USE', 'Native adapter is referenced by an installed or pending definition');
+      check(this.#nativeInputAdapters.delete(adapterKey), 'UNKNOWN_NATIVE_ADAPTER', 'Native adapter is not registered');
+    });
+  }
+
+  getNativeInputAdapter(adapterKey: string): NativeInputAdapterManifest | undefined {
+    return this.#nativeInputAdapters.get(adapterKey);
+  }
+
+  #bindDefinition<P extends JsonValue>(definition: ElementDefinition<P> | CompositeElementDefinition<P>, installRuntime = false) {
+    const bound = prepareDefinition(definition, installRuntime);
+    const native = bound.nativeInput;
+    check(!native || matchesNativeInput(native, this.#nativeInputAdapters.get(native.inputAdapterKey)),
+      'UNSUPPORTED_NATIVE_REGION', 'Native component, adapter or region is unavailable');
+    return bound;
   }
 
   unregister(type: string): void {
@@ -122,6 +366,92 @@ export class CanvasEngine {
       const next = new Map(this.#definitions);
       next.delete(type);
       this.#updateDefinitions(next);
+    });
+  }
+
+  stageDefinitionUpdate<P extends JsonValue>(
+    definition: ElementDefinition<P> | CompositeElementDefinition<P>, definitionHash: string,
+  ): PreparedDefinitionUpdate {
+    return this.#exclusive(() => {
+      check(!this.#definitionCandidate, 'DEFINITION_INSTALL_BUSY', 'A definition update is already staged');
+      const { type, version } = definition;
+      const previous = this.#definitions.get(type);
+      check(previous && !this.#builtInTypes.has(type), 'DEFINITION_UPDATE_UNAVAILABLE', 'Expected a registered external type');
+      check(version >= previous.version, 'DEFINITION_VERSION', 'Definition schema cannot move backwards');
+      check(typeof definitionHash === 'string' && /^[a-f0-9]{64}$/.test(definitionHash),
+        'INVALID_DEFINITION_HASH', 'Expected the lowercase SHA-256 of the definition artifact');
+      const next = this.#bindDefinition(definition, true);
+      const definitions = new Map(this.#definitions);
+      definitions.set(type, next);
+      const base = this.#state;
+      const draft = makeDraft(base.document);
+      const migrated = new Map<CanvasDocument['elements'][string], CanvasDocument['elements'][string]>();
+      const migrate = (record: CanvasDocument['elements'][string]) => {
+        if (version === previous.version || record.type !== type || record.version >= version) return record;
+        const known = migrated.get(record);
+        if (known) return known;
+        check(next.migrate, 'MIGRATION_REQUIRED', 'Definition update requires a migration for ' + type);
+        const changed = Object.freeze({ ...record, version, props: next.migrate(record.props, record.version) });
+        migrated.set(record, changed);
+        return changed;
+      };
+      let documentChanged = false;
+      for (const [id, record] of Object.entries(draft.elements)) {
+        const changed = migrate(record);
+        draft.elements[id] = changed;
+        documentChanged ||= changed !== record;
+      }
+      const history = version > previous.version ? this.#history.rebaseElements(migrate) : this.#history;
+      const regenerate = new Set<string>();
+      for (const id of base.scene.order) {
+        const element = base.scene.elements[id];
+        if (draft.elements[id].type === type || (element.parentId !== null && regenerate.has(element.parentId))) regenerate.add(id);
+      }
+      for (const id of [...regenerate]) {
+        for (const connectorId of connectedIds(base.scene, id)) regenerate.add(connectorId);
+      }
+      const stamp: SceneStamp = Object.freeze({ ...base.scene.stamp, registryRevision: base.scene.stamp.registryRevision + 1,
+        sceneRevision: base.scene.stamp.sceneRevision + 1, documentRevision: base.scene.stamp.documentRevision + (documentChanged ? 1 : 0) });
+      const state = this.#buildState(draft, stamp, definitions, { keepDocument: !documentChanged, regenerate });
+      const manifest = Object.freeze({ installId: ++this.#definitionInstallId, type, schemaVersion: version,
+        definitionHash, abiVersion: PREPARED_DEFINITION_ABI, registryRevision: stamp.registryRevision,
+        ...(next.runtimeHit ? { runtimeHit: next.runtimeHit } : {}) });
+      const handle: PreparedDefinitionUpdate = Object.freeze({
+        manifest, base: base.scene.stamp, document: state.document, scene: state.scene,
+        getConnections: (elementId: string, portId?: string) => connectedIds(state.scene, elementId, portId),
+        captureTransform: (elementId: string) => captureGuard(state, elementId),
+      });
+      this.#definitionCandidate = { handle, base, state, definitions, history, baseUndo: this.#history.undo, baseRedo: this.#history.redo };
+      return handle;
+    });
+  }
+
+  activateDefinitionUpdate(handle: PreparedDefinitionUpdate, receipt: DefinitionInstallReceipt): SceneSnapshot {
+    return this.#exclusive(() => {
+      const candidate = this.#definitionCandidate;
+      check(candidate?.handle === handle, 'DEFINITION_INSTALL_STALE', 'Definition candidate is unavailable');
+      this.#definitionCandidate = undefined;
+      check(candidate.base === this.#state && candidate.baseUndo === this.#history.undo && candidate.baseRedo === this.#history.redo,
+        'DEFINITION_INSTALL_STALE', 'Document, history or Scene changed during installation');
+      const { manifest } = handle;
+      check(receipt?.runtime === 'ui' && receipt.installId === manifest.installId && receipt.type === manifest.type
+        && receipt.schemaVersion === manifest.schemaVersion && receipt.definitionHash === manifest.definitionHash
+        && receipt.abiVersion === manifest.abiVersion && receipt.registryRevision === manifest.registryRevision
+        && sameRuntimeHit(manifest.runtimeHit, receipt.runtimeHit),
+      'DEFINITION_INSTALL_REJECTED', 'UI did not acknowledge the prepared definition and ABI');
+      this.#definitions = candidate.definitions;
+      this.#history = candidate.history;
+      this.#state = candidate.state;
+      this.#textEdit?.suspend();
+      return this.scene;
+    });
+  }
+
+  discardDefinitionUpdate(handle: PreparedDefinitionUpdate): boolean {
+    return this.#exclusive(() => {
+      if (this.#definitionCandidate?.handle !== handle) return false;
+      this.#definitionCandidate = undefined;
+      return true;
     });
   }
 
@@ -156,36 +486,23 @@ export class CanvasEngine {
       check(this.#textEdit?.snapshot.state !== 'editing', 'ENGINE_BUSY', 'A text edit is already active');
       const element = this.document.elements[elementId];
       const prepared = this.scene.elements[elementId];
-      const property = element && this.#definitions.get(element.type)?.textProperty;
-      check(prepared?.status === 'ready' && property && isJsonObject(element.props)
+      check(!prepared?.locked && !prepared?.hasLockedDescendant, 'ELEMENT_LOCKED', 'Element cannot edit text while its subtree is locked');
+      const definition = element && this.#definitions.get(element.type);
+      const property = definition?.textProperty;
+      check(prepared?.status === 'ready' && !prepared.hiddenByCollapse && property && isJsonObject(element.props)
         && typeof element.props[property] === 'string', 'UNAVAILABLE_TARGET', 'Element has no editable text property');
+      const spanKey = definition.textSpansProperty;
       const session = new TextEditSession(this, {
         elementId, elementGeneration: prepared.elementGeneration, documentGeneration: this.scene.stamp.documentGeneration,
         registryRevision: this.scene.stamp.registryRevision, routeEpoch: ++this.#routeEpoch,
-      }, property, element.props[property]);
+      }, property, element.props[property], spanKey ? { key: spanKey, authored: element.props[spanKey] } : undefined);
       this.#textEdit = session;
       return session;
     });
   }
 
   captureTransform(id: string): TransformGuard {
-    const first = this.document.elements[id];
-    check(first && !isConnector(first) && this.scene.elements[id].status === 'ready',
-      'UNAVAILABLE_TARGET', 'Element cannot start a transform');
-    const { documentId, documentGeneration, documentRevision, registryRevision, metricsRevision } = this.scene.stamp;
-    const chain: TransformGuard['chain'][number][] = [];
-    let record: CanvasDocument['elements'][string] | undefined = first;
-    while (record) {
-      const element = this.scene.elements[record.id];
-      chain.push(Object.freeze({
-        id: record.id, elementGeneration: element.elementGeneration, transform: record.transform,
-        geometryKey: JSON.stringify([element.bounds, element.ports]),
-      }));
-      record = record.parentId === null ? undefined : this.document.elements[record.parentId];
-    }
-    return Object.freeze({
-      documentId, documentGeneration, documentRevision, registryRevision, metricsRevision, chain: Object.freeze(chain),
-    });
+    return captureGuard(this.#state, id);
   }
 
   commitTransform(command: TransformCommand): TransformReceipt {
@@ -219,19 +536,65 @@ export class CanvasEngine {
     return receipt;
   }
 
+  #connectEndpoint(port: ConnectPort): ConnectPort['endpoint'] {
+    check(isObject(port), 'INVALID_CONNECTION', 'Expected a port target');
+    const next = endpoint(port.endpoint);
+    check('elementId' in next, 'INVALID_CONNECTION', 'Expected a bound port');
+    const element = this.scene.elements[next.elementId];
+    check(!element?.locked, 'ELEMENT_LOCKED', 'Port owner is locked');
+    check(element?.status === 'ready' && !element.hiddenByCollapse && element.elementGeneration === port.elementGeneration
+      && element.ports.some(({ id, position }) => id === next.portId && isScenePointVisible(this.scene, element.id, position)),
+    'UNAVAILABLE_TARGET', 'The endpoint port is unavailable');
+    return next;
+  }
+
+  commitConnect(command: ConnectCommand, accepts?: ConnectConstraint): ConnectReceipt {
+    check(isObject(command) && isObject(command.base), 'INVALID_GUARD', 'Expected a connection command and scene stamp');
+    const { originId, sequence, base, connectorId } = command;
+    const receipt = this.#receiveCommand('connect', originId, sequence, base, (identityFields) => {
+      const current = this.scene.stamp;
+      check(base.sceneRevision === current.sceneRevision && base.documentRevision === current.documentRevision
+        && base.registryRevision === current.registryRevision && base.metricsRevision === current.metricsRevision,
+      'CONNECTION_CONFLICT', 'The connection scene has changed');
+      id(connectorId, 'connector ID');
+      const source = this.#connectEndpoint(command.source);
+      const target = this.#connectEndpoint(command.target);
+      if (accepts) {
+        let accepted;
+        try {
+          accepted = accepts(source, target, this.document);
+        } catch {
+          throw new CanvasError('CONNECTION_CONSTRAINT_FAILED', 'The connection constraint could not be evaluated');
+        }
+        check(accepted === true, 'CONNECTION_REJECTED', 'The connection violates a business constraint');
+      }
+      this.#write('Connect ' + connectorId, (tx) => tx.connect(connectorId, source, target), (scene) => {
+        check(scene.elements[connectorId]?.status === 'ready', 'UNAVAILABLE_TARGET', 'The new connector is not ready');
+      });
+      return Object.freeze({
+        ...identityFields, kind: 'connect', status: 'accepted', stamp: this.scene.stamp,
+        connectorId, elementGeneration: this.scene.elements[connectorId].elementGeneration, source, target,
+      });
+    });
+    check('kind' in receipt && receipt.kind === 'connect', 'INVALID_COMMAND', 'Origin belongs to another command type');
+    return receipt;
+  }
+
   commitReconnect(command: ReconnectCommand): ReconnectReceipt {
     check(isObject(command) && isObject(command.base), 'INVALID_GUARD', 'Expected a connection command and scene stamp');
     const { originId, sequence, base, connectorId, elementGeneration, side } = command;
     const receipt = this.#receiveCommand('reconnect', originId, sequence, base, (identityFields) => {
       check(base.sceneRevision === this.scene.stamp.sceneRevision, 'CONNECTION_CONFLICT', 'The connection scene has changed');
       const connector = this.scene.elements[connectorId];
-      check(connector?.connection && connector.status === 'ready' && connector.elementGeneration === elementGeneration,
+      check(!connector?.locked, 'ELEMENT_LOCKED', 'Connector is locked');
+      check(connector?.connection && connector.status === 'ready' && !connector.hiddenByCollapse && connector.elementGeneration === elementGeneration,
         'UNAVAILABLE_TARGET', 'Connector is unavailable');
       check(side === 'source' || side === 'target', 'INVALID_CONNECTION', 'Invalid connector endpoint side');
       const next = endpoint(command.next);
       if ('elementId' in next) {
         const element = this.scene.elements[next.elementId];
-        check(element?.status === 'ready' && !element.connection && element.ports.some(({ id }) => id === next.portId),
+        check(element?.status === 'ready' && !element.connection && element.ports.some(({ id, position }) =>
+          id === next.portId && isScenePointVisible(this.scene, element.id, position)),
           'UNAVAILABLE_TARGET', 'The endpoint port is unavailable');
       }
       this.#write('Reconnect ' + connectorId, (tx) => tx.reconnect(connectorId, side, next));
@@ -240,13 +603,17 @@ export class CanvasEngine {
         connectorId, elementGeneration, side, endpoint: next,
       });
     });
-    check('kind' in receipt, 'INVALID_COMMAND', 'Origin belongs to another command type');
+    check('kind' in receipt && receipt.kind === 'reconnect', 'INVALID_COMMAND', 'Origin belongs to another command type');
     return receipt;
   }
 
   acknowledgeTransform(identity: CommandIdentity): boolean { return this.#acknowledge('transform', identity); }
 
+  acknowledgeConnect(identity: CommandIdentity): boolean { return this.#acknowledge('connect', identity); }
+
   acknowledgeReconnect(identity: CommandIdentity): boolean { return this.#acknowledge('reconnect', identity); }
+
+  acknowledgeExtensionCommand(identity: CommandIdentity): boolean { return this.#acknowledge('extension', identity); }
 
   #acknowledge(kind: Origin['kind'], { originId, sequence, documentGeneration }: CommandIdentity): boolean {
     return this.#exclusive(() => {
@@ -260,34 +627,44 @@ export class CanvasEngine {
 
   getPublication(): ScenePublication {
     const coverage: ScenePublication['coverage'][number][] = [];
+    const connectCoverage: NonNullable<ScenePublication['connectCoverage']>[number][] = [];
     const reconnectCoverage: NonNullable<ScenePublication['reconnectCoverage']>[number][] = [];
     for (const origin of this.#origins.values()) {
       for (const receipt of origin.pending.values()) {
         if (receipt.status === 'rejected') continue;
         if ('kind' in receipt) {
+          if (receipt.kind === 'extension') continue;
           const connector = this.scene.elements[receipt.connectorId];
-          const incorporated = connector?.status === 'ready' && connector.elementGeneration === receipt.elementGeneration
-            && connector.connection && sameEndpoint(connector.connection[receipt.side], receipt.endpoint);
-          reconnectCoverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
+          const connection = connector?.status === 'ready' && connector.elementGeneration === receipt.elementGeneration
+            ? connector.connection : undefined;
+          if (receipt.kind === 'connect') {
+            const incorporated = connection && sameEndpoint(connection.source, receipt.source) && sameEndpoint(connection.target, receipt.target);
+            connectCoverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
+          } else {
+            const incorporated = connection && sameEndpoint(connection[receipt.side], receipt.endpoint);
+            reconnectCoverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
+          }
           continue;
         }
         const { id: key, elementGeneration } = receipt.target.chain[0];
         const current = this.scene.elements[key];
-        const incorporated = current?.status === 'ready' && current.elementGeneration === elementGeneration
+        const incorporated = current?.status === 'ready' && !current.locked && !current.hasLockedDescendant && !current.hiddenByCollapse
+          && current.elementGeneration === elementGeneration
           && sameGuard(this.captureTransform(key), receipt.target);
         coverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
       }
     }
     return Object.freeze({
       scene: this.scene, coverage: Object.freeze(coverage),
+      ...(connectCoverage.length ? { connectCoverage: Object.freeze(connectCoverage) } : {}),
       ...(reconnectCoverage.length ? { reconnectCoverage: Object.freeze(reconnectCoverage) } : {}),
     });
   }
 
   #receiveCommand(
     kind: Origin['kind'], originId: string, sequence: number, base: Pick<SceneStamp, 'documentId' | 'documentGeneration'>,
-    run: (identity: CommandIdentity & { readonly commandId: string }) => TransformReceipt | ReconnectReceipt,
-  ): TransformReceipt | ReconnectReceipt {
+    run: (identity: CommandIdentity & { readonly commandId: string }) => EngineReceipt,
+  ): EngineReceipt {
     return this.#exclusive(() => {
       id(originId, 'origin ID');
       integer(sequence, 1, 'command sequence');
@@ -303,13 +680,13 @@ export class CanvasEngine {
       check(this.#pendingReceipts < MAX_PENDING_RECEIPTS
         && (this.#origins.has(originId) || this.#origins.size < MAX_ORIGINS), 'ENGINE_BUSY', 'Command ledger is at capacity');
       const identity = { originId, sequence, documentGeneration, commandId: originId + ':' + sequence };
-      let receipt: TransformReceipt | ReconnectReceipt;
+      let receipt: EngineReceipt;
       try {
         receipt = run(identity);
       } catch (error) {
         if (!(error instanceof CanvasError)) throw error;
         const rejected = { ...identity, status: 'rejected' as const, reason: error.code };
-        receipt = Object.freeze(kind === 'reconnect' ? { ...rejected, kind: 'reconnect' as const } : rejected);
+        receipt = Object.freeze(kind === 'transform' ? rejected : { ...rejected, kind });
       }
       origin.pending.set(sequence, receipt);
       origin.lastSequence = sequence;
@@ -321,19 +698,37 @@ export class CanvasEngine {
 
   #exclusive<T>(run: () => T): T {
     check(!this.#busy, 'ENGINE_BUSY', 'Engine writes cannot be nested');
+    const before = this.document;
     this.#busy = true;
     try {
       return run();
     } finally {
+      if (before !== this.document && this.#documentObservers.size) {
+        const snapshot = this.captureDocument();
+        for (const observer of [...this.#documentObservers]) {
+          if (!this.#documentObservers.has(observer)) continue;
+          try { observer(snapshot); } catch { /* Observer failures do not affect committed author data. */ }
+        }
+      }
       this.#busy = false;
     }
   }
 
-  #write(label: string, run: (transaction: Transaction) => void): Commit | null {
+  #write(label: string, run: (transaction: Transaction) => void, validateScene?: (scene: SceneSnapshot) => void): Commit | null {
     check(typeof label === 'string' && label.length > 0 && label.length <= 256, 'INVALID_LABEL', 'Invalid transaction label');
     const draft = makeDraft(this.document);
-    draftCommands(draft, this.#definitions, run);
-    const result = this.#commit(label, draft, true);
+    draftCommands(draft, this.#definitions, (record) => {
+      const previous = this.document.elements[record.id];
+      if (!draft.removed.has(record.id) && previous?.props === record.props && previous.version === record.version) {
+        return this.#state.measurements.get(record.id);
+      }
+      return undefined;
+    }, run);
+    return this.#recordDraft(label, draft, true, validateScene);
+  }
+
+  #recordDraft(label: string, draft: Draft, prune: boolean, validateScene?: (scene: SceneSnapshot) => void): Commit | null {
+    const result = this.#commit(label, draft, prune, validateScene);
     if (!result) return null;
     this.#history.record(result.entry);
     void this.#textEdit?.snapshot;
@@ -356,7 +751,7 @@ export class CanvasEngine {
     return result;
   }
 
-  #commit(label: string, draft: Draft, prune: boolean) {
+  #commit(label: string, draft: Draft, prune: boolean, validateScene?: (scene: SceneSnapshot) => void) {
     const initial = changeSet(label, this.document, draft);
     if (!initial.elements.length && !initial.assets.length) return null;
     const previous = this.#state;
@@ -367,13 +762,13 @@ export class CanvasEngine {
     const next = this.#buildState(draft, stamp, this.#definitions, {
       prune, measurements: initial.assets.length ? new Map() : undefined,
     });
+    validateScene?.(next.scene);
     const entry = changeSet(label, previous.document, draft);
     if (!entry.elements.length && !entry.assets.length) return null;
-    const revoked = entry.elements.flatMap(({ id }) => {
-      const elementGeneration = previous.generations.get(id);
-      return elementGeneration !== undefined && elementGeneration !== next.generations.get(id)
-        ? [Object.freeze({ id, elementGeneration })] : [];
-    });
+    const revoked: Commit['revoked'][number][] = [];
+    for (const [id, elementGeneration] of previous.generations) {
+      if (elementGeneration !== next.generations.get(id)) revoked.push(Object.freeze({ id, elementGeneration }));
+    }
     const commit: Commit = Object.freeze({
       label, stamp: next.scene.stamp, changed: Object.freeze(entry.elements.map(({ id }) => id)),
       assetsChanged: Object.freeze(entry.assets.map(({ id }) => id)), revoked: Object.freeze(revoked),
@@ -390,19 +785,25 @@ export class CanvasEngine {
   }
 
   #buildState(draft: Draft, stamp: SceneStamp, definitions: Definitions, options: BuildOptions = {}): EngineState {
-    const { reset, prune, keepDocument } = options;
+    const { reset, prune, keepDocument, regenerate } = options;
     const previous = this.#state;
+    const locks = elementLocks(draft.elements);
+    const hiddenByCollapse = elementsHiddenByCollapse(draft.elements);
     const generations = new Map<string, number>();
-    let lastGeneration = this.#elementGeneration;
+    let lastGeneration = previous?.elementGeneration ?? 0;
     for (const id of Object.keys(draft.elements)) {
-      const old = reset || draft.removed.has(id) ? undefined : previous?.generations.get(id);
+      const prior = previous?.scene.elements[id];
+      const eligibilityChanged = Boolean(prior?.locked) !== locks.locked.has(id)
+        || Boolean(prior?.hasLockedDescendant) !== locks.ancestors.has(id)
+        || Boolean(prior?.hiddenByCollapse) !== hiddenByCollapse.has(id);
+      const old = reset || draft.removed.has(id) || eligibilityChanged || regenerate?.has(id) ? undefined : previous?.generations.get(id);
       generations.set(id, old ?? ++lastGeneration);
     }
     const measurements = new Map<string, ElementMeasurement>();
     for (const [id, size] of options.measurements ?? previous?.measurements ?? []) {
       const record = draft.elements[id];
       const old = previous?.document.elements[id];
-      if (!reset && record && !draft.removed.has(id) && old?.props === record.props && old.version === record.version) {
+      if (!reset && record && !draft.removed.has(id) && !regenerate?.has(id) && old?.props === record.props && old.version === record.version) {
         measurements.set(id, size);
       }
     }
@@ -410,9 +811,15 @@ export class CanvasEngine {
     const sceneStamp = removedMeasurement && previous.scene.stamp.metricsRevision === stamp.metricsRevision
       ? Object.freeze({ ...stamp, metricsRevision: stamp.metricsRevision + 1 }) : stamp;
     const { scene, pruned } = projectScene({
-      elements: draft.elements, assets: draft.assets, definitions, generations, measurements, stamp: sceneStamp,
-      canPrune: prune && previous ? (record) =>
-        previous.document.elements[record.id] === record && previous.scene.elements[record.id]?.status === 'ready' : undefined,
+      elements: draft.elements, assets: draft.assets, definitions, connectorRoutes: options.connectorRoutes ?? this.#connectorRoutes,
+      generations, locks, hiddenByCollapse, measurements, stamp: sceneStamp,
+      canPrune: prune && previous ? (record) => {
+        const prior = previous.scene.elements[record.id];
+        if (previous.document.elements[record.id] !== record || prior?.status !== 'ready' || record.locked) return false;
+        const connection = prior.connection;
+        return !connection || [connection.source, connection.target].every((end) =>
+          !('elementId' in end) || !locks.locked.has(end.elementId));
+      } : undefined,
     });
     for (const id of pruned) {
       delete draft.elements[id];
@@ -420,7 +827,6 @@ export class CanvasEngine {
       measurements.delete(id);
     }
     const document = keepDocument ? previous.document : finishDocument(stamp.documentId, stamp.documentRevision, draft);
-    this.#elementGeneration = lastGeneration;
-    return { document, scene, generations, measurements };
+    return { document, scene, generations, measurements, elementGeneration: lastGeneration };
   }
 }

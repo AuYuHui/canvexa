@@ -2,7 +2,8 @@ import { CanvasEngine, isJsonObject, type ElementDefinition, type JsonObject, ty
 
 export type TopologyProfile =
   | { readonly id: string; readonly kind: 'degree'; readonly degree: 8 | 64 | 256 }
-  | { readonly id: string; readonly kind: 'group'; readonly depth: 4 | 16 | 32; readonly descendants: 100 | 1000 };
+  | { readonly id: string; readonly kind: 'group'; readonly depth: 4 | 16 | 32; readonly descendants: 100 | 1000 }
+  | { readonly id: string; readonly kind: 'selection'; readonly count: 1 | 100 | 500 };
 
 export const TOPOLOGY_PROFILES: readonly TopologyProfile[] = [
   { id: 'degree-8', kind: 'degree', degree: 8 },
@@ -14,7 +15,16 @@ export const TOPOLOGY_PROFILES: readonly TopologyProfile[] = [
   { id: 'depth-4-1000', kind: 'group', depth: 4, descendants: 1000 },
   { id: 'depth-16-1000', kind: 'group', depth: 16, descendants: 1000 },
   { id: 'depth-32-1000', kind: 'group', depth: 32, descendants: 1000 },
+  { id: 'selection-1', kind: 'selection', count: 1 },
+  { id: 'selection-100', kind: 'selection', count: 100 },
+  { id: 'selection-500', kind: 'selection', count: 500 },
 ];
+
+export const B09_SELECTION_MARQUEES: Readonly<Record<1 | 100 | 500, Rect>> = {
+  1: [20, 21, 90, 76],
+  100: [20, 18, 290, 140],
+  500: [20, 18, 292, 477],
+};
 
 type NodeProps = JsonObject & { readonly role: 'hub' | 'peer' | 'descendant' };
 
@@ -46,13 +56,37 @@ function edge(tx: Transaction, id: string, from: string, to: string, color: stri
 }
 
 export function topologyTitle(profile: TopologyProfile): string {
+  if (profile.kind === 'selection') return 'selection ' + profile.count;
   return profile.kind === 'degree' ? 'degree ' + profile.degree : 'depth ' + profile.depth + ' · ' + profile.descendants;
 }
 
+function seedSelectionLoad(tx: Transaction): void {
+  node(tx, 'source', 36, 40, 'hub');
+  node(tx, 'fixed', 404, 24, 'hub');
+  tx.create({ id: 'upper', type: 'group' });
+  tx.create({ id: 'lower', type: 'group' });
+  for (let i = 0; i < 99; i += 1) {
+    node(tx, 'upper-' + i, 120 + i % 11 * 13, 32 + Math.floor(i / 11) * 13, 'descendant', 'upper');
+  }
+  for (let i = 0; i < 400; i += 1) {
+    node(tx, 'lower-' + i, 36 + i % 20 * 13, 198 + Math.floor(i / 20) * 14, 'descendant', 'lower');
+  }
+  for (let i = 0; i < 256; i += 1) {
+    const peer = 'peer-' + i;
+    const source = i < 64 ? 'source' : i < 128 ? 'upper-' + (i - 64) : i < 192 ? 'lower-' + (i - 128) : 'fixed';
+    node(tx, peer, 404 + i % 16 * 13, 82 + Math.floor(i / 16) * 26, 'peer');
+    edge(tx, 'curve-' + i, source, peer, i < 192 ? '#4f99cc' : '#394967');
+  }
+}
+
 export function createTopologyEngine(profile: TopologyProfile): CanvasEngine {
-  const engine = new CanvasEngine('b09-' + profile.id);
+  const engine = new CanvasEngine(profile.kind === 'selection' ? 'b09-selection' : 'b09-' + profile.id);
   engine.register(topologyNode);
   engine.transaction('Seed B09 ' + profile.id, (tx) => {
+    if (profile.kind === 'selection') {
+      seedSelectionLoad(tx);
+      return;
+    }
     node(tx, 'source', 70, 236, 'hub');
     node(tx, 'fixed', 70, 414, 'hub');
     if (profile.kind === 'degree') {

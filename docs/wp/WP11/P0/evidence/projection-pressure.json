@@ -1,0 +1,302 @@
+{
+  "scope": "WP11.P0 / B07 queued scene projection, command coverage and injected Graphite producer backpressure on Release simulators",
+  "checks": [
+    "pnpm test: 166 passed",
+    "pnpm typecheck",
+    "pnpm lint",
+    "git diff --check",
+    "pnpm benchmark:bundle"
+  ],
+  "platforms": {
+    "ios": {
+      "rounds": [
+        {
+          "author": {
+            "event": "author-burst",
+            "baseline": 1,
+            "documentRevision": 17,
+            "completed": 16,
+            "preparationsBeforeRelease": 1,
+            "elapsedMs": 8795.91937494278,
+            "coalesced": 14,
+            "awaitingUI": 1,
+            "deferredRefresh": 1
+          },
+          "firstApplied": {
+            "event": "ui-applied",
+            "documentRevision": 2,
+            "sceneRevision": 2,
+            "sequences": [
+              1
+            ],
+            "final": false,
+            "stillPending": 7,
+            "handoff": {
+              "sent": 1,
+              "coalesced": 14,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 1
+            }
+          },
+          "finalApplied": {
+            "event": "ui-applied",
+            "documentRevision": 17,
+            "sceneRevision": 17,
+            "sequences": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "final": true,
+            "stillPending": 0,
+            "handoff": {
+              "sent": 2,
+              "coalesced": 14,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 0
+            }
+          },
+          "submitted": {
+            "event": "submitted",
+            "documentRevision": 17,
+            "afterReleaseMs": 754.4160838127136,
+            "producerHolds": 8,
+            "maxNativePending": 1
+          },
+          "submittedWithinOneSecond": true
+        },
+        {
+          "author": {
+            "event": "author-burst",
+            "baseline": 19,
+            "documentRevision": 35,
+            "completed": 16,
+            "preparationsBeforeRelease": 1,
+            "elapsedMs": 11674.845957994461,
+            "coalesced": 14,
+            "awaitingUI": 1,
+            "deferredRefresh": 1
+          },
+          "firstApplied": {
+            "event": "ui-applied",
+            "documentRevision": 20,
+            "sceneRevision": 20,
+            "sequences": [
+              9
+            ],
+            "final": false,
+            "stillPending": 7,
+            "handoff": {
+              "sent": 5,
+              "coalesced": 28,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 1
+            }
+          },
+          "finalApplied": {
+            "event": "ui-applied",
+            "documentRevision": 35,
+            "sceneRevision": 35,
+            "sequences": [
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "final": true,
+            "stillPending": 0,
+            "handoff": {
+              "sent": 6,
+              "coalesced": 28,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 0
+            }
+          },
+          "submitted": {
+            "event": "submitted",
+            "documentRevision": 35,
+            "afterReleaseMs": 809.201958656311,
+            "producerHolds": 8,
+            "maxNativePending": 1
+          },
+          "submittedWithinOneSecond": true
+        }
+      ],
+      "viewportReadouts": {
+        "ready": "100 ready · 0 loading · 0 unavailable",
+        "start": "Revision 1",
+        "author": "Revision 17",
+        "recovered": "Projection recovered",
+        "undo": "Revision 18",
+        "redo": "Revision 19",
+        "authorSecond": "Revision 35",
+        "recoveredSecond": "Projection recovered",
+        "regression": "Revision 2 · Source 0, 0"
+      },
+      "events": "ios-projection-events.jsonl",
+      "eventsSha256": "7b852f4bf9e5bb20f81a7ea896e5a658e91bcc579161f392dbb2ee54c2a4b22c",
+      "artifact": {
+        "binarySha256": "18a8943ab4a13c3c026782ee88145cc3f2e8011c8e294815586df75b8bfca503",
+        "jsBundleSha256": "abe839fa8fa73ab009c436c9d5fea0853b5a123420d25ec6c0a50d7b684ee805"
+      },
+      "system": "iOS 27.0 · iPhone 18 Pro Max Simulator",
+      "device": "F0B1B818-C79F-4ACC-8692-D82E83673A91"
+    },
+    "android": {
+      "rounds": [
+        {
+          "author": {
+            "event": "author-burst",
+            "baseline": 1,
+            "documentRevision": 17,
+            "completed": 16,
+            "preparationsBeforeRelease": 1,
+            "elapsedMs": 8011.307920001447,
+            "coalesced": 14,
+            "awaitingUI": 1,
+            "deferredRefresh": 1
+          },
+          "firstApplied": {
+            "event": "ui-applied",
+            "documentRevision": 2,
+            "sceneRevision": 2,
+            "sequences": [
+              1
+            ],
+            "final": false,
+            "stillPending": 7,
+            "handoff": {
+              "sent": 1,
+              "coalesced": 14,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 1
+            }
+          },
+          "finalApplied": {
+            "event": "ui-applied",
+            "documentRevision": 17,
+            "sceneRevision": 17,
+            "sequences": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "final": true,
+            "stillPending": 0,
+            "handoff": {
+              "sent": 2,
+              "coalesced": 14,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 0
+            }
+          },
+          "submitted": {
+            "event": "submitted",
+            "documentRevision": 17,
+            "afterReleaseMs": 856.3063340038061,
+            "producerHolds": 8,
+            "maxNativePending": 1
+          },
+          "submittedWithinOneSecond": true
+        },
+        {
+          "author": {
+            "event": "author-burst",
+            "baseline": 19,
+            "documentRevision": 35,
+            "completed": 16,
+            "preparationsBeforeRelease": 1,
+            "elapsedMs": 10814.431129999459,
+            "coalesced": 14,
+            "awaitingUI": 1,
+            "deferredRefresh": 1
+          },
+          "firstApplied": {
+            "event": "ui-applied",
+            "documentRevision": 20,
+            "sceneRevision": 20,
+            "sequences": [
+              9
+            ],
+            "final": false,
+            "stillPending": 7,
+            "handoff": {
+              "sent": 5,
+              "coalesced": 28,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 1
+            }
+          },
+          "finalApplied": {
+            "event": "ui-applied",
+            "documentRevision": 35,
+            "sceneRevision": 35,
+            "sequences": [
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "final": true,
+            "stillPending": 0,
+            "handoff": {
+              "sent": 6,
+              "coalesced": 28,
+              "awaitingUI": 1,
+              "ordered": 0,
+              "deferredRefresh": 0
+            }
+          },
+          "submitted": {
+            "event": "submitted",
+            "documentRevision": 35,
+            "afterReleaseMs": 1034.0521259978414,
+            "producerHolds": 7,
+            "maxNativePending": 1
+          },
+          "submittedWithinOneSecond": false
+        }
+      ],
+      "viewportReadouts": {
+        "ready": "100 ready · 0 loading · 0 unavailable",
+        "start": "Revision 1",
+        "author": "Revision 17",
+        "recovered": "Projection recovered",
+        "undo": "Revision 18",
+        "redo": "Revision 19",
+        "authorSecond": "Revision 35",
+        "recoveredSecond": "Projection recovered",
+        "regression": "Revision 2 · Source 0, 0"
+      },
+      "events": "android-projection-events.jsonl",
+      "eventsSha256": "affe37840ab9ed2f9eae1a9b0e94f02a2fa28a8883e6079792562d33e1794b51",
+      "artifact": {
+        "apkSha256": "814467d153d7ac2cbaa55dcbce8c059d2011f87fd05ace245a5b0bd8bf61bdfb",
+        "jsBundleSha256": "f349283f2c01a3ce027934c4cf12b2bf2316066c2a789c6b2ccf435410b0c1bc"
+      },
+      "system": "Android API 36 · ARM64 emulator",
+      "device": "emulator-5554"
+    }
+  }
+}

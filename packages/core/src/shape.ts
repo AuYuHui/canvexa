@@ -1,5 +1,5 @@
 import { hitLine, hitPath, segmentAt } from './connector.js';
-import type { PathSegment, Point, Rect, ShapeContour, ShapeDraw } from './types.js';
+import type { PathSegment, Point, Rect, ShapeContour, ShapeDraw, ShapeMask } from './types.js';
 
 function extrema(from: Point, segment: PathSegment, axis: 0 | 1): number[] {
   'worklet';
@@ -26,7 +26,8 @@ function extrema(from: Point, segment: PathSegment, axis: 0 | 1): number[] {
   return roots.filter((t) => t > 0 && t < 1).sort((left, right) => left - right);
 }
 
-export function shapeBounds({ contours, stroke }: ShapeDraw): Rect {
+export function contourBounds(contours: readonly ShapeContour[]): Rect {
+  'worklet';
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   const include = ([x, y]: Point) => {
     left = Math.min(left, x);
@@ -44,8 +45,41 @@ export function shapeBounds({ contours, stroke }: ShapeDraw): Rect {
       from = segment.to;
     }
   }
-  const outset = (stroke?.width ?? 0) / 2;
-  return [left - outset, top - outset, right - left + 2 * outset, bottom - top + 2 * outset];
+  return [left, top, right - left, bottom - top];
+}
+
+function expand([x, y, width, height]: Rect, outset: number): Rect {
+  'worklet';
+  return [x - outset, y - outset, width + 2 * outset, height + 2 * outset];
+}
+
+/** Conservative local bounds before the final vector mask clips the composited result. */
+export function shapeLayerBounds({ contours, stroke, effects }: ShapeDraw): Rect {
+  'worklet';
+  const strokeOutset = !stroke || stroke.alignment === 'inside' ? 0 : stroke.width / (stroke.alignment === 'outside' ? 1 : 2);
+  const hasCorner = contours.some(({ closed, segments }) => closed || segments.length > 1);
+  const miterOutset = stroke?.join === 'miter' && hasCorner ? (stroke.miterLimit ?? 4) : 1;
+  const capOutset = stroke?.cap === 'square' ? Math.SQRT2 : 1;
+  const geometry = expand(contourBounds(contours), strokeOutset * Math.max(miterOutset, capOutset));
+  const blurOutset = effects?.blur ? Math.ceil(effects.blur * 3) + 2 : 0;
+  const content = expand(geometry, blurOutset);
+  if (!effects?.shadow) return content;
+  const { offset, sigma } = effects.shadow;
+  const [x, y, width, height] = expand(content, Math.ceil(sigma * 3) + 2);
+  const left = Math.min(content[0], x + offset[0]), top = Math.min(content[1], y + offset[1]);
+  const right = Math.max(content[0] + content[2], x + offset[0] + width);
+  const bottom = Math.max(content[1] + content[3], y + offset[1] + height);
+  return [left, top, right - left, bottom - top];
+}
+
+export function shapeBounds(shape: ShapeDraw): Rect {
+  'worklet';
+  const bounds = shapeLayerBounds(shape);
+  if (!shape.mask) return bounds;
+  const [x, y, width, height] = contourBounds(shape.mask.contours);
+  const left = Math.max(x, bounds[0]), top = Math.max(y, bounds[1]);
+  const right = Math.min(x + width, bounds[0] + bounds[2]), bottom = Math.min(y + height, bounds[1] + bounds[3]);
+  return right <= left || bottom <= top ? [0, 0, 0, 0] : [left, top, right - left, bottom - top];
 }
 
 export function ellipseContour(width: number, height: number, startAngle: number, sweepAngle: number,
@@ -71,6 +105,30 @@ export function ellipseContour(width: number, height: number, startAngle: number
     from = to;
   }
   return { from: !full && closure === 'pie' ? [rx, ry] : origin, segments, closed: full || closure !== 'open' };
+}
+
+export function roundedRectContour(width: number, height: number, radii: readonly [number, number, number, number]): ShapeContour {
+  const [tl, tr, br, bl] = radii;
+  const scale = Math.min(1, width / (tl + tr), width / (bl + br), height / (tl + bl), height / (tr + br));
+  const corners = [tl * scale, tr * scale, br * scale, bl * scale];
+  const points: readonly Point[] = [[0, 0], [width, 0], [width, height], [0, height]];
+  const directions: readonly Point[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  const control = 4 / 3 * Math.tan(Math.PI / 8);
+  const segments: PathSegment[] = [];
+  for (let step = 1; step <= 4; step += 1) {
+    const index = step % 4;
+    const [x, y] = points[index];
+    const [ix, iy] = directions[(index + 3) % 4];
+    const [ox, oy] = directions[index];
+    const radius = corners[index];
+    segments.push({ kind: 'line', to: [x - ix * radius, y - iy * radius] });
+    if (radius > 0) {
+      const remaining = radius * (1 - control);
+      segments.push({ kind: 'cubic', control1: [x - ix * remaining, y - iy * remaining],
+        control2: [x + ox * remaining, y + oy * remaining], to: [x + ox * radius, y + oy * radius] });
+    }
+  }
+  return { from: [corners[0], 0], segments, closed: true };
 }
 
 function segmentWinding(from: Point, segment: PathSegment, x: number, y: number): number {
@@ -102,14 +160,11 @@ function segmentWinding(from: Point, segment: PathSegment, x: number, y: number)
   return winding;
 }
 
-export function hitShape({ contours, stroke, fill, fillRule }: ShapeDraw, x: number, y: number): boolean {
+function insideContours(contours: readonly ShapeContour[], fillRule: ShapeDraw['fillRule'], x: number, y: number): boolean {
   'worklet';
   let winding = 0;
   for (const contour of contours) {
     const end = contour.segments[contour.segments.length - 1].to;
-    if (stroke && (hitPath(contour, stroke.width, x, y)
-      || (contour.closed && hitLine(end, contour.from, stroke.width, x, y)))) return true;
-    if (!fill) continue;
     if (hitPath(contour, 0.00001, x, y) || hitLine(end, contour.from, 0.00001, x, y)) return true;
     let from = contour.from;
     for (const segment of contour.segments) {
@@ -119,4 +174,31 @@ export function hitShape({ contours, stroke, fill, fillRule }: ShapeDraw, x: num
     winding += segmentWinding(end, { kind: 'line', to: contour.from }, x, y);
   }
   return fillRule === 'evenodd' ? winding % 2 !== 0 : winding !== 0;
+}
+
+export function hitShapeMask(mask: ShapeMask, x: number, y: number): boolean {
+  'worklet';
+  return insideContours(mask.contours, mask.fillRule, x, y);
+}
+
+function hitContourStroke(contours: readonly ShapeContour[], width: number, x: number, y: number): boolean {
+  'worklet';
+  return contours.some((contour) => {
+    const end = contour.segments[contour.segments.length - 1].to;
+    return hitPath(contour, width, x, y) || (contour.closed && hitLine(end, contour.from, width, x, y));
+  });
+}
+
+export function hitShape({ contours, stroke, strokeContours, fill, gradientFill, imageFill, fillRule, mask }: ShapeDraw, x: number, y: number): boolean {
+  'worklet';
+  if (mask && !hitShapeMask(mask, x, y)) return false;
+  const alignment = stroke?.alignment ?? 'center';
+  const inside = alignment !== 'center' && insideContours(contours, fillRule, x, y);
+  if (stroke) {
+    const belongsToStrokeSide = alignment === 'center' || (alignment === 'inside' ? inside : !inside);
+    const width = belongsToStrokeSide ? stroke.width * (alignment === 'center' ? 1 : 2) : alignment === 'outside' ? 0.00001 : 0;
+    if (width && hitContourStroke(strokeContours ?? contours, width, x, y)) return true;
+  }
+  if (!fill && !gradientFill && !imageFill) return false;
+  return alignment === 'center' ? insideContours(contours, fillRule, x, y) : inside;
 }

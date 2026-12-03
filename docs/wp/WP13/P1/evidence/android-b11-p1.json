@@ -1,0 +1,1433 @@
+{
+  "platform": "android",
+  "kind": "Release simulator observation",
+  "workspaceHead": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+  "artifact": {
+    "file": "app-release.apk",
+    "sha256": "8e360009e4f8d3aea0713ae4a8c75c52fec2a81c4ce628c3b3f1b1f97f09950c"
+  },
+  "viewportPixels": [
+    42,
+    765,
+    1038,
+    1637
+  ],
+  "viewportSizePixels": [
+    996,
+    872
+  ],
+  "actions": {
+    "stage": {
+      "x": 42,
+      "y": 765,
+      "width": 996,
+      "height": 872
+    },
+    "graphite": [
+      {
+        "scale": 1.25,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":382,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 1.25\"}"
+      },
+      {
+        "scale": 0.8,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":433,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 0.8\"}"
+      },
+      {
+        "scale": 1.25,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":395,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 1.25\"}"
+      }
+    ],
+    "canvas": [
+      {
+        "scale": 1.25,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":340,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 1.25\"}"
+      },
+      {
+        "scale": 0.8,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":339,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 0.8\"}"
+      },
+      {
+        "scale": 1.25,
+        "result": "{\"kind\":\"pinch\",\"durationMs\":300,\"pointerCount\":2,\"from\":{\"x\":540,\"y\":1201},\"to\":{\"x\":540,\"y\":1201},\"backend\":\"android-helper\",\"helperVersion\":\"0.21.37\",\"installReason\":\"current\",\"helperKind\":\"transform\",\"helperApiVersion\":\"2\",\"injectedEvents\":23,\"elapsedMs\":345,\"helperTransport\":\"persistent-session\",\"message\":\"Pinched to scale 1.25\"}"
+      }
+    ],
+    "p0Viewport": {
+      "x": 42,
+      "y": 765,
+      "width": 996,
+      "height": 872
+    }
+  },
+  "changedPixels": {
+    "hostInitial": 0,
+    "graphiteRebuild": 0,
+    "graphitePinch": 242056,
+    "canvasPinch": 268059,
+    "p0HostInitial": 0
+  },
+  "warmHuePixelsInEmojiRow": 2284,
+  "screenshots": {
+    "graphite-start": {
+      "file": "android-b11-p1-graphite-start.png",
+      "sha256": "59fccb99a07fd1efef0f5e9cf754c8e43c8a5febd1a89bbde5f81c26176994a5"
+    },
+    "graphite-pinch": {
+      "file": "android-b11-p1-graphite-pinch.png",
+      "sha256": "90fbb041b0b4e9a8d811fbe395c6b367e4934027f1a3a723981e538289647938"
+    },
+    "canvas-pinch": {
+      "file": "android-b11-p1-canvas-pinch.png",
+      "sha256": "0bc9e00974d87ed1bc0d6995753864514d2779cd127ef3689368850b2d78e857"
+    }
+  },
+  "recordings": [
+    {
+      "number": 0,
+      "recording": {
+        "event": "picture-recorded",
+        "build": 0,
+        "paragraphs": 18,
+        "projectMs": 13.633625000715256,
+        "elapsedMs": 46.37183300405741
+      },
+      "glyphTotals": {
+        "B11 Arabic": 144,
+        "B11 CJK": 18,
+        "B11 Devanagari": 126,
+        "B11 Emoji": 15,
+        "B11 Latin": 210
+      },
+      "maxInkBottom": 73,
+      "layoutMsOfAllParagraphs": 23.134,
+      "picturePaintMsOfAllParagraphs": 0.576,
+      "paragraphs": [
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 0,
+          "size": 12,
+          "x": 20,
+          "y": 20,
+          "layoutMs": 7.207374997437,
+          "paintMs": 0.08641700446605682,
+          "lines": 1,
+          "codePoints": 27,
+          "glyphs": 29,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 11,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 18,
+          "textEndIndex": 27,
+          "inspectedMs": 2.0939169973134995
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 0,
+          "size": 16,
+          "x": 224,
+          "y": 20,
+          "layoutMs": 0.6201250031590462,
+          "paintMs": 0.03708299994468689,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 42,
+          "textEndIndex": 27,
+          "inspectedMs": 0.32770799845457077
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 0,
+          "size": 20,
+          "x": 428,
+          "y": 20,
+          "layoutMs": 0.45420899987220764,
+          "paintMs": 0.028207994997501373,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 52,
+          "textEndIndex": 27,
+          "inspectedMs": 0.2227500006556511
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 1,
+          "size": 12,
+          "x": 20,
+          "y": 108,
+          "layoutMs": 2.663791999220848,
+          "paintMs": 0.05033300071954727,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 30,
+          "textEndIndex": 38,
+          "inspectedMs": 0.30879200249910355
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 1,
+          "size": 16,
+          "x": 224,
+          "y": 108,
+          "layoutMs": 0.34849999845027924,
+          "paintMs": 0.015250004827976227,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 39,
+          "textEndIndex": 38,
+          "inspectedMs": 0.2115830034017563
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 1,
+          "size": 20,
+          "x": 428,
+          "y": 108,
+          "layoutMs": 0.2269579991698265,
+          "paintMs": 0.017000004649162292,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 48,
+          "textEndIndex": 38,
+          "inspectedMs": 0.1907079964876175
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 2,
+          "size": 12,
+          "x": 20,
+          "y": 196,
+          "layoutMs": 3.4694579988718033,
+          "paintMs": 0.053624995052814484,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 28,
+          "textEndIndex": 33,
+          "inspectedMs": 0.22325000166893005
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 2,
+          "size": 16,
+          "x": 224,
+          "y": 196,
+          "layoutMs": 0.3250410035252571,
+          "paintMs": 0.01633399724960327,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 36,
+          "textEndIndex": 33,
+          "inspectedMs": 0.21958299726247787
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 2,
+          "size": 20,
+          "x": 428,
+          "y": 196,
+          "layoutMs": 0.7804169952869415,
+          "paintMs": 0.04583299905061722,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 45,
+          "textEndIndex": 33,
+          "inspectedMs": 0.2537910044193268
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 3,
+          "size": 12,
+          "x": 20,
+          "y": 284,
+          "layoutMs": 0.5671669989824295,
+          "paintMs": 0.037915997207164764,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 30,
+          "textEndIndex": 43,
+          "inspectedMs": 0.6386249959468842
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 3,
+          "size": 16,
+          "x": 224,
+          "y": 284,
+          "layoutMs": 0.3883339986205101,
+          "paintMs": 0.017999999225139618,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 41,
+          "textEndIndex": 43,
+          "inspectedMs": 0.1767919957637787
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 3,
+          "size": 20,
+          "x": 428,
+          "y": 284,
+          "layoutMs": 0.21549999713897705,
+          "paintMs": 0.010833002626895905,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 51,
+          "textEndIndex": 43,
+          "inspectedMs": 0.17229200154542923
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 4,
+          "size": 12,
+          "x": 20,
+          "y": 372,
+          "layoutMs": 4.503124997019768,
+          "paintMs": 0.06433400511741638,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 16,
+          "textEndIndex": 25,
+          "inspectedMs": 0.49254199862480164
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 4,
+          "size": 16,
+          "x": 224,
+          "y": 372,
+          "layoutMs": 0.3820419982075691,
+          "paintMs": 0.029582999646663666,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 20,
+          "textEndIndex": 25,
+          "inspectedMs": 0.5203339979052544
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 4,
+          "size": 20,
+          "x": 428,
+          "y": 372,
+          "layoutMs": 0.26783300191164017,
+          "paintMs": 0.02112499624490738,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 25,
+          "textEndIndex": 25,
+          "inspectedMs": 0.27295900136232376
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 5,
+          "size": 12,
+          "x": 20,
+          "y": 460,
+          "layoutMs": 0.3427089974284172,
+          "paintMs": 0.020583003759384155,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 31,
+          "textEndIndex": 38,
+          "inspectedMs": 0.16487500071525574
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 5,
+          "size": 16,
+          "x": 224,
+          "y": 460,
+          "layoutMs": 0.21458300203084946,
+          "paintMs": 0.010416999459266663,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 41,
+          "textEndIndex": 38,
+          "inspectedMs": 0.14691700041294098
+        },
+        {
+          "event": "paragraph",
+          "build": 0,
+          "row": 5,
+          "size": 20,
+          "x": 428,
+          "y": 460,
+          "layoutMs": 0.15662500262260437,
+          "paintMs": 0.013208001852035522,
+          "lines": 3,
+          "codePoints": 33,
+          "glyphs": 26,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 12,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5,
+            "B11 Devanagari": 5
+          },
+          "inkBottom": 73,
+          "textEndIndex": 38,
+          "inspectedMs": 0.6803750023245811
+        }
+      ]
+    },
+    {
+      "number": 1,
+      "recording": {
+        "event": "picture-recorded",
+        "build": 1,
+        "paragraphs": 18,
+        "projectMs": 13.385416999459267,
+        "elapsedMs": 29.388291999697685
+      },
+      "glyphTotals": {
+        "B11 Arabic": 144,
+        "B11 CJK": 18,
+        "B11 Devanagari": 126,
+        "B11 Emoji": 15,
+        "B11 Latin": 210
+      },
+      "maxInkBottom": 73,
+      "layoutMsOfAllParagraphs": 7.073,
+      "picturePaintMsOfAllParagraphs": 0.386,
+      "paragraphs": [
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 0,
+          "size": 12,
+          "x": 20,
+          "y": 20,
+          "layoutMs": 2.267542004585266,
+          "paintMs": 0.0499579980969429,
+          "lines": 1,
+          "codePoints": 27,
+          "glyphs": 29,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 11,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 18,
+          "textEndIndex": 27,
+          "inspectedMs": 0.4963749945163727
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 0,
+          "size": 16,
+          "x": 224,
+          "y": 20,
+          "layoutMs": 0.214540995657444,
+          "paintMs": 0.018041998147964478,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 42,
+          "textEndIndex": 27,
+          "inspectedMs": 0.11775000393390656
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 0,
+          "size": 20,
+          "x": 428,
+          "y": 20,
+          "layoutMs": 0.10125000029802322,
+          "paintMs": 0.008124999701976776,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 52,
+          "textEndIndex": 27,
+          "inspectedMs": 0.11591600626707077
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 1,
+          "size": 12,
+          "x": 20,
+          "y": 108,
+          "layoutMs": 0.23708300292491913,
+          "paintMs": 0.015625,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 30,
+          "textEndIndex": 38,
+          "inspectedMs": 0.17374999821186066
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 1,
+          "size": 16,
+          "x": 224,
+          "y": 108,
+          "layoutMs": 0.1313749998807907,
+          "paintMs": 0.014250002801418304,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 39,
+          "textEndIndex": 38,
+          "inspectedMs": 0.23933300375938416
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 1,
+          "size": 20,
+          "x": 428,
+          "y": 108,
+          "layoutMs": 0.13062500208616257,
+          "paintMs": 0.014750003814697266,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 48,
+          "textEndIndex": 38,
+          "inspectedMs": 0.29075000435113907
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 2,
+          "size": 12,
+          "x": 20,
+          "y": 196,
+          "layoutMs": 0.1555830016732216,
+          "paintMs": 0.012874998152256012,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 28,
+          "textEndIndex": 33,
+          "inspectedMs": 0.15516699850559235
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 2,
+          "size": 16,
+          "x": 224,
+          "y": 196,
+          "layoutMs": 0.12370800226926804,
+          "paintMs": 0.011375002562999725,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 36,
+          "textEndIndex": 33,
+          "inspectedMs": 0.13220800459384918
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 2,
+          "size": 20,
+          "x": 428,
+          "y": 196,
+          "layoutMs": 0.11158300191164017,
+          "paintMs": 0.007958002388477325,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 45,
+          "textEndIndex": 33,
+          "inspectedMs": 0.11933299899101257
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 3,
+          "size": 12,
+          "x": 20,
+          "y": 284,
+          "layoutMs": 0.13199999928474426,
+          "paintMs": 0.008042000234127045,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 30,
+          "textEndIndex": 43,
+          "inspectedMs": 0.13770800083875656
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 3,
+          "size": 16,
+          "x": 224,
+          "y": 284,
+          "layoutMs": 0.1150830015540123,
+          "paintMs": 0.008042000234127045,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 41,
+          "textEndIndex": 43,
+          "inspectedMs": 0.1417500004172325
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 3,
+          "size": 20,
+          "x": 428,
+          "y": 284,
+          "layoutMs": 0.11120899766683578,
+          "paintMs": 0.007875002920627594,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 51,
+          "textEndIndex": 43,
+          "inspectedMs": 0.14091700315475464
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 4,
+          "size": 12,
+          "x": 20,
+          "y": 372,
+          "layoutMs": 0.10795900225639343,
+          "paintMs": 0.01429099589586258,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 16,
+          "textEndIndex": 25,
+          "inspectedMs": 0.12595799565315247
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 4,
+          "size": 16,
+          "x": 224,
+          "y": 372,
+          "layoutMs": 0.10066600143909454,
+          "paintMs": 0.009874999523162842,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 20,
+          "textEndIndex": 25,
+          "inspectedMs": 3.597791999578476
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 4,
+          "size": 20,
+          "x": 428,
+          "y": 372,
+          "layoutMs": 0.5263749957084656,
+          "paintMs": 0.04637499898672104,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 25,
+          "textEndIndex": 25,
+          "inspectedMs": 0.29466699808835983
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 5,
+          "size": 12,
+          "x": 20,
+          "y": 460,
+          "layoutMs": 0.42487499862909317,
+          "paintMs": 0.042833998799324036,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 31,
+          "textEndIndex": 38,
+          "inspectedMs": 0.3257080018520355
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 5,
+          "size": 16,
+          "x": 224,
+          "y": 460,
+          "layoutMs": 0.3804999962449074,
+          "paintMs": 0.033125005662441254,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 41,
+          "textEndIndex": 38,
+          "inspectedMs": 0.3130420073866844
+        },
+        {
+          "event": "paragraph",
+          "build": 1,
+          "row": 5,
+          "size": 20,
+          "x": 428,
+          "y": 460,
+          "layoutMs": 1.7007919996976852,
+          "paintMs": 0.0625,
+          "lines": 3,
+          "codePoints": 33,
+          "glyphs": 26,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 12,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5,
+            "B11 Devanagari": 5
+          },
+          "inkBottom": 73,
+          "textEndIndex": 38,
+          "inspectedMs": 0.8999169990420341
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "recording": {
+        "event": "picture-recorded",
+        "build": 2,
+        "paragraphs": 18,
+        "projectMs": 4.865708999335766,
+        "elapsedMs": 22.179209001362324
+      },
+      "glyphTotals": {
+        "B11 Arabic": 144,
+        "B11 CJK": 18,
+        "B11 Devanagari": 126,
+        "B11 Emoji": 15,
+        "B11 Latin": 210
+      },
+      "maxInkBottom": 73,
+      "layoutMsOfAllParagraphs": 8.479,
+      "picturePaintMsOfAllParagraphs": 3.096,
+      "paragraphs": [
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 0,
+          "size": 12,
+          "x": 20,
+          "y": 20,
+          "layoutMs": 0.626291997730732,
+          "paintMs": 0.10091599822044373,
+          "lines": 1,
+          "codePoints": 27,
+          "glyphs": 29,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 11,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 18,
+          "textEndIndex": 27,
+          "inspectedMs": 0.2763329967856407
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 0,
+          "size": 16,
+          "x": 224,
+          "y": 20,
+          "layoutMs": 0.4806250035762787,
+          "paintMs": 0.022290997207164764,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 42,
+          "textEndIndex": 27,
+          "inspectedMs": 0.21604200452566147
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 0,
+          "size": 20,
+          "x": 428,
+          "y": 20,
+          "layoutMs": 0.45433299988508224,
+          "paintMs": 0.18358399718999863,
+          "lines": 2,
+          "codePoints": 27,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 10,
+            "B11 CJK": 4,
+            "B11 Arabic": 14
+          },
+          "inkBottom": 52,
+          "textEndIndex": 27,
+          "inspectedMs": 0.40437500178813934
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 1,
+          "size": 12,
+          "x": 20,
+          "y": 108,
+          "layoutMs": 0.36308299750089645,
+          "paintMs": 0.03279200196266174,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 30,
+          "textEndIndex": 38,
+          "inspectedMs": 0.3379160016775131
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 1,
+          "size": 16,
+          "x": 224,
+          "y": 108,
+          "layoutMs": 0.14949999749660492,
+          "paintMs": 0.020000003278255463,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 39,
+          "textEndIndex": 38,
+          "inspectedMs": 0.17099999636411667
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 1,
+          "size": 20,
+          "x": 428,
+          "y": 108,
+          "layoutMs": 0.12662500143051147,
+          "paintMs": 0.01558300107717514,
+          "lines": 2,
+          "codePoints": 38,
+          "glyphs": 43,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 14,
+            "B11 Arabic": 29
+          },
+          "inkBottom": 48,
+          "textEndIndex": 38,
+          "inspectedMs": 0.21383299678564072
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 2,
+          "size": 12,
+          "x": 20,
+          "y": 196,
+          "layoutMs": 0.14287500083446503,
+          "paintMs": 0.010541997849941254,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 28,
+          "textEndIndex": 33,
+          "inspectedMs": 0.12362499535083771
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 2,
+          "size": 16,
+          "x": 224,
+          "y": 196,
+          "layoutMs": 0.1198749989271164,
+          "paintMs": 0.008417002856731415,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 36,
+          "textEndIndex": 33,
+          "inspectedMs": 0.11829100549221039
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 2,
+          "size": 20,
+          "x": 428,
+          "y": 196,
+          "layoutMs": 0.09645900130271912,
+          "paintMs": 0.007707998156547546,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 28,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 16,
+            "B11 Latin": 12
+          },
+          "inkBottom": 45,
+          "textEndIndex": 33,
+          "inspectedMs": 0.17308399826288223
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 3,
+          "size": 12,
+          "x": 20,
+          "y": 284,
+          "layoutMs": 0.1550000011920929,
+          "paintMs": 0.01245899498462677,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 30,
+          "textEndIndex": 43,
+          "inspectedMs": 0.15824999660253525
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 3,
+          "size": 16,
+          "x": 224,
+          "y": 284,
+          "layoutMs": 0.13208400458097458,
+          "paintMs": 0.008665993809700012,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 41,
+          "textEndIndex": 43,
+          "inspectedMs": 0.39341700077056885
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 3,
+          "size": 20,
+          "x": 428,
+          "y": 284,
+          "layoutMs": 1.929749995470047,
+          "paintMs": 0.04762500524520874,
+          "lines": 2,
+          "codePoints": 43,
+          "glyphs": 34,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Devanagari": 21,
+            "B11 Latin": 13
+          },
+          "inkBottom": 51,
+          "textEndIndex": 43,
+          "inspectedMs": 0.23087500035762787
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 4,
+          "size": 12,
+          "x": 20,
+          "y": 372,
+          "layoutMs": 0.16124999523162842,
+          "paintMs": 2.453625001013279,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 16,
+          "textEndIndex": 25,
+          "inspectedMs": 0.20441699773073196
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 4,
+          "size": 16,
+          "x": 224,
+          "y": 372,
+          "layoutMs": 0.3696249946951866,
+          "paintMs": 0.052834004163742065,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 20,
+          "textEndIndex": 25,
+          "inspectedMs": 0.5246669948101044
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 4,
+          "size": 20,
+          "x": 428,
+          "y": 372,
+          "layoutMs": 0.26170799881219864,
+          "paintMs": 0.017834000289440155,
+          "lines": 1,
+          "codePoints": 18,
+          "glyphs": 11,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 Latin": 8,
+            "B11 Emoji": 3
+          },
+          "inkBottom": 25,
+          "textEndIndex": 25,
+          "inspectedMs": 0.09387500584125519
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 5,
+          "size": 12,
+          "x": 20,
+          "y": 460,
+          "layoutMs": 0.6149590015411377,
+          "paintMs": 0.038750000298023224,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 31,
+          "textEndIndex": 38,
+          "inspectedMs": 0.5409160032868385
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 5,
+          "size": 16,
+          "x": 224,
+          "y": 460,
+          "layoutMs": 1.962791994214058,
+          "paintMs": 0.04333300143480301,
+          "lines": 2,
+          "codePoints": 33,
+          "glyphs": 27,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 13,
+            "B11 Devanagari": 5,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5
+          },
+          "inkBottom": 41,
+          "textEndIndex": 38,
+          "inspectedMs": 0.3363339975476265
+        },
+        {
+          "event": "paragraph",
+          "build": 2,
+          "row": 5,
+          "size": 20,
+          "x": 428,
+          "y": 460,
+          "layoutMs": 0.3317499980330467,
+          "paintMs": 0.01895800232887268,
+          "lines": 3,
+          "codePoints": 33,
+          "glyphs": 26,
+          "missingGlyphs": 0,
+          "fontGlyphs": {
+            "B11 CJK": 2,
+            "B11 Latin": 12,
+            "B11 Emoji": 2,
+            "B11 Arabic": 5,
+            "B11 Devanagari": 5
+          },
+          "inkBottom": 73,
+          "textEndIndex": 38,
+          "inspectedMs": 0.22145799547433853
+        }
+      ]
+    }
+  ],
+  "replay": {
+    "graphite": {
+      "replay-complete": {
+        "event": "replay-complete",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0
+      },
+      "replay-ui-cadence": {
+        "event": "replay-ui-cadence",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "callbacks": 1000,
+        "gapsOver25Ms": 189,
+        "maxGapMs": 99.99999599903822
+      }
+    },
+    "canvas": {
+      "replay-complete": {
+        "event": "replay-complete",
+        "host": "canvas",
+        "fixture": "b11-rich-text",
+        "generation": 0
+      },
+      "replay-ui-cadence": {
+        "event": "replay-ui-cadence",
+        "host": "canvas",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "callbacks": 1166,
+        "gapsOver25Ms": 17,
+        "maxGapMs": 149.99999399483204
+      }
+    }
+  },
+  "graphiteReplayObservations": [
+    {
+      "context": "Parallel iOS simulator verification and workspace checks",
+      "replay-start": {
+        "event": "replay-start",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "warmupMs": 5000,
+        "sampleMs": 20000
+      },
+      "replay-complete": {
+        "event": "replay-complete",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0
+      },
+      "producer-stats": {
+        "event": "producer-stats",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "submissions": 854,
+        "backpressureSkips": 146,
+        "maxPending": 2,
+        "totalRecordMs": 6976.04513579607,
+        "maxRecordMs": 89.45862500369549
+      },
+      "replay-ui-cadence": {
+        "event": "replay-ui-cadence",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "callbacks": 1000,
+        "gapsOver25Ms": 189,
+        "maxGapMs": 99.99999599903822
+      }
+    },
+    {
+      "context": "Repeat with other verification and builds finished",
+      "replay-start": {
+        "event": "replay-start",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "warmupMs": 5000,
+        "sampleMs": 20000
+      },
+      "replay-complete": {
+        "event": "replay-complete",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0
+      },
+      "producer-stats": {
+        "event": "producer-stats",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "submissions": 1190,
+        "backpressureSkips": 10,
+        "maxPending": 2,
+        "totalRecordMs": 6516.864673055708,
+        "maxRecordMs": 18.255791999399662
+      },
+      "replay-ui-cadence": {
+        "event": "replay-ui-cadence",
+        "host": "graphite",
+        "fixture": "b11-rich-text",
+        "generation": 0,
+        "callbacks": 1200,
+        "gapsOver25Ms": 0,
+        "maxGapMs": 16.666666001081467
+      }
+    }
+  ]
+}

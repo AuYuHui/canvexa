@@ -1,0 +1,13 @@
+{"event":"capture","sessionId":1,"documentRevision":2,"pointerId":0,"timestamp":2369407660.351625,"viewport":[213,91.66665649414062],"screen":[229,596],"world":[334.11764705882354,143.79083371629903],"local":[334.11764705882354,143.79083371629903],"path":["wire"]}
+{"event":"tap","sessionId":1,"documentRevision":2,"pointerId":0,"timestamp":2369407716.859833,"duration":56.50820779800415}
+{"event":"stall-start","now":1796254357432}
+{"event":"stall-end","now":1796254364432}
+{"event":"capture","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":2369489500.4155,"viewport":[186,71.66665649414062],"screen":[202,576],"world":[291.764705882353,112.41828469669119],"local":[291.764705882353,112.41828469669119],"path":["wire"]}
+{"event":"control-committed","index":0,"world":[322.25254901960784,168.75058823529412],"controls":[[0.5069634210652477,-0.21302411429119322],[0.72,-0.33]],"documentRevision":3,"at":1796254364434}
+{"event":"release","sessionId":2,"documentRevision":3,"pointerId":0,"timestamp":2369490133.3985,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"event":"capture","sessionId":3,"documentRevision":3,"pointerId":0,"timestamp":2369499733.775708,"viewport":[240,111.66665649414062],"screen":[256,616],"world":[376.47058823529414,175.16338273590688],"local":[376.47058823529414,175.16338273590688],"path":["wire"]}
+{"event":"control-committed","index":1,"world":[358.5364705882353,234.23921568627452],"controls":[[0.5069634210652477,-0.21302411429119322],[0.8046157533918213,-0.07711155855985424]],"documentRevision":4,"at":1796254369400}
+{"event":"release","sessionId":3,"documentRevision":4,"pointerId":0,"timestamp":2369500366.898083,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"event":"capture","sessionId":4,"documentRevision":8,"pointerId":0,"timestamp":2369552233.664041,"viewport":[245,175.66665649414062],"screen":[261,680],"world":[384.3137254901961,275.555539598652],"local":[384.3137254901961,275.555539598652],"path":["wire"]}
+{"event":"release","sessionId":4,"documentRevision":9,"pointerId":0,"timestamp":2369552883.810083,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"event":"reconnect-applied","receipt":{"originId":"consumer-reconnect","sequence":1,"documentGeneration":2,"commandId":"consumer-reconnect:1","kind":"reconnect","status":"accepted","stamp":{"documentId":"release-consumer","documentGeneration":2,"documentRevision":9,"sceneRevision":9,"registryRevision":4,"metricsRevision":0},"connectorId":"wire","elementGeneration":10,"side":"target","endpoint":{"elementId":"alternate","portId":"in"}}}

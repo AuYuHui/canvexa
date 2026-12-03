@@ -1,0 +1,244 @@
+import { aroundPoint, multiplyMatrix2D, snapAxis, solveSmartSnap,
+  type CanvasSnap, type Matrix2D, type Point, type Rect, type SnapGuideSegment, type SnapMatch } from '@canvexa/core';
+
+export interface SelectionGesture {
+  readonly kind: 'move' | 'resize' | 'rotate' | 'skew';
+  readonly start: Point;
+  readonly pivot: Point;
+  readonly corner?: Point;
+  readonly skew?: SelectionSkewHandle;
+}
+
+export interface SelectionSkewHandle {
+  readonly axis: 0 | 1;
+  readonly handle: Point;
+  readonly pivot: Point;
+}
+
+export const MAX_SELECTION_SKEW = 4;
+
+export interface SelectionAffine {
+  readonly matrix: Matrix2D;
+  readonly inverse: Matrix2D;
+}
+
+export type SnapGuides = readonly [x: number | null, y: number | null];
+interface SelectionGuides {
+  readonly guides?: SnapGuides;
+  readonly guideSegments?: readonly SnapGuideSegment[];
+}
+
+export function selectionRect(first: Point, second: Point): Rect {
+  'worklet';
+  return [Math.min(first[0], second[0]), Math.min(first[1], second[1]),
+    Math.abs(second[0] - first[0]), Math.abs(second[1] - first[1])];
+}
+
+export function containsRect([x, y, width, height]: Rect, [left, top, w, h]: Rect): boolean {
+  'worklet';
+  return left >= x && top >= y && left + w <= x + width && top + h <= y + height;
+}
+
+export function selectionControls([x, y, width, height]: Rect, zoom: number) {
+  'worklet';
+  const corners: readonly Point[] = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
+  const middleTop: Point = [x + width / 2, y];
+  const rotate: Point = [middleTop[0], y - 28 / zoom];
+  const center: Point = [middleTop[0], y + height / 2];
+  return { corners, middleTop, rotate, center };
+}
+
+export function selectionSkewHandles([x, y, width, height]: Rect): readonly SelectionSkewHandle[] {
+  'worklet';
+  if (!(width > 0 && height > 0)) return [];
+  const top: Point = [x + width / 2, y], bottom: Point = [x + width / 2, y + height];
+  const left: Point = [x, y + height / 2], right: Point = [x + width, y + height / 2];
+  return [{ axis: 0, handle: top, pivot: bottom }, { axis: 0, handle: bottom, pivot: top },
+    { axis: 1, handle: left, pivot: right }, { axis: 1, handle: right, pivot: left }];
+}
+
+export function mapSelectionPoint([a, b, c, d, x, y]: Matrix2D, [u, v]: Point): Point {
+  'worklet';
+  return [a * u + c * v + x, b * u + d * v + y];
+}
+
+export function beginSelectionTransform(bounds: Rect, pointer: Point, zoom: number, base?: SelectionAffine,
+  mode: 'transform' | 'skew' = 'transform'): SelectionGesture | null {
+  'worklet';
+  const { corners, rotate, center } = selectionControls(bounds, zoom);
+  const radius = 12 / zoom;
+  const start = base ? mapSelectionPoint(base.inverse, pointer) : pointer;
+  if (mode === 'skew') {
+    let closest: SelectionSkewHandle | undefined;
+    let distance = radius;
+    for (const grip of selectionSkewHandles(bounds)) {
+      const world = base ? mapSelectionPoint(base.matrix, grip.handle) : grip.handle;
+      const offset = Math.hypot(pointer[0] - world[0], pointer[1] - world[1]);
+      if (offset <= distance) { closest = grip; distance = offset; }
+    }
+    return closest ? { kind: 'skew', start, pivot: closest.pivot, skew: closest } : null;
+  }
+  const rotationHandle = base ? mapSelectionPoint(base.matrix, rotate) : rotate;
+  if (Math.hypot(pointer[0] - rotationHandle[0], pointer[1] - rotationHandle[1]) <= radius) return { kind: 'rotate', start, pivot: center };
+  if (bounds[2] > 0 && bounds[3] > 0) {
+    for (let index = 0; index < corners.length; index += 1) {
+      const corner = corners[index];
+      const handle = base ? mapSelectionPoint(base.matrix, corner) : corner;
+      if (Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]) <= radius) {
+        return { kind: 'resize', start, corner, pivot: corners[(index + 2) % corners.length] };
+      }
+    }
+  }
+  return containsRect(bounds, [start[0], start[1], 0, 0]) ? { kind: 'move', start, pivot: center } : null;
+}
+
+function resizeFactor(value: number): number {
+  'worklet';
+  return (value < 0 ? -1 : 1) * Math.max(0.05, Math.min(20, Math.abs(value)));
+}
+
+function clampSkew(value: number): number {
+  'worklet';
+  return Math.max(-MAX_SELECTION_SKEW, Math.min(MAX_SELECTION_SKEW, value));
+}
+
+export function selectionMatrix(gesture: SelectionGesture, pointer: Point): Matrix2D {
+  'worklet';
+  const { start, pivot, corner } = gesture;
+  const dx = pointer[0] - start[0], dy = pointer[1] - start[1];
+  if (gesture.kind === 'skew' && gesture.skew) {
+    const { axis, handle } = gesture.skew;
+    const across = axis === 0 ? 1 : 0;
+    const factor = clampSkew((axis === 0 ? dx : dy) / (handle[across] - pivot[across]));
+    return axis === 0 ? [1, 0, factor, 1, 0, 0] : [1, factor, 0, 1, 0, 0];
+  }
+  if (gesture.kind === 'resize' && corner) {
+    const sx = resizeFactor(1 + dx / (corner[0] - pivot[0]));
+    const sy = resizeFactor(1 + dy / (corner[1] - pivot[1]));
+    return [sx, 0, 0, sy, 0, 0];
+  }
+  if (gesture.kind === 'rotate') {
+    const angle = Math.atan2(pointer[1] - pivot[1], pointer[0] - pivot[0])
+      - Math.atan2(start[1] - pivot[1], start[0] - pivot[0]);
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    return [cos, sin, -sin, cos, 0, 0];
+  }
+  return [1, 0, 0, 1, dx, dy];
+}
+
+function snapSkew(gesture: SelectionGesture, pointer: Point, zoom: number, snap?: CanvasSnap, base?: SelectionAffine):
+  { pointer: Point } & SelectionGuides {
+  'worklet';
+  const local = base ? mapSelectionPoint(base.inverse, pointer) : pointer;
+  const grip = gesture.skew;
+  if (!snap || !grip) return { pointer: local };
+  const { axis, handle, pivot } = grip;
+  const displacement = local[axis] - gesture.start[axis];
+  if (displacement === 0) return { pointer: local };
+  const across = axis === 0 ? 1 : 0;
+  const span = handle[across] - pivot[across];
+  const move = clampSkew(displacement / span) * span;
+  const shifted: Point = axis === 0 ? [handle[0] + move, handle[1]] : [handle[0], handle[1] + move];
+  const world = base ? mapSelectionPoint(base.matrix, shifted) : shifted;
+  const direction: Point = base ? [base.matrix[axis * 2], base.matrix[axis * 2 + 1]] : axis === 0 ? [1, 0] : [0, 1];
+  const worldAxis = Math.abs(direction[0]) >= Math.abs(direction[1]) ? 0 : 1;
+  const match = snapAxis([world[worldAxis]], worldAxis === 0 ? snap.edges.x : snap.edges.y, zoom, snap.gridSpacing);
+  if (!match || direction[worldAxis] === 0) return { pointer: local };
+  const snapped = move + match.correction / direction[worldAxis];
+  if (Math.abs(snapped / span) > MAX_SELECTION_SKEW) return { pointer: local };
+  const corrected: Point = axis === 0 ? [gesture.start[0] + snapped, local[1]] : [local[0], gesture.start[1] + snapped];
+  const guides: SnapGuides = worldAxis === 0 ? [match.position, null] : [null, match.position];
+  return { pointer: corrected, guides };
+}
+
+function snapResizeAxis(corner: number, pivot: number, offset: number, match: SnapMatch | null): SnapMatch | null {
+  'worklet';
+  if (!match) return null;
+  const factor = 1 + (offset + match.correction) / (corner - pivot);
+  return resizeFactor(factor) === factor ? match : null;
+}
+
+export function solveSelectionTransform(
+  gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, snap?: CanvasSnap,
+): { matrix: Matrix2D } & SelectionGuides {
+  'worklet';
+  const { start, pivot, corner } = gesture;
+  if (gesture.kind === 'skew') {
+    const { pointer: adjusted, ...guides } = snapSkew(gesture, pointer, zoom, snap);
+    return { matrix: selectionMatrix(gesture, adjusted), ...guides };
+  }
+  if (!snap || gesture.kind === 'rotate' || (start[0] === pointer[0] && start[1] === pointer[1])) {
+    return { matrix: selectionMatrix(gesture, pointer) };
+  }
+  const dx = pointer[0] - start[0];
+  const dy = pointer[1] - start[1];
+  const [left, top, width, height] = bounds;
+  if (gesture.kind === 'move' && snap.smart) {
+    const { correction: [x, y], ...guides } = solveSmartSnap([left + dx, top + dy, width, height], zoom, snap);
+    return { matrix: selectionMatrix(gesture, [pointer[0] + x, pointer[1] + y]), ...guides };
+  }
+  const xPositions = corner ? [corner[0] + dx] : [left + dx, left + width + dx];
+  const yPositions = corner ? [corner[1] + dy] : [top + dy, top + height + dy];
+  let x = snapAxis(xPositions, snap.edges.x, zoom, snap.gridSpacing);
+  let y = snapAxis(yPositions, snap.edges.y, zoom, snap.gridSpacing);
+  if (corner) {
+    x = snapResizeAxis(corner[0], pivot[0], dx, x);
+    y = snapResizeAxis(corner[1], pivot[1], dy, y);
+  }
+  return {
+    matrix: selectionMatrix(gesture, [pointer[0] + (x?.correction ?? 0), pointer[1] + (y?.correction ?? 0)]),
+    guides: x || y ? [x?.position ?? null, y?.position ?? null] : undefined,
+  };
+}
+
+export function previewAffine(delta: Matrix2D, pivot: Point): SelectionAffine {
+  'worklet';
+  const matrix = aroundPoint(delta, pivot);
+  const [a, b, c, d, x, y] = matrix;
+  const det = a * d - b * c;
+  return { matrix, inverse: [d / det, -b / det, -c / det, a / det, (c * y - d * x) / det, (b * x - a * y) / det] };
+}
+
+function snapFromVisiblePose(
+  gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, base: SelectionAffine, snap: CanvasSnap,
+): { pointer: Point } & SelectionGuides {
+  'worklet';
+  const start = mapSelectionPoint(base.matrix, gesture.start);
+  const localPointer = mapSelectionPoint(base.inverse, pointer);
+  if (gesture.kind === 'rotate' || (localPointer[0] === gesture.start[0] && localPointer[1] === gesture.start[1])) {
+    return { pointer: localPointer };
+  }
+  const points = (gesture.corner ? [gesture.corner] : selectionControls(bounds, zoom).corners)
+    .map((point) => mapSelectionPoint(base.matrix, point));
+  const xs = points.map(([x]) => x + pointer[0] - start[0]);
+  const ys = points.map(([, y]) => y + pointer[1] - start[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  if (gesture.kind === 'move' && snap.smart) {
+    const { correction: [x, y], ...guides } = solveSmartSnap([minX, minY, maxX - minX, maxY - minY], zoom, snap);
+    return { pointer: mapSelectionPoint(base.inverse, [pointer[0] + x, pointer[1] + y]), ...guides };
+  }
+  const x = snapAxis([minX, maxX], snap.edges.x, zoom, snap.gridSpacing);
+  const y = snapAxis([minY, maxY], snap.edges.y, zoom, snap.gridSpacing);
+  if (!x && !y) return { pointer: localPointer };
+  const corrected = mapSelectionPoint(base.inverse, [pointer[0] + (x?.correction ?? 0), pointer[1] + (y?.correction ?? 0)]);
+  if (gesture.corner) {
+    const [cx, cy] = gesture.corner;
+    const [px, py] = gesture.pivot;
+    const sx = 1 + (corrected[0] - gesture.start[0]) / (cx - px);
+    const sy = 1 + (corrected[1] - gesture.start[1]) / (cy - py);
+    if (resizeFactor(sx) !== sx || resizeFactor(sy) !== sy) return { pointer: localPointer };
+  }
+  return { pointer: corrected, guides: [x?.position ?? null, y?.position ?? null] };
+}
+
+export function resolveSelectionTransform(
+  gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, snap?: CanvasSnap, base?: SelectionAffine,
+): { matrix: Matrix2D; pivot: Point } & SelectionGuides {
+  'worklet';
+  if (!base) return { ...solveSelectionTransform(gesture, pointer, bounds, zoom, snap), pivot: gesture.pivot };
+  const { pointer: local, ...guides } = gesture.kind === 'skew' ? snapSkew(gesture, pointer, zoom, snap, base)
+    : snap ? snapFromVisiblePose(gesture, pointer, bounds, zoom, base, snap)
+    : { pointer: mapSelectionPoint(base.inverse, pointer) };
+  const increment = aroundPoint(selectionMatrix(gesture, local), gesture.pivot);
+  return { matrix: multiplyMatrix2D(base.matrix, increment), pivot: [0, 0], ...guides };
+}

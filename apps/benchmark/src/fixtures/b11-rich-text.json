@@ -1,0 +1,8 @@
+[
+  { "text": "Canvas 中英混排 | مرحبا بالعالم", "direction": "ltr", "emphasis": "中英混排" },
+  { "text": "اختبار العربية 123\nText 02 وَسَط السطر", "direction": "rtl", "emphasis": "العربية" },
+  { "text": "हिन्दी और संयुक्त अक्षर\nCanvas 03", "direction": "ltr", "emphasis": "हिन्दी" },
+  { "text": "क्षेत्र और विज्ञापन | Text 04 लंबा अनुच्छेद", "direction": "ltr", "emphasis": "क्षेत्र" },
+  { "text": "Emoji 👋🏽 👩🏽‍💻 🏳️‍🌈", "direction": "ltr", "emphasis": "Emoji" },
+  { "text": "النص 👋🏽 中英 मिश्रित\nCanvas 👩🏽‍💻 06", "direction": "rtl", "emphasis": "Canvas" }
+]

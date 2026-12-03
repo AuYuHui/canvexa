@@ -1,0 +1,529 @@
+{
+  "scope": "WP11.P0 / B07 image raster pressure and B03/P0 export regression on Release simulators",
+  "testCount": 163,
+  "checks": [
+    "pnpm test",
+    "pnpm typecheck",
+    "pnpm lint",
+    "git diff --check",
+    "pnpm benchmark:bundle"
+  ],
+  "platforms": {
+    "ios": {
+      "device": "F0B1B818-C79F-4ACC-8692-D82E83673A91",
+      "system": "iOS 27.0 iPhone 18 Pro Max Simulator",
+      "readouts": {
+        "initial": "100 ready · 0 loading · 0 unavailable",
+        "result": "100 ready · 0 loading · 0 unavailable",
+        "originals": "0 originals cached",
+        "pressure": {
+          "pressureStart": "100 ready · 0 loading · 0 unavailable",
+          "pressureRestored": "100 ready · 0 loading · 0 unavailable",
+          "pressureOriginals": "0 originals cached"
+        },
+        "timeout": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+        "cancelled": "EXPORT_CANCELLED · Export cancelled",
+        "jpeg": "Saved JPEG · Revision 1 · 230 × 152",
+        "png": "Saved PNG · Revision 1 · 568 × 440"
+      },
+      "B03": {
+        "initial": {
+          "event": "images-submitted",
+          "firstToCompleteSubmitMs": 38.817583084106445,
+          "loadMs": 104.2592499256134,
+          "maxDecodeMs": 0.4588751792907715,
+          "peakInFlight": 3,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 14745600,
+          "rasterBudgetBytes": 67108864,
+          "candidates": 290,
+          "painted": 290,
+          "imageDraws": 100,
+          "documentRevision": 1,
+          "sceneRevision": 1
+        },
+        "cameraSample": {
+          "event": "camera-sample",
+          "durationMs": 8010.718375205994,
+          "started": 2357744322.761375,
+          "submissions": 17,
+          "skips": 0,
+          "maxPending": 2,
+          "minZoom": 0.6375,
+          "maxZoom": 2.1504,
+          "minImages": 16,
+          "maxImages": 100,
+          "maxOriginals": 16,
+          "maxPlaceholders": 0,
+          "maxImageFailures": 0,
+          "peakRasterBytes": 18432000,
+          "maxCandidates": 290,
+          "maxRecordMs": 6.779250144958496,
+          "totalRecordMs": 62.89725303649902,
+          "residentBytes": 18432000,
+          "firstSceneRevision": 1,
+          "lastSceneRevision": 1,
+          "sceneChanges": 0
+        },
+        "originalDemand": [
+          16,
+          0,
+          16,
+          0
+        ],
+        "tierChanges": [
+          {
+            "event": "submitted-tier",
+            "at": 2357744669.233958,
+            "originalDraws": 3,
+            "bitmapDraws": 16,
+            "placeholders": 0,
+            "residentBytes": 15436800,
+            "peakRasterBytes": 15436800,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357747371.713833,
+            "originalDraws": 0,
+            "bitmapDraws": 36,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 18432000,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357748288.559333,
+            "originalDraws": 9,
+            "bitmapDraws": 16,
+            "placeholders": 0,
+            "residentBytes": 16819200,
+            "peakRasterBytes": 18432000,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357749170.577791,
+            "originalDraws": 0,
+            "bitmapDraws": 36,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 18432000,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          }
+        ]
+      },
+      "B07RasterPressure": {
+        "initial": {
+          "event": "images-submitted",
+          "firstToCompleteSubmitMs": 36.47325038909912,
+          "loadMs": 66.3226249217987,
+          "maxDecodeMs": 0.5402498245239258,
+          "peakInFlight": 3,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 14745600,
+          "rasterBudgetBytes": 16777216,
+          "candidates": 290,
+          "painted": 290,
+          "imageDraws": 100,
+          "documentRevision": 1,
+          "sceneRevision": 1
+        },
+        "cameraSample": {
+          "event": "camera-sample",
+          "durationMs": 8008.582666397095,
+          "started": 2357758541.502125,
+          "submissions": 16,
+          "skips": 0,
+          "maxPending": 2,
+          "minZoom": 0.6375,
+          "maxZoom": 2.1504,
+          "minImages": 16,
+          "maxImages": 100,
+          "maxOriginals": 8,
+          "maxPlaceholders": 0,
+          "maxImageFailures": 8,
+          "peakRasterBytes": 16588800,
+          "maxCandidates": 290,
+          "maxRecordMs": 6.658792018890381,
+          "totalRecordMs": 46.577080726623535,
+          "residentBytes": 16588800,
+          "firstSceneRevision": 1,
+          "lastSceneRevision": 1,
+          "sceneChanges": 0
+        },
+        "originalDemand": [
+          16,
+          0,
+          16,
+          0
+        ],
+        "tierChanges": [
+          {
+            "event": "submitted-tier",
+            "at": 2357758854.295291,
+            "originalDraws": 5,
+            "bitmapDraws": 16,
+            "placeholders": 0,
+            "residentBytes": 15897600,
+            "peakRasterBytes": 16128000,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357761587.068125,
+            "originalDraws": 0,
+            "bitmapDraws": 36,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357762488.952791,
+            "originalDraws": 1,
+            "bitmapDraws": 16,
+            "placeholders": 0,
+            "residentBytes": 14976000,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 2357763384.998791,
+            "originalDraws": 0,
+            "bitmapDraws": 36,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          }
+        ]
+      },
+      "export": [
+        {
+          "event": "failed",
+          "kind": "deadline",
+          "code": "EXPORT_ASSET_TIMEOUT",
+          "documentRevision": 1
+        },
+        {
+          "event": "failed",
+          "kind": "region",
+          "code": "EXPORT_CANCELLED",
+          "documentRevision": 1
+        },
+        {
+          "event": "saved",
+          "kind": "element",
+          "fileName": "canvexa-export-element.jpg",
+          "format": "jpeg",
+          "width": 230,
+          "height": 152,
+          "documentRevision": 1,
+          "sceneRevision": 1,
+          "byteLength": 7064,
+          "assets": [
+            {
+              "id": "photo",
+              "version": 1
+            }
+          ],
+          "placeholderAssetIds": []
+        },
+        {
+          "event": "saved",
+          "kind": "region",
+          "fileName": "canvexa-export-region.png",
+          "format": "png",
+          "width": 568,
+          "height": 440,
+          "documentRevision": 1,
+          "sceneRevision": 1,
+          "byteLength": 26249,
+          "assets": [
+            {
+              "id": "photo",
+              "version": 1
+            }
+          ],
+          "placeholderAssetIds": []
+        }
+      ],
+      "events": "ios-raster-events.jsonl",
+      "eventsSha256": "bdd90d06331844240de51354d803f23c2e0b353acdb04296073cf75877bf3763",
+      "artifact": {
+        "binarySha256": "18a8943ab4a13c3c026782ee88145cc3f2e8011c8e294815586df75b8bfca503",
+        "jsBundleSha256": "3b7e52f6ec6b9cc15b55056f924bcf2b64d2518da38b98e8bf55114fb16ab658"
+      }
+    },
+    "android": {
+      "device": "emulator-5554",
+      "system": "Android API 36 ARM64 emulator",
+      "readouts": {
+        "initial": "100 ready · 0 loading · 0 unavailable",
+        "result": "100 ready · 0 loading · 0 unavailable",
+        "originals": "0 originals cached",
+        "pressure": {
+          "pressureStart": "100 ready · 0 loading · 0 unavailable",
+          "pressureRestored": "100 ready · 0 loading · 0 unavailable",
+          "pressureOriginals": "0 originals cached"
+        },
+        "timeout": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+        "cancelled": "EXPORT_CANCELLED · Export cancelled",
+        "jpeg": "Saved JPEG · Revision 1 · 230 × 152",
+        "png": "Saved PNG · Revision 1 · 568 × 440"
+      },
+      "B03": {
+        "initial": {
+          "event": "images-submitted",
+          "firstToCompleteSubmitMs": 68.21325000375509,
+          "loadMs": 140.6379579976201,
+          "maxDecodeMs": 4.02462500333786,
+          "peakInFlight": 3,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 14745600,
+          "rasterBudgetBytes": 67108864,
+          "candidates": 290,
+          "painted": 290,
+          "imageDraws": 100,
+          "documentRevision": 1,
+          "sceneRevision": 1
+        },
+        "cameraSample": {
+          "event": "camera-sample",
+          "durationMs": 8015.091670997441,
+          "started": 38856940.793525,
+          "submissions": 15,
+          "skips": 0,
+          "maxPending": 1,
+          "minZoom": 0.5928571428571429,
+          "maxZoom": 2.4576000000000002,
+          "minImages": 12,
+          "maxImages": 100,
+          "maxOriginals": 12,
+          "maxPlaceholders": 0,
+          "maxImageFailures": 0,
+          "peakRasterBytes": 17510400,
+          "maxCandidates": 290,
+          "maxRecordMs": 8.436833001673222,
+          "totalRecordMs": 51.225166998803616,
+          "residentBytes": 17510400,
+          "firstSceneRevision": 1,
+          "lastSceneRevision": 1,
+          "sceneChanges": 0
+        },
+        "originalDemand": [
+          12,
+          0,
+          12,
+          0
+        ],
+        "tierChanges": [
+          {
+            "event": "submitted-tier",
+            "at": 38857259.839484,
+            "originalDraws": 7,
+            "bitmapDraws": 12,
+            "placeholders": 0,
+            "residentBytes": 16358400,
+            "peakRasterBytes": 16819200,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38859989.120485,
+            "originalDraws": 0,
+            "bitmapDraws": 30,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 17510400,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38860878.333402,
+            "originalDraws": 6,
+            "bitmapDraws": 12,
+            "placeholders": 0,
+            "residentBytes": 16128000,
+            "peakRasterBytes": 17510400,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38861770.613528,
+            "originalDraws": 0,
+            "bitmapDraws": 30,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 17510400,
+            "rasterBudgetBytes": 67108864,
+            "sceneRevision": 1
+          }
+        ]
+      },
+      "B07RasterPressure": {
+        "initial": {
+          "event": "images-submitted",
+          "firstToCompleteSubmitMs": 83.14816699922085,
+          "loadMs": 139.63412500172853,
+          "maxDecodeMs": 5.258166998624802,
+          "peakInFlight": 3,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 14745600,
+          "rasterBudgetBytes": 16777216,
+          "candidates": 290,
+          "painted": 290,
+          "imageDraws": 100,
+          "documentRevision": 1,
+          "sceneRevision": 1
+        },
+        "cameraSample": {
+          "event": "camera-sample",
+          "durationMs": 8013.8832949995995,
+          "started": 38871157.944991,
+          "submissions": 15,
+          "skips": 0,
+          "maxPending": 1,
+          "minZoom": 0.5928571428571429,
+          "maxZoom": 2.4576000000000002,
+          "minImages": 12,
+          "maxImages": 100,
+          "maxOriginals": 8,
+          "maxPlaceholders": 0,
+          "maxImageFailures": 4,
+          "peakRasterBytes": 16588800,
+          "maxCandidates": 290,
+          "maxRecordMs": 8.453708000481129,
+          "totalRecordMs": 53.52520799636841,
+          "residentBytes": 16588800,
+          "firstSceneRevision": 1,
+          "lastSceneRevision": 1,
+          "sceneChanges": 0
+        },
+        "originalDemand": [
+          12,
+          0,
+          12,
+          0
+        ],
+        "tierChanges": [
+          {
+            "event": "submitted-tier",
+            "at": 38871477.156782,
+            "originalDraws": 5,
+            "bitmapDraws": 12,
+            "placeholders": 0,
+            "residentBytes": 15897600,
+            "peakRasterBytes": 16128000,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38874206.325617,
+            "originalDraws": 0,
+            "bitmapDraws": 30,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38875093.621909,
+            "originalDraws": 2,
+            "bitmapDraws": 12,
+            "placeholders": 0,
+            "residentBytes": 15206400,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          },
+          {
+            "event": "submitted-tier",
+            "at": 38875971.67566,
+            "originalDraws": 0,
+            "bitmapDraws": 30,
+            "placeholders": 0,
+            "residentBytes": 14745600,
+            "peakRasterBytes": 16588800,
+            "rasterBudgetBytes": 16777216,
+            "sceneRevision": 1
+          }
+        ]
+      },
+      "export": [
+        {
+          "event": "failed",
+          "kind": "deadline",
+          "code": "EXPORT_ASSET_TIMEOUT",
+          "documentRevision": 1
+        },
+        {
+          "event": "failed",
+          "kind": "region",
+          "code": "EXPORT_CANCELLED",
+          "documentRevision": 1
+        },
+        {
+          "event": "saved",
+          "kind": "element",
+          "fileName": "canvexa-export-element.jpg",
+          "format": "jpeg",
+          "width": 230,
+          "height": 152,
+          "documentRevision": 1,
+          "sceneRevision": 1,
+          "byteLength": 7064,
+          "assets": [
+            {
+              "id": "photo",
+              "version": 1
+            }
+          ],
+          "placeholderAssetIds": []
+        },
+        {
+          "event": "saved",
+          "kind": "region",
+          "fileName": "canvexa-export-region.png",
+          "format": "png",
+          "width": 568,
+          "height": 440,
+          "documentRevision": 1,
+          "sceneRevision": 1,
+          "byteLength": 25826,
+          "assets": [
+            {
+              "id": "photo",
+              "version": 1
+            }
+          ],
+          "placeholderAssetIds": []
+        }
+      ],
+      "events": "android-raster-events.jsonl",
+      "eventsSha256": "8e74f1b8ed969345c6aa3b69f71fdc7db5b2f4883ebf832868b070c5a1ed352a",
+      "artifact": {
+        "apkSha256": "0465d8223829106233cc6c6a3ef2e1411c2b78b9fc8d04dc276213e98112f249",
+        "jsBundleSha256": "82e258496fa7337c4becb0701696da3cda66578cf0f56b138a2768ef77d0f3f2"
+      }
+    }
+  }
+}

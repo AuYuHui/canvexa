@@ -1,6 +1,7 @@
 import type { SceneStamp } from '@canvexa/core';
+import { drawCanvasRulers, GRAPHITE_PENDING_LIMIT, recordGraphiteFrame, type RecordingStage } from '@canvexa/react-native';
 import { useEffect, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { PixelRatio, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
   PaintStyle,
@@ -8,6 +9,7 @@ import {
   StrokeCap,
   StrokeJoin,
   SkiaGraphiteView,
+  type SkFont,
   type SkGraphiteContext,
   type SkGraphiteRecording,
   type SkiaGraphiteViewRef,
@@ -18,11 +20,11 @@ import { BACKGROUND, INK_COLOR, INK_WIDTH } from '../fixtures/scene';
 import type { Frame } from '../probes/camera';
 import { drawPresentationMarker } from '../probes/presentation-marker';
 import type { ProbeTarget } from '../probes/presentation-probe';
-import type { TopologyFrameSample } from '../probes/topology';
+import { projectGrid } from '../sdk-grid';
 import { drawSdkScene, type SdkDrawCounts, type SdkRenderFrame } from '../sdk-scene';
 import { ANDROID_SURFACE, type HostProps } from './host-props';
 
-export type RecordingStage = 'beginRecording' | 'draw' | 'finishRecording' | 'submit';
+export type { RecordingStage } from '@canvexa/react-native';
 
 export interface ProducerStats {
   submissions: number;
@@ -31,6 +33,11 @@ export interface ProducerStats {
   totalRecordMs: number;
   maxRecordMs: number;
 }
+
+export type SdkFrameSample = { readonly pending: number } & (
+  | { readonly draw: null; readonly producerHeld?: true }
+  | { readonly draw: SdkDrawCounts; readonly recordAndSubmitMs: number; readonly submittedAt: number }
+);
 
 const EMPTY_STATS: ProducerStats = {
   submissions: 0,
@@ -41,7 +48,6 @@ const EMPTY_STATS: ProducerStats = {
 };
 
 const clearColor = Skia.Color(BACKGROUND);
-const pendingLimit = 2;
 const inkPaint = Skia.Paint();
 inkPaint.setAntiAlias(true);
 inkPaint.setColor(Skia.Color(INK_COLOR));
@@ -49,10 +55,25 @@ inkPaint.setStyle(PaintStyle.Stroke);
 inkPaint.setStrokeWidth(INK_WIDTH);
 inkPaint.setStrokeCap(StrokeCap.Round);
 inkPaint.setStrokeJoin(StrokeJoin.Round);
+const gridPaint = Skia.Paint();
+gridPaint.setColor(Skia.Color('#29374a'));
+gridPaint.setStyle(PaintStyle.Stroke);
 
-function failAtCheckpoint(stage: RecordingStage, requested: RecordingStage | null) {
+function drawGrid(canvas: ReturnType<SkGraphiteContext['beginRecording']>, width: number, height: number, frame: Frame) {
   'worklet';
-  if (stage === requested) throw new Error('Injected after ' + stage);
+  const grid = frame.grid;
+  if (!grid) return;
+  const { step, left, top } = projectGrid({ x: frame.x, y: frame.y, zoom: frame.scale }, grid.worldSpacing, width, height);
+  const ratio = grid.pixelRatio;
+  gridPaint.setStrokeWidth(1 / ratio);
+  for (let x = left; x < width; x += step) {
+    const aligned = (Math.floor(x * ratio) + 0.5) / ratio;
+    canvas.drawLine(aligned, 0, aligned, height, gridPaint);
+  }
+  for (let y = top; y < height; y += step) {
+    const aligned = (Math.floor(y * ratio) + 0.5) / ratio;
+    canvas.drawLine(0, aligned, width, aligned, gridPaint);
+  }
 }
 
 interface GraphiteHostProps extends Omit<HostProps, 'scene'> {
@@ -61,9 +82,11 @@ interface GraphiteHostProps extends Omit<HostProps, 'scene'> {
   onFault: (stage: string, message: string) => void;
   onStats: (stats: ProducerStats) => void;
   onSdkSubmit?: (frame: SdkRenderFrame) => void;
-  onTopologyFrame?: (frame: SdkRenderFrame, sample: TopologyFrameSample) => void;
+  onSdkFrameSample?: (frame: SdkRenderFrame, sample: SdkFrameSample) => void;
+  producerHoldUntil?: Pick<SharedValue<number>, 'get'>;
   probeTarget?: SharedValue<ProbeTarget | null>;
   onProbeSubmitted?: (id: number, stamp: SceneStamp) => void;
+  rulerFont?: SkFont | null;
 }
 
 export function GraphiteHost({
@@ -73,15 +96,19 @@ export function GraphiteHost({
   onFault,
   onStats,
   onSdkSubmit,
-  onTopologyFrame,
+  onSdkFrameSample,
+  producerHoldUntil,
   probeTarget,
   onProbeSubmitted,
+  rulerFont,
 }: GraphiteHostProps) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
   const context = useSharedValue<SkGraphiteContext | null>(null);
   const failed = useSharedValue(false);
   const unsettledRecording = useSharedValue<SkGraphiteRecording | null>(null);
   const lastSubmitted = useSharedValue<Frame | null>(null);
+  const lastDrewRulers = useSharedValue(false);
+  const pixelRatio = PixelRatio.get();
   const lastMarker = useSharedValue<number | null>(null);
   const lastMarkerResubmission = useSharedValue(0);
   const measuring = useSharedValue(false);
@@ -120,17 +147,23 @@ export function GraphiteHost({
     const resubmission = marker === null ? 0 : target?.resubmission ?? 0;
     const previousMarker = lastMarker.get();
     if (
-      !injection && marker === previousMarker && resubmission === lastMarkerResubmission.get() &&
+      !injection && marker === previousMarker && resubmission === lastMarkerResubmission.get() && lastDrewRulers.get() === !!rulerFont &&
       last?.x === pose.x && last.y === pose.y &&
       last.scale === pose.scale && last.connector === pose.connector &&
-      last.inkRevision === pose.inkRevision && last.sdkContent?.revision === pose.sdkContent?.revision
+      last.grid?.worldSpacing === pose.grid?.worldSpacing && last.grid?.pixelRatio === pose.grid?.pixelRatio &&
+      last.inkRevision === pose.inkRevision && last.sdkContent?.revision === pose.sdkContent?.revision &&
+      last.sdkContent?.imageAtlas?.revision === pose.sdkContent?.imageAtlas?.revision
     ) {
       return;
     }
 
     const pending = ctx.pendingFrames;
-    if (pending >= pendingLimit) {
-      if (onTopologyFrame && pose.sdkContent) onTopologyFrame(pose.sdkContent, { pending, draw: null });
+    if (producerHoldUntil && performance.now() < producerHoldUntil.get()) {
+      if (onSdkFrameSample && pose.sdkContent) onSdkFrameSample(pose.sdkContent, { pending, draw: null, producerHeld: true });
+      return;
+    }
+    if (pending >= GRAPHITE_PENDING_LIMIT) {
+      if (onSdkFrameSample && pose.sdkContent) onSdkFrameSample(pose.sdkContent, { pending, draw: null });
       if (pose.measuring) {
         const sample = stats.get();
         stats.set({
@@ -143,23 +176,16 @@ export function GraphiteHost({
     }
 
     if (injection) injectFailure.set(null);
-    let stage: RecordingStage = 'beginRecording';
-    let recording: SkGraphiteRecording | null = null;
-    let submitted = false;
-    let draw: SdkDrawCounts | null = null;
-    const start = pose.measuring || onTopologyFrame ? performance.now() : 0;
-
-    try {
-      const canvas = ctx.beginRecording();
-      failAtCheckpoint(stage, injection);
-      stage = 'draw';
+    const start = pose.measuring || onSdkFrameSample ? performance.now() : 0;
+    const result = recordGraphiteFrame(ctx, (canvas) => {
+      let draw: SdkDrawCounts | null = null;
       canvas.clear(clearColor);
-      failAtCheckpoint(stage, injection);
-      if (marker !== null) canvas.save();
+      drawGrid(canvas, ctx.width, ctx.height, pose);
+      if (marker !== null || rulerFont) canvas.save();
       canvas.translate(pose.x, pose.y);
       canvas.scale(pose.scale, pose.scale);
       if (pose.sdkContent) {
-        draw = drawSdkScene(canvas, pose.sdkContent, !!onTopologyFrame);
+        draw = drawSdkScene(canvas, pose.sdkContent, !!onSdkFrameSample);
       } else if (scene) {
         canvas.drawPicture(scene.content);
         const connector = scene.connectors[pose.connector];
@@ -167,35 +193,30 @@ export function GraphiteHost({
         if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);
       }
 
+      if (marker !== null || rulerFont) canvas.restore();
+      if (rulerFont) drawCanvasRulers(canvas, { x: pose.x, y: pose.y, zoom: pose.scale }, [ctx.width, ctx.height], rulerFont, pixelRatio);
       if (marker !== null && pose.sdkContent) {
-        canvas.restore();
         drawPresentationMarker(canvas, ctx.width, ctx.height, pose.sdkContent.scene.stamp, marker);
       }
 
-      stage = 'finishRecording';
-      recording = ctx.finishRecording();
-      failAtCheckpoint(stage, injection);
-      stage = 'submit';
-      ctx.submit(recording);
-      failAtCheckpoint(stage, injection);
-      submitted = true;
-      lastSubmitted.set(pose);
-      lastMarker.set(marker);
-      lastMarkerResubmission.set(resubmission);
-    } catch (error) {
+      return draw;
+    }, injection);
+    if (!result.ok) {
       failed.set(true);
-      // A submit error leaves queue ownership uncertain. Keep one local reference until remount.
-      if (stage === 'submit') unsettledRecording.set(recording);
-      else recording?.dispose();
-      scheduleOnRN(onFault, stage, String(error));
-    } finally {
-      if (submitted) recording?.dispose();
+      unsettledRecording.set(result.unsettledRecording);
+      scheduleOnRN(onFault, result.stage, result.message);
+      return;
     }
+    lastSubmitted.set(pose);
+    lastDrewRulers.set(!!rulerFont);
+    lastMarker.set(marker);
+    lastMarkerResubmission.set(resubmission);
 
-    if (submitted && pose.sdkContent) {
-      if (onTopologyFrame && draw) {
+    if (pose.sdkContent) {
+      const draw = result.value;
+      if (onSdkFrameSample && draw) {
         const submittedAt = performance.now();
-        onTopologyFrame(pose.sdkContent, { pending, draw, submittedAt, recordAndSubmitMs: submittedAt - start });
+        onSdkFrameSample(pose.sdkContent, { pending, draw, submittedAt, recordAndSubmitMs: submittedAt - start });
       }
       if (onSdkSubmit) onSdkSubmit(pose.sdkContent);
       if (onProbeSubmitted && marker !== null && marker !== previousMarker) {
@@ -203,7 +224,7 @@ export function GraphiteHost({
       }
     }
 
-    if (submitted && pose.measuring) {
+    if (pose.measuring) {
       const sample = stats.get();
       const recordMs = performance.now() - start;
       stats.set({

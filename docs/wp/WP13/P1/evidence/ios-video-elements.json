@@ -1,0 +1,75 @@
+{
+  "platform": "ios",
+  "kind": "Release simulator observation",
+  "workspaceHead": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+  "artifact": {
+    "file": "main.jsbundle",
+    "sha256": "fdb29ef4bde8cbda91389d1eb34ac93692a2fa7ee51d4a036c063585393a2aca"
+  },
+  "observations": {
+    "canvas": {
+      "x": 16,
+      "y": 112,
+      "width": 408,
+      "height": 239.6666717529297
+    },
+    "video": {
+      "x": 16,
+      "y": 481.6666564941406,
+      "width": 408,
+      "height": 192
+    },
+    "pausedSeek": {
+      "before": 3.68,
+      "after": 5
+    },
+    "backgroundPause": {
+      "prior": 2.8,
+      "resumed": 3.26,
+      "stationary": 3.26
+    },
+    "sourceReplacement": "Playing source revoked, new poster shown",
+    "deleteUndo": "Restored poster with closed player",
+    "reload": "Poster preserved across a new document generation",
+    "invalidSource": "Failed to load the player item: The operation could not be completed"
+  },
+  "pixelComparison": {
+    "nativeVideoPixelsChangedAfterSeek": 370870,
+    "documentPosterPixelsChangedAfterSeek": 0,
+    "documentPosterPixelsChangedAfterReplacement": 518740
+  },
+  "screenshots": {
+    "document-poster": {
+      "file": "ios-video-document-poster.png",
+      "sha256": "74d5bfc2713e7b98e004bf06fcd11cddb537a59220a5c6adb858b8590917687a",
+      "pixelSize": [
+        1224,
+        719
+      ]
+    },
+    "paused-frame": {
+      "file": "ios-video-paused-frame.png",
+      "sha256": "c0a7cbe67a56ef9fc5dfad1f92f6fd4290b9b1698aa01f6894ce68db7f3b17d0",
+      "pixelSize": [
+        1224,
+        576
+      ]
+    },
+    "seek-frame": {
+      "file": "ios-video-seek-frame.png",
+      "sha256": "8124ec404df83109e2e1a64015805d21bd7c33a60e221332dee46368bb5f6d4d",
+      "pixelSize": [
+        1224,
+        576
+      ]
+    },
+    "replaced-poster": {
+      "file": "ios-video-replaced-poster.png",
+      "sha256": "bdff659beea1b2c7fa8d23d01f179d78be1fe9c70dd1c9b0d0bf5fabd1f8af71",
+      "pixelSize": [
+        1224,
+        719
+      ]
+    }
+  }
+}

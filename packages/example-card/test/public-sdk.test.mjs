@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import { CanvasEngine, CanvasError, hitTest, TransformSessions } from '@canvexa/core';
+import { CanvasEngine, CanvasError, hitCompositeRegion, hitTest, TransformSessions } from '@canvexa/core';
+import { jsx, jsxs } from '@canvexa/core/jsx-runtime';
 import { exampleCard } from '@canvexa/example-card';
 
 const type = exampleCard.type;
@@ -61,6 +62,57 @@ test('external card, nested group, image, port, connector, edit, history and JSO
   expect(consumer.scene.order).toStrictEqual(engine.scene.order);
   expect(consumer.scene.elements.wire.draw).toStrictEqual(engine.scene.elements.wire.draw);
   expect(consumer.scene.elements.left.worldBounds).toStrictEqual(engine.scene.elements.left.worldBounds);
+});
+
+test('compiled JSX preserves keyed visuals and mapped actions while document identity and ports stay on the owner', () => {
+  const engine = makeExample();
+  const before = engine.scene.elements.left;
+  expect(before.visualKeys).toEqual(['card/surface', 'card/caption/label']);
+  expect(hitCompositeRegion(before.visualHits, before.worldMatrix, 29, 44)).toMatchObject({
+    visualKey: 'card/surface', action: 'select',
+  });
+  expect(hitCompositeRegion(before.visualHits, before.worldMatrix, 40, 60)).toMatchObject({
+    visualKey: 'card/caption/label', action: 'edit',
+  });
+  expect(hitCompositeRegion(before.visualHits, before.worldMatrix, 150, 100)).toBeNull();
+  engine.transaction('Update title', (tx) => tx.setProps('left', { label: 'Another card', allowOutput: true }));
+  const after = engine.scene.elements.left;
+  expect(after.elementGeneration).toBe(before.elementGeneration);
+  expect(after.visualKeys).toEqual(before.visualKeys);
+  expect(after.draw[0]).toEqual(before.draw[0]);
+  expect(after.draw[1].text).toBe('Another card');
+  expect(engine.scene.elements.wire.draw[0].from).toEqual(after.ports[1].position);
+  expect(engine.document.elements['card/caption/label']).toBeUndefined();
+  expect(engine.save()).not.toContain('card/caption/label');
+});
+
+test('keyed JSX reorders visual children and rejects invalid candidate trees atomically', () => {
+  const engine = new CanvasEngine('composite-budget');
+  const sample = (key) => jsx('rect', { rect: [0, 0, 10, 10], fill: '#d1e2f3' }, key);
+  const definition = {
+    type: 'test.composite-budget', version: 1, defaults: { mode: 'initial' }, schema: () => true,
+    geometry: () => ({ bounds: [0, 0, 10, 10] }),
+    compose: ({ mode }) => {
+      if (mode === 'overflow') return Array.from({ length: 129 }, (_, index) => sample(index));
+      const first = sample('a');
+      const second = sample(mode === 'duplicate' ? 'a' : 'b');
+      return jsxs('group', { children: mode === 'swapped' ? [second, first] : [first, second] }, 'group');
+    },
+  };
+  engine.register(definition);
+  engine.transaction('Create composite', (tx) => tx.create({ id: 'test', type: definition.type }));
+  expect(engine.scene.elements.test.visualKeys).toEqual(['group/a', 'group/b']);
+  engine.transaction('Reorder visuals', (tx) => tx.setProps('test', { mode: 'swapped' }));
+  expect(engine.scene.elements.test.visualKeys).toEqual(['group/b', 'group/a']);
+  const { scene, document } = engine;
+  for (const mode of ['overflow', 'duplicate']) {
+    expect(() => engine.transaction('Invalid composition', (tx) => tx.setProps('test', { mode }))).toThrow(error('PREPARE_FAILED'));
+    expect(engine.scene).toBe(scene);
+    expect(engine.document).toBe(document);
+  }
+  expect(() => engine.register({ ...definition, type: 'test.duplicate-defaults', defaults: { mode: 'duplicate' } }))
+    .toThrow(error('PREPARE_FAILED'));
+  expect(engine.scene).toBe(scene);
 });
 
 test('losing a port or ancestor retires edges atomically and undo uses new generations', () => {
@@ -359,7 +411,9 @@ test('an extension cannot publish malformed geometry or embed executable objects
   const engine = makeExample();
   const saved = engine.save();
   engine.register({
-    ...exampleCard,
+    version: exampleCard.version,
+    schema: exampleCard.schema,
+    defaults: exampleCard.defaults,
     type: 'example.invalid',
     prepare: () => ({ bounds: [0, 0, 16, 16], draw: [{ kind: 'rect', fill: () => 'bad', rect: [0, 0, 16, 16] }] }),
   });

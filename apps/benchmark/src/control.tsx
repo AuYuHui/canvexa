@@ -2,20 +2,23 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 interface ControlProps {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   testID: string;
   selected?: boolean;
   disabled?: boolean;
+  minWidth?: number;
 }
 
-export function Control({ label, onPress, testID, selected, disabled }: ControlProps) {
+export function Control({ label, accessibilityLabel, onPress, testID, selected, disabled, minWidth }: ControlProps) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.button, selected && styles.selected, disabled && styles.disabled]}
+      style={[styles.button, minWidth !== undefined && { minWidth, alignItems: 'center' }, selected && styles.selected, disabled && styles.disabled]}
       testID={testID}
     >
       <Text style={styles.buttonText}>{label}</Text>

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | iPhone 18 Pro／iOS 27.2.1，GraphiteView 的 CAMetalLayer | 临时 Release 探针记录有效 `MTLDrawable.presentedTime` 与 `UITouch.timestamp`；另有设备级显示采样及 Worklet 提交诊断 | 两端使用系统时间戳。拖拽起点定义为首次位移 ≥ 4 pt，取之后首个实际呈现 drawable。缺输入 sequence 到内容版本映射、量化误差和重复 slot 分类；Skia 层采样不含 RN 文本覆盖层 | 同负载双宿主对比；按内容关联输入与显示；含 JS stall、冷态及交接覆盖。已有结果见 [M1 真机记录](../../../profiles/m1.md#逐帧呈现和触摸延迟) |
 | Android API 36 模拟器，GraphiteView／Canvas 配置 TextureView | Release 构建、初始姿态像素、回放、Graphite 队列统计和应用窗口的 FrameTimeline | `pendingFrames` 和回放回调属于诊断；当前缺实际 Surface 的呈现归属、触摸事件关联和采样误差 | Android 真机、明确 GPU/驱动和实际 Surface；验证 Perfetto 覆盖。如工具无法归属内容，使用可校准的原生或外部观测。现有证据见 [WP01 验收](acceptance.md) |
-| 双端 Native TextInput 与主画布交接 | Mixed scene 草稿、focus／blur、故障重挂载后重新打开。M1 在双端 Release 模拟器按窗口中的目标场景版本释放已提交的编辑器 | 有内容版本和编辑路由检查。窗口采样缺硬件显示时刻、Surface/GPU 代际和退出逐帧覆盖 | 真机逐帧验证进入与退出、第二指和迟到回调。正式原位退出保持 BLOCKED |
+| 双端 Native TextInput 与主画布交接 | M1 双端 Release 模拟器按窗口目标版本释放编辑器。iPhone 签名 Release 两次用目标 drawable 的实际呈现信号释放编辑器 | iPhone 诊断覆盖实际 TextInput 焦点、预置文本提交、场景与 drawable 的关联，以及 React 卸载覆盖层。Android 当前为窗口与 TextureView 读回 | 真机 IME、物理触摸、逐帧覆盖、第二指和旧代际回调。正式原位能力保持 BLOCKED |
 
 ## 锁定 Graphite 路径核对
 
@@ -60,6 +60,8 @@ iOS 内嵌 JS 的 SHA-256 为 `baa4a18acdf752ca235460bd71ee756a2fcdd0c7d4c78eca5
 
 Android APK 的 SHA-256 为 `8ed08bcfedd65dc2fc53956cd23f8f3982be1aa3d3217eaccee2a3809b391c1b`。Done 后匹配样本的请求用时 98.05 ms，窗口 PixelCopy 用时 1.72 ms。请求计时包含录制、等待及重试。窗口读回是 Benchmark 诊断证据，iOS 同步快照会占用主线程。
 
+接入 iPhone 的 Metal 退出门槛后，Android API 36 ARM64 的新 Release APK 复验了同一窗口路径。用测试 IME 写入标签并提交后，TextureView 和窗口均在首次尝试读回 `2:2`，请求用时 160.81 ms。界面显示新标签与 Revision 2，编辑器已移除。APK SHA-256 为 `24685fae7eeb7ecf7f38550af86750b97ebafa89f9013ecaec3922d3157ef32f`。 [Android 回归样本](evidence/android-editor-window-regression.jsonl)
+
 ## 真机原位交接信号
 
 iOS 方面已按安装包字节核对 Graphite 主路径。npm 包的 `RNSkWindowSurface.cpp`、`RNDawnContext.h`、`RNDawnUtils.h`、`SkiaView.mm` 和 `binaries.json` 与 `v3.13.1` 标签 `13bdf30cb2600d750340c2b6f39d45911377e6e7` 一致。二进制清单固定 Dawn 为 `1716e88cc9e58398fab5d4473f7f2e858667b677`。Skia 在 `presentRecordings` 获取窗口纹理、回放录制，再提交呈现。Dawn 获取窗口纹理时向 `CAMetalLayer.nextDrawable` 取 drawable，并包装它的 Metal 纹理；进入后台后的补丁允许跳过 drawable 呈现。 [Skia V3.13.1 源码](https://github.com/wcandillon/react-native-skia/blob/13bdf30cb2600d750340c2b6f39d45911377e6e7/packages/skia/cpp/rnskia/RNSkWindowSurface.cpp) · [Dawn Metal SwapChain 源码](https://dawn.googlesource.com/dawn/+/1716e88cc9e58398fab5d4473f7f2e858667b677/src/dawn/native/metal/SwapChainMTL.mm) · [Dawn 后台呈现补丁](https://github.com/wcandillon/react-native-skia/blob/13bdf30cb2600d750340c2b6f39d45911377e6e7/packages/skia/scripts/dawn-patches/metal-suspend-submissions-in-background.patch)
@@ -76,6 +78,16 @@ iPhone 18 Pro／iOS 27.2.1 已通过配对网络安装并启动签名 Release。
 
 最新签名 Release 两次启动均报告 `drawable-scene-presented`。初始场景 `2:1` 的标记与各自的请求 1 匹配，获取至实际呈现分别为 24.95 和 23.34 ms，纹理读回分别为 1.31 和 1.41 ms。GPU 与 Surface 代际均为 1，两次成功样本均无需重采。原生可执行文件 SHA-256 为 `ad6e87cac326c08d0a19625b26b83df131b82b2da0a8d2d95d58979b9961a586`，内嵌 JS 为 `c7f6cb5eada00d2d51ea759738c4be2e7477ce16e2250cdf7ca41141149d1297`。 [iPhone 原始样本](evidence/ios-device-drawable.jsonl)
 
-旧代际失效及 RN 编辑覆盖的连续性仍需真机证据。**Sample Metal drawable** 用于诊断，关闭编辑器仍由窗口内容与当前路由决定。
+旧代际失效及 RN 编辑覆盖的连续性仍需真机证据。**Sample Metal drawable** 可独立触发诊断。
+
+### iPhone 原位文本退出
+
+iPhone 的 M1 候选原位退出在提交后保留不透明 TextInput，禁用该覆盖层的输入和无障碍资格，同时为目标场景申请 drawable 读回。探针仅接受同一请求号、文档代际和场景版本的标记。Metal 回调需返回有效的呈现时刻，原生采样检查仍在前台并处于有效的 Surface／GPU 配置。RN 层再核对活动状态、当前编辑路由和目标场景版本，随后移除编辑覆盖层。失败时保留覆盖及重试入口。iOS 模拟器沿用窗口读回，因为其 Metal SDK 缺少呈现回调。
+
+iPhone 18 Pro／iOS 27.2.1 的签名 Release 两次启动诊断均记录了 `editor-focused` → `drawable-scene-presented` → `editor-overlay-removed`。两次均为路由 1、场景 `2:2`、Surface／GPU 代际 1，且无需重采。drawable 获取至呈现分别为 24.90 和 23.16 ms，等待整个探针请求分别为 59.18 和 77.56 ms。最后一条事件来自 React 移除 TextInput 后的 effect。 [iPhone 原始样本](evidence/ios-device-editor-handoff.jsonl) · [复现步骤](reproduction.md#操作)
+
+诊断使用预置文本、实际 RN 焦点和程序触发的 blur。触摸和键盘自动化受 Mac 的 `DevToolsSecurity` 设置阻挡。真实 IME 输入、退出期间逐帧覆盖连续性和前后台切换中的旧代际回调仍待验证。原生可执行文件 SHA-256 为 `7725cc91f447601bb664e86a0fb0f0959a3b0a377f931042f62b177989f677c8`，内嵌 JS 为 `6d583d0b6aef0ad6152654448c41b2ce8d474c383bc8ffa196d2d039985a593a`。
+
+本轮从包含画布文本选区的工作树重新签名并安装 iOS Release Benchmark。配对、开发者模式和安装均通过。安装前的前台探针被系统以锁屏状态拒绝，安装后设备仍需解锁。本轮的真机证据覆盖构建和安装，前台呈现数据沿用上述样本。新安装的原生可执行文件 SHA-256 为 `24fd01c9ff8d040e4782d279683bf3f77dab43832c65eb1ca3f2a28645729a5a`，内嵌 JS 为 `4f77163c735fb44818561ed253d3215f0b522b16a89a5499629dfec35ad423be`。
 
 Android 的 TextureView 更新回调可以作为同一窗口内图层消费的观察点。需要加上所消费的内容版本、保留不透明覆盖期间的窗口提交，以及退出后触摸目标的真实证据。窗口 FrameTimeline 用于独立核对显示链路。若无法确认匹配内容，应保留覆盖并转入可恢复状态。 [Android TextureView 更新回调](https://developer.android.com/reference/android/view/TextureView.SurfaceTextureListener.html#onSurfaceTextureUpdated(android.graphics.SurfaceTexture)) · [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline)

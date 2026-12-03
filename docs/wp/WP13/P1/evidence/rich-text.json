@@ -1,0 +1,361 @@
+{
+  "scope": "WP13.P1 styled spans and bidirectional paragraph, independent packed public SDK consumer",
+  "archives": [
+    {
+      "file": "canvexa-core-0.0.0.tgz",
+      "bytes": 110282,
+      "sha256": "c90e593bf1b9410fdb2e6647d9fccbe221eafa0af0969b8a36c974573e453795"
+    },
+    {
+      "file": "canvexa-example-card-0.0.0.tgz",
+      "bytes": 4629,
+      "sha256": "3e501c3ea16ced416a24a2c3041c618ccaf796626b86194621eebd6790d62b53"
+    },
+    {
+      "file": "canvexa-react-native-0.0.0.tgz",
+      "bytes": 52374,
+      "sha256": "bd3be9e63bebdd3afe2b91168513ade5cee33056c8df838e922933ce42ab7192"
+    }
+  ],
+  "consumerSource": [
+    {
+      "file": "rich-text.tsx",
+      "bytes": 2830,
+      "sha256": "3d728aff865bae5cb80980c53770b98353883c4d81dd5729ca222ecb74490563"
+    },
+    {
+      "file": "use-consumer-canvas.ts",
+      "bytes": 62077,
+      "sha256": "c01d95eaa46e4eca8c8a5acd39fa0356853e78d4796f6bdee8e4d71fda7abe44"
+    },
+    {
+      "file": "consumer-app.tsx",
+      "bytes": 12960,
+      "sha256": "8334ba07e527d9b68467ade198777c51fa8303dc019d2f6926c12765a5c8207d"
+    }
+  ],
+  "checks": {
+    "testFiles": 48,
+    "tests": 252,
+    "sdkTypecheck": true,
+    "consumerTypecheck": true,
+    "lint": true,
+    "mixedScriptOffsetNormalizationTrials": 4000
+  },
+  "platforms": {
+    "ios": {
+      "stage": {
+        "x": 16,
+        "y": 504.3333435058594,
+        "width": 408,
+        "height": 267.6666564941406
+      },
+      "initial": "Revision 1 · Registry 5 · ready",
+      "created": "Revision 2 · Registry 5 · ready",
+      "cancelled": "Revision 2 · Registry 5 · ready",
+      "nativeValue": "Canvexa 中文\nمرحبا بالعالم 👋🏽\nBold and italic proof",
+      "committed": "Revision 3 · Registry 5 · ready",
+      "undo": "Revision 4 · Registry 5 · ready",
+      "redo": "Revision 5 · Registry 5 · ready",
+      "reload": "Revision 5 · Registry 5 · ready",
+      "differentCanvasPixels": {
+        "cancelledVsCreated": 0,
+        "undoVsCreated": 0,
+        "redoVsCommitted": 0,
+        "reloadVsCommitted": 0,
+        "committedVsCreated": 7216
+      },
+      "unchangedFirstTwoLinePixels": 0,
+      "italicColorSolidPixels": {
+        "created": 654,
+        "committed": 1364
+      },
+      "nativeEvents": [
+        {
+          "event": "open",
+          "routeEpoch": 1,
+          "elementId": "rich-text",
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "componentKey": "example.rich-text.editor",
+          "adapterKey": "example.rich-text.input",
+          "regionKey": "rich-text-input"
+        },
+        {
+          "event": "layout",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "focus",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 1
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 2
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 3
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 4
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 5
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 6
+        },
+        {
+          "event": "cancel",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "open",
+          "routeEpoch": 2,
+          "elementId": "rich-text",
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "componentKey": "example.rich-text.editor",
+          "adapterKey": "example.rich-text.input",
+          "regionKey": "rich-text-input"
+        },
+        {
+          "event": "layout",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "focus",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 1
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 2
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 3
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 4
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 5
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 6
+        },
+        {
+          "event": "end-editing",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "finishing": true
+        },
+        {
+          "event": "committed",
+          "routeEpoch": 2,
+          "documentRevision": 3
+        },
+        {
+          "event": "scene-applied",
+          "routeEpoch": 2,
+          "sceneRevision": 3,
+          "documentRevision": 3
+        }
+      ],
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "releaseArtifact": {
+        "file": "main.jsbundle",
+        "bytes": 4208996,
+        "sha256": "4206f19661f840b53dd907cd10896c1545fb3381549e297da9f8452e4c6b398b"
+      },
+      "frames": [
+        "ios-rich-text-created.png",
+        "ios-rich-text-committed.png"
+      ]
+    },
+    "android": {
+      "stage": {
+        "x": 42,
+        "y": 1433,
+        "width": 996,
+        "height": 654
+      },
+      "initial": "Revision 1 · Registry 5 · ready",
+      "created": "Revision 2 · Registry 5 · ready",
+      "cancelled": "Revision 2 · Registry 5 · ready",
+      "nativeValue": "Canvexa 中文\nمرحبا بالعالم 👋🏽\nBold and italic proof",
+      "committed": "Revision 3 · Registry 5 · ready",
+      "undo": "Revision 4 · Registry 5 · ready",
+      "redo": "Revision 5 · Registry 5 · ready",
+      "reload": "Revision 5 · Registry 5 · ready",
+      "differentCanvasPixels": {
+        "cancelledVsCreated": 0,
+        "undoVsCreated": 0,
+        "redoVsCommitted": 0,
+        "reloadVsCommitted": 0,
+        "committedVsCreated": 4866
+      },
+      "unchangedFirstTwoLinePixels": 0,
+      "italicColorSolidPixels": {
+        "created": 334,
+        "committed": 699
+      },
+      "nativeEvents": [
+        {
+          "event": "open",
+          "routeEpoch": 1,
+          "elementId": "rich-text",
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "componentKey": "example.rich-text.editor",
+          "adapterKey": "example.rich-text.input",
+          "regionKey": "rich-text-input"
+        },
+        {
+          "event": "layout",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "focus",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "input",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 4
+        },
+        {
+          "event": "cancel",
+          "routeEpoch": 1,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "open",
+          "routeEpoch": 2,
+          "elementId": "rich-text",
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "componentKey": "example.rich-text.editor",
+          "adapterKey": "example.rich-text.input",
+          "regionKey": "rich-text-input"
+        },
+        {
+          "event": "layout",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "focus",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11
+        },
+        {
+          "event": "input",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "nativeEventCount": 4
+        },
+        {
+          "event": "end-editing",
+          "routeEpoch": 2,
+          "documentGeneration": 2,
+          "elementGeneration": 11,
+          "finishing": true
+        },
+        {
+          "event": "committed",
+          "routeEpoch": 2,
+          "documentRevision": 3
+        },
+        {
+          "event": "scene-applied",
+          "routeEpoch": 2,
+          "sceneRevision": 3,
+          "documentRevision": 3
+        }
+      ],
+      "runtime": "ARM64 Android emulator, API 36",
+      "releaseArtifact": {
+        "file": "app-release.apk",
+        "bytes": 57056675,
+        "sha256": "3e66bd0d3213df6420c41589b905d6c785f06637837a626a38def0f335234289"
+      },
+      "frames": [
+        "android-rich-text-created.png",
+        "android-rich-text-committed.png"
+      ]
+    }
+  }
+}

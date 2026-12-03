@@ -1,0 +1,201 @@
+{
+  "feature": "P1-SNAP-01",
+  "configuration": "GraphiteView Release",
+  "vitest": {
+    "files": 38,
+    "tests": 192
+  },
+  "platforms": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max, iOS 27.0 simulator",
+      "build": {
+        "artifact": "main.jsbundle",
+        "sha256": "130c19cf64ea59d93c159eeff45d120e7225ff6991067b54202e1fa3ec5f9ef8"
+      },
+      "arrangement": {
+        "stage": {
+          "y": 410,
+          "x": 16,
+          "width": 408,
+          "height": 357
+        },
+        "aligned": "source 80.0,56.0 \u00b7 middle 207.0,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "distributed": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "undo": "source 80.0,56.0 \u00b7 middle 207.0,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "redo": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "reloaded": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0"
+      },
+      "gap": {
+        "rev": "Revision 6 \u00b7 Source 80, 56",
+        "reading": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 270.0,323.0 \u00b7 center 326.0,416.0"
+      },
+      "center": {
+        "rev": "Revision 7 \u00b7 Source 80, 56",
+        "reading": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 270.0,323.0 \u00b7 center 428.0,417.0"
+      },
+      "events": [
+        {
+          "event": "js-stall-start",
+          "started": 1796246949069,
+          "durationMs": 8000
+        },
+        {
+          "event": "js-stall-end",
+          "ended": 1796246957070
+        },
+        {
+          "event": "js-stall-preview",
+          "started": 1796246949069,
+          "ended": 1796246957070,
+          "sample": {
+            "first": 1796246950469,
+            "last": 1796246950569,
+            "frames": 6,
+            "maxOffset": 45
+          }
+        }
+      ],
+      "guidePixels": {
+        "gap": {
+          "videoFrame": "0075.png",
+          "previewCoverage": [
+            [
+              220,
+              220
+            ],
+            [
+              220,
+              220
+            ]
+          ],
+          "committedCoverage": [
+            [
+              0,
+              220
+            ],
+            [
+              0,
+              220
+            ]
+          ],
+          "previewEvidence": "ios-smart-guides-gap-preview.png",
+          "committedEvidence": "ios-smart-guides-gap-committed.png"
+        },
+        "center": {
+          "videoFrame": "0012.png",
+          "previewCoverage": [
+            [
+              201,
+              205
+            ]
+          ],
+          "committedCoverage": [
+            [
+              0,
+              205
+            ]
+          ],
+          "previewEvidence": "ios-smart-guides-center-preview.png",
+          "committedEvidence": "ios-smart-guides-center-committed.png"
+        }
+      },
+      "distributedEvidence": "ios-smart-guides-distributed.png"
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64, Android API 36 emulator",
+      "build": {
+        "artifact": "app-release.apk",
+        "sha256": "1d83a9e7f3aaf3ca495280f0db8f4a8b7444651fe414a6ea549ee4936f31cfe2"
+      },
+      "arrangement": {
+        "stage": {
+          "x": 42,
+          "y": 1046,
+          "width": 996,
+          "height": 871
+        },
+        "aligned": "source 80.0,56.0 \u00b7 middle 207.0,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "distributed": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "undo": "source 80.0,56.0 \u00b7 middle 207.0,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "redo": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0",
+        "reloaded": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 225.0,323.0 \u00b7 center 326.0,416.0"
+      },
+      "gap": {
+        "rev": "Revision 10 \u00b7 Source 80, 56",
+        "gap": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 270.0,323.0 \u00b7 center 326.0,416.0",
+        "stall": "UI drag submissions during JS stall \u00b7 35"
+      },
+      "center": {
+        "rev": "Revision 11 \u00b7 Source 80, 56",
+        "center": "source 80.0,56.0 \u00b7 middle 277.5,56.0 \u00b7 right 509.0,56.0 \u00b7 gap 270.0,323.0 \u00b7 center 428.0,417.0"
+      },
+      "events": [
+        {
+          "event": "js-stall-start",
+          "started": 1796246837608,
+          "durationMs": 8000
+        },
+        {
+          "event": "js-stall-end",
+          "ended": 1796246845608
+        },
+        {
+          "event": "js-stall-preview",
+          "started": 1796246837608,
+          "ended": 1796246845608,
+          "sample": {
+            "first": 1796246838591,
+            "last": 1796246839158,
+            "frames": 35,
+            "maxOffset": 45
+          }
+        }
+      ],
+      "guidePixels": {
+        "gap": {
+          "videoFrame": "0071.png",
+          "previewCoverage": [
+            [
+              119,
+              119
+            ],
+            [
+              119,
+              119
+            ]
+          ],
+          "committedCoverage": [
+            [
+              0,
+              179
+            ],
+            [
+              0,
+              179
+            ]
+          ],
+          "previewEvidence": "android-smart-guides-gap-preview.png",
+          "committedEvidence": "android-smart-guides-gap-committed.png"
+        },
+        "center": {
+          "videoFrame": "0262.png",
+          "previewCoverage": [
+            [
+              109,
+              111
+            ]
+          ],
+          "committedCoverage": [
+            [
+              0,
+              167
+            ]
+          ],
+          "previewEvidence": "android-smart-guides-center-preview.png",
+          "committedEvidence": "android-smart-guides-center-committed.png"
+        }
+      },
+      "distributedEvidence": "android-smart-guides-distributed.png"
+    }
+  }
+}

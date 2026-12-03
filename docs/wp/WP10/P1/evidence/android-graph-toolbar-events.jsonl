@@ -1,0 +1,22 @@
+{"channel":"touch","event":"capture","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":51654138.010003,"viewport":[78.0952377319336,81.14286041259766],"screen":[94.0952377319336,627.047607421875],"world":[131.72690701771933,136.86747539474302],"local":[59.72690701771933,24.867475394743025],"path":["cards","source"]}
+{"channel":"touch","event":"tap","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":51654139.656211,"duration":1.6462080031633377}
+{"channel":"UI hit","event":"stall-start","now":1796255399208}
+{"channel":"UI hit","event":"stall-end","now":1796255406208}
+{"channel":"touch","event":"capture","sessionId":2,"documentRevision":1,"pointerId":0,"timestamp":51663169.00659,"viewport":[78.0952377319336,81.14286041259766],"screen":[94.0952377319336,627.047607421875],"world":[131.72690701771933,136.86747539474302],"local":[59.72690701771933,24.867475394743025],"path":["cards","source"]}
+{"channel":"touch","event":"release","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":51663823.806466,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"channel":"touch","event":"capture","sessionId":3,"documentRevision":3,"pointerId":0,"timestamp":51671367.121261,"viewport":[358.8571472167969,217.5238037109375],"screen":[374.8571472167969,763.4285888671875],"world":[605.3012121729104,366.90762071724396],"local":null,"path":[]}
+{"channel":"touch","event":"release","sessionId":3,"documentRevision":3,"pointerId":0,"timestamp":51672019.410053,"pose":{"x":0,"y":-200.76189804077148,"zoom":0.5928571428571429}}
+{"channel":"touch","event":"capture","sessionId":4,"documentRevision":3,"pointerId":0,"timestamp":51674053.188637,"viewport":[358.8571472167969,16.761905670166016],"screen":[374.8571472167969,562.6666870117188],"world":[605.3012121729104,366.90762071724396],"local":null,"path":[]}
+{"channel":"touch","event":"release","sessionId":4,"documentRevision":3,"pointerId":0,"timestamp":51674705.399721,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"channel":"native screen","event":"open","routeEpoch":1,"elementId":"source","documentGeneration":2,"elementGeneration":7,"componentKey":"example.card.label-editor","adapterKey":"example.card.label-input","regionKey":"card-label"}
+{"channel":"native screen","event":"layout","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}
+{"channel":"native screen","event":"cancel","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}
+{"channel":"widgets","action":"fit-selection","pose":{"x":-170.92857142857144,"y":-244.09821428571428,"zoom":2.6517857142857144},"documentRevision":3}
+{"channel":"touch","event":"capture","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":51708936.248987,"viewport":[172.95237731933594,122.66666412353516],"screen":[188.95237731933594,668.5714111328125],"world":[291.72690150249434,206.90762623246894],"local":[291.72690150249434,206.90762623246894],"path":["wire"]}
+{"channel":"touch","event":"tap","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":51708937.632779,"duration":1.3837920054793358}
+{"channel":"touch","event":"capture","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":51717142.934408,"viewport":[172.57142639160156,66.28571319580078],"screen":[188.57142639160156,612.1904907226562],"world":[291.08433367258095,111.80722707725432],"local":[291.08433367258095,111.80722707725432],"path":["wire"]}
+{"channel":"route","event":"control-committed","index":0,"world":[317.8679518072289,155.33221189935523],"controls":[[0.4566947576184755,-0.24879497356933392],[0.72,-0.33]],"documentRevision":3,"at":1796255454629}
+{"channel":"touch","event":"release","sessionId":2,"documentRevision":3,"pointerId":0,"timestamp":51717787.176991,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"channel":"touch","event":"capture","sessionId":3,"documentRevision":5,"pointerId":0,"timestamp":51727670.362121,"viewport":[206.4761962890625,98.28571319580078],"screen":[222.4761962890625,644.1904907226562],"world":[348.2731021743223,165.78313069171216],"local":[348.2731021743223,165.78313069171216],"path":["wire"]}
+{"channel":"touch","event":"tap","sessionId":3,"documentRevision":5,"pointerId":0,"timestamp":51727671.189038,"duration":0.8269170001149178}
+{"channel":"widgets","action":"fit-selection","pose":{"x":-252.51759834368534,"y":-189,"zoom":1.5144927536231885},"documentRevision":5}

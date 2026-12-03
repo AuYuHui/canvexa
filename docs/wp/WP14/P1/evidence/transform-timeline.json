@@ -1,0 +1,396 @@
+{
+  "scope": "WP14.P1 / authored transform timeline and P0 transition regression on Release simulators",
+  "checks": [
+    "pnpm test: 173 passed",
+    "pnpm typecheck",
+    "pnpm lint",
+    "git diff --check",
+    "pnpm benchmark:bundle"
+  ],
+  "platforms": {
+    "ios": {
+      "device": "F0B1B818-C79F-4ACC-8692-D82E83673A91",
+      "system": "iOS 27.0 iPhone 18 Pro Max Simulator",
+      "readouts": {
+        "main": {
+          "stage": {
+            "x": 16,
+            "y": 312,
+            "width": 408,
+            "height": 357
+          },
+          "initial": "Revision 1 · Source 80, 110",
+          "seek": "Revision 1 · Source 80, 110",
+          "cancelled": "Timeline idle",
+          "finished": "Revision 2 · Source 224, 172",
+          "undone": "Revision 3 · Source 80, 110",
+          "redone": "Revision 4 · Source 224, 172",
+          "reload": "JSON saved and reloaded",
+          "takeover": "Revision 6 · Source 245, 113"
+        },
+        "stall": {
+          "preStall": "Revision 7 · Source 80, 110",
+          "during": "Revision 7 · Source 80, 110",
+          "committed": "Revision 8 · Source 224, 172"
+        },
+        "pause": {
+          "paused": "Timeline paused",
+          "stillPaused": "Timeline paused",
+          "beforeCancel": "Revision 8 · Source 224, 172",
+          "afterCancel": "Revision 8 · Source 224, 172",
+          "p0": "Revision 2 · Source 50, -3"
+        }
+      },
+      "seek": {
+        "event": "seeked",
+        "matrix": [
+          0.974792072811085,
+          0.46495196819901097,
+          -0.4046804424436915,
+          0.8484301912814919,
+          199.45752604298232,
+          -54.10611568028486
+        ],
+        "startedAt": 2359113285.562916,
+        "endedAt": 2359114585.562916,
+        "frames": 0,
+        "wallTime": 1796243983592,
+        "timeline": true,
+        "elapsedMs": 1300
+      },
+      "takeover": {
+        "event": "takeover",
+        "matrix": [
+          0.974792072811085,
+          0.46495196819901097,
+          -0.4046804424436915,
+          0.8484301912814919,
+          199.45752604298232,
+          -54.10611568028486
+        ],
+        "startedAt": 2359132917.875708,
+        "endedAt": 2359136100.264333,
+        "frames": 0,
+        "wallTime": 1796244005106,
+        "reason": "selection gesture",
+        "timeline": true,
+        "elapsedMs": 1300
+      },
+      "paused": {
+        "event": "paused",
+        "matrix": [
+          1.02115005041363,
+          0.3516422437551672,
+          -0.306059062583074,
+          0.888778958548156,
+          173.35358995883948,
+          -124.11382400718792
+        ],
+        "startedAt": 2359150534.932916,
+        "endedAt": 2359151401.706875,
+        "frames": 52,
+        "wallTime": 1796244020408,
+        "timeline": true,
+        "elapsedMs": 866.7739586830139
+      },
+      "finished": [
+        {
+          "event": "submitted",
+          "matrix": [
+            1,
+            0,
+            0,
+            1,
+            144,
+            62
+          ],
+          "startedAt": 2359121800.994375,
+          "endedAt": 2359124401.796666,
+          "frames": 78,
+          "wallTime": 1796243993408,
+          "timeline": true,
+          "elapsedMs": 2600
+        },
+        {
+          "event": "submitted",
+          "matrix": [
+            1,
+            0,
+            0,
+            1,
+            144,
+            62
+          ],
+          "startedAt": 2359139550.899333,
+          "endedAt": 2359142166.752125,
+          "frames": 157,
+          "wallTime": 1796244011173,
+          "timeline": true,
+          "elapsedMs": 2600
+        }
+      ],
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796244009873,
+        "ended": 1796244017876,
+        "sample": {
+          "first": 1796244009890,
+          "last": 1796244011190,
+          "frames": 79,
+          "maxOffset": 231.7740880650806
+        }
+      },
+      "p0Transition": {
+        "event": "submitted",
+        "matrix": [
+          1.027141037598766,
+          0.3337383539249432,
+          -0.2966563145999495,
+          0.9130142556433474,
+          94.05660845715786,
+          -66.40482357572917
+        ],
+        "startedAt": 2359162801.764041,
+        "endedAt": 2359163083.746916,
+        "frames": 17,
+        "wallTime": 1796244032090
+      },
+      "visualEvidence": {
+        "wirePixelBoundsInViewport": [
+          761,
+          417,
+          855,
+          746
+        ],
+        "wireSample": {
+          "before": 391,
+          "seek": 792,
+          "changedPixels": 1362
+        },
+        "changedPixels": {
+          "seek → seek-repeat": 0,
+          "seek → seek-reloaded": 0,
+          "baseline → undo": 0,
+          "finished → redo": 0,
+          "finished → after-stall": 0
+        },
+        "frames": {
+          "baseline": {
+            "path": "ios-timeline-baseline.png",
+            "sha256": "ca227c26b4ca528dceeba40cd46daf324ec084b8b48f0908615dd9da0cc06b20"
+          },
+          "seek": {
+            "path": "ios-timeline-seek.png",
+            "sha256": "38606816729f9425eafe8c34d97b30a36f2d371c2bfaa878120261ebae56b1ee"
+          },
+          "takeover": {
+            "path": "ios-timeline-takeover.png",
+            "sha256": "5407e4b832e020267f0f29821f845c12f598f369bd8fa19ee9f15959ff8357d5"
+          },
+          "finished": {
+            "path": "ios-timeline-finished.png",
+            "sha256": "a4011b3e2a32472c01694526714ed7b38a1c143ae217bad64c69f68df0ded68f"
+          }
+        }
+      },
+      "events": "ios-timeline-events.jsonl",
+      "eventsSha256": "9b59b846ec91d601c805106481e5dc7549596bc39da4f89d7f5f82f80561dcd1",
+      "artifact": {
+        "binarySha256": "18a8943ab4a13c3c026782ee88145cc3f2e8011c8e294815586df75b8bfca503",
+        "jsBundleSha256": "4b2f0777261c88bf2b5e9780b35cf43f41cfbeb338e8c15fa2d230cb706b031e"
+      }
+    },
+    "android": {
+      "device": "emulator-5554",
+      "system": "Android API 36 ARM64 emulator",
+      "readouts": {
+        "main": {
+          "stage": {
+            "x": 42,
+            "y": 788,
+            "width": 996,
+            "height": 872
+          },
+          "initial": "Revision 1 · Source 80, 110",
+          "seek": "Revision 1 · Source 80, 110",
+          "cancelled": "Timeline idle",
+          "finished": "Revision 2 · Source 224, 172",
+          "undone": "Revision 3 · Source 80, 110",
+          "redone": "Revision 4 · Source 224, 172",
+          "reload": "JSON saved and reloaded",
+          "takeover": "Revision 6 · Source 247, 115"
+        },
+        "stall": {
+          "preStall": "Revision 7 · Source 80, 110",
+          "during": "Revision 7 · Source 80, 110",
+          "committed": "Revision 8 · Source 224, 172"
+        },
+        "pause": {
+          "paused": "Timeline paused",
+          "stillPaused": "Timeline paused",
+          "beforeCancel": "Revision 8 · Source 224, 172",
+          "afterCancel": "Revision 8 · Source 224, 172",
+          "p0": "Revision 2 · Source 50, -3"
+        }
+      },
+      "seek": {
+        "event": "seeked",
+        "matrix": [
+          0.974792072811085,
+          0.46495196819901097,
+          -0.4046804424436915,
+          0.8484301912814919,
+          199.45752604298232,
+          -54.10611568028486
+        ],
+        "startedAt": 40227821.905471,
+        "endedAt": 40229121.905471,
+        "frames": 0,
+        "wallTime": 1796243965962,
+        "timeline": true,
+        "elapsedMs": 1300
+      },
+      "takeover": {
+        "event": "takeover",
+        "matrix": [
+          0.974792072811085,
+          0.46495196819901097,
+          -0.4046804424436915,
+          0.8484301912814919,
+          199.45752604298232,
+          -54.10611568028486
+        ],
+        "startedAt": 40243619.639437,
+        "endedAt": 40248835.366272,
+        "frames": 0,
+        "wallTime": 1796243985675,
+        "reason": "selection gesture",
+        "timeline": true,
+        "elapsedMs": 1300
+      },
+      "paused": {
+        "event": "paused",
+        "matrix": [
+          1.063706654947888,
+          0.18971059648013086,
+          -0.1649829999058785,
+          0.9250591069198915,
+          69.17384109607843,
+          -73.11687829218826
+        ],
+        "startedAt": 40261237.398403,
+        "endedAt": 40261686.833904,
+        "frames": 26,
+        "wallTime": 1796243998526,
+        "timeline": true,
+        "elapsedMs": 449.43550100177526
+      },
+      "finished": [
+        {
+          "event": "submitted",
+          "matrix": [
+            1,
+            0,
+            0,
+            1,
+            144,
+            62
+          ],
+          "startedAt": 40234501.946516,
+          "endedAt": 40237118.267017,
+          "frames": 79,
+          "wallTime": 1796243973958,
+          "timeline": true,
+          "elapsedMs": 2600
+        },
+        {
+          "event": "submitted",
+          "matrix": [
+            1,
+            0,
+            0,
+            1,
+            144,
+            62
+          ],
+          "startedAt": 40251734.993899,
+          "endedAt": 40254351.620817,
+          "frames": 157,
+          "wallTime": 1796243991191,
+          "timeline": true,
+          "elapsedMs": 2600
+        }
+      ],
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796243989443,
+        "ended": 1796243997443,
+        "sample": {
+          "first": 1796243989458,
+          "last": 1796243991208,
+          "frames": 106,
+          "maxOffset": 231.82239939737428
+        }
+      },
+      "p0Transition": {
+        "event": "submitted",
+        "matrix": [
+          1.027141037598766,
+          0.3337383539249432,
+          -0.2966563145999495,
+          0.9130142556433474,
+          94.05660845715786,
+          -66.40482357572917
+        ],
+        "startedAt": 40271570.364158,
+        "endedAt": 40271852.641075,
+        "frames": 17,
+        "wallTime": 1796244008692
+      },
+      "visualEvidence": {
+        "wirePixelBoundsInViewport": [
+          619,
+          339,
+          696,
+          607
+        ],
+        "wireSample": {
+          "before": 246,
+          "seek": 503,
+          "changedPixels": 937
+        },
+        "changedPixels": {
+          "seek → seek-repeat": 0,
+          "seek → seek-reloaded": 0,
+          "baseline → undo": 0,
+          "finished → redo": 0,
+          "finished → after-stall": 0
+        },
+        "frames": {
+          "baseline": {
+            "path": "android-timeline-baseline.png",
+            "sha256": "2c5531b458754c176231e4932922b76dfd1e32be7df172617892146acb5a86a8"
+          },
+          "seek": {
+            "path": "android-timeline-seek.png",
+            "sha256": "edb45caef7c14de35aead1147648982f59feb113f76bf0072e5ccb0c55794b25"
+          },
+          "takeover": {
+            "path": "android-timeline-takeover.png",
+            "sha256": "ccb837d8e15ab154a128bb490e053c1514b044f1800ed58851e15958a3785eac"
+          },
+          "finished": {
+            "path": "android-timeline-finished.png",
+            "sha256": "c6f199d1747f5411a35ed0d4821e428384247d9c720de11ddd72590351d049a5"
+          }
+        }
+      },
+      "events": "android-timeline-events.jsonl",
+      "eventsSha256": "9a649f5ec7a62ee26069b672bcfe0d04abda33208ba795b9b738e19e44cc194c",
+      "artifact": {
+        "apkSha256": "7286927b94a57b13f888ba84aecdd219fa7282e95101c1d73d69e7fd7d8ff9db",
+        "jsBundleSha256": "7e25b0f59268f3513c810d4f001d8006baa3df9f694a50e80267a465e704283b"
+      }
+    }
+  }
+}

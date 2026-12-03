@@ -46,7 +46,7 @@ Android API 36 ARM64 模拟器使用基于 `95c5269` 的 Release 候选，APK SH
 |---|---|---|
 | 呈现覆盖 | 已选定 `SkiaGraphiteView`，双宿主共用场景和脚本，模拟器静态像素一致。iOS 模拟器读回三组场景标记，iPhone Release 初始场景已匹配同一 drawable 的标记和实际呈现时间。[探针记录](measurement-coverage.md#metal-换链纹理与-drawable-探针) | 双端真机同负载，明确实际 Surface、有效帧、触摸到画面、冷态、内存和质量 |
 | Runtime 与安装 | Graphite UI Runtime 成功使用只读 Picture 并录制 | 完整安装/释放、非法捕获和旧 revision/代际拒绝实验 |
-| 原位输入与呈现交接 | RN TextInput 可输入并保存草稿，M1 双端 Release 模拟器读取提交的窗口场景及匹配编辑路由后退出。[场景版本证据](measurement-coverage.md#双端模拟器原位退出) | 真机实际触摸/取消、IME、原位进入/退出时的呈现信号，以及 ScrollView/Slider/Button 声明模式 |
+| 原位输入与呈现交接 | M1 双端 Release 模拟器通过窗口与路由检查退出。iPhone 签名 Release 两次通过 TextInput 焦点、预置文本提交与目标 drawable 呈现后的退出。[iPhone 原位退出](measurement-coverage.md#iphone-原位文本退出) | 双端真机实际触摸与取消、IME、逐帧覆盖、旧代际回调，以及 ScrollView/Slider/Button 声明模式 |
 | 背压、录制与 GPU 恢复 | Graphite 提交上限为 2，Android 模拟器四个调用边界注入均可重挂载 | 双端真机覆盖队列容量、压力恢复、原生调用失败、资源释放、Surface/GPU 代际及设备故障 |
 | 冷态和密集文字 | 两平台本地字体可加载，Dense text 回放可运行 | 固定 B01/B05/B11、首帧和首个交互的真实测量，以及质量对比 |
 | WP0 审计 | 已锁版本、构建路径及三方资产，已固定上游审计入口 | 结合选定宿主核对数值、队列、资源预算和 P0 发布清单 |

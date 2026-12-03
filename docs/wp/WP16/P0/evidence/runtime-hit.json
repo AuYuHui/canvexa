@@ -1,0 +1,231 @@
+{
+  "recordedAt": "2026-12-03",
+  "coverage": [
+    "ARC-09 UI Runtime acknowledgement and binding publication",
+    "ARC-19 trusted external executable hit contract",
+    "REV-05 compiler captures, JS stall, errors, time budget and uninstall"
+  ],
+  "candidate": {
+    "head": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+    "workingTree": "uncommitted candidate",
+    "consumerFixtureSha256": "737cf049b20182cf85e7bb6aa90d79e77af667c21e9ea4cbddcb8f5bf5b1c107",
+    "workspaceLockSha256": "dffecf0bfff3a0716b3f5f87fb49c04aefc4a8acd6bc2baa4ed15131aef592a4",
+    "standaloneLockSha256": "5e6af2b4ead89bb70abbee0dea4700ecb8e443a0869bd4a28b2befa9c74a3cbf"
+  },
+  "packagesSha256": {
+    "@canvexa/core": "3a3c9539f6a5ca939be9681b2642c69dde001dd00f764138150a8d4de9b5de96",
+    "@canvexa/example-card": "a7f8f58dec58bd47049744949fee826e38edc1471c3a11125dc2ac838741c8ee",
+    "@canvexa/react-native": "050d78faaf48e43ed98044d2dcbf3a66f0731ef6f74b4078d7d68164acfd0b3d"
+  },
+  "workletInputArtifact": {
+    "path": "@canvexa/example-card/dist/ui-hit.js",
+    "sha256": "cf0c055eaa6caace52aea28dd29f34712b248272d9046797e2273609a4cb3e25",
+    "consumerCompiler": "Expo's pinned Worklets Babel plugin, packaged into the local app Release"
+  },
+  "fixture": {
+    "document": "release-consumer",
+    "leftWorld": [
+      89,
+      137
+    ],
+    "centerWorld": [
+      128,
+      137
+    ],
+    "hitInputAbi": "local-hit.v1",
+    "hitOutputAbi": "boolean.v1",
+    "limitedAttemptsPerHit": 4,
+    "sourceDocumentRevisionDuringWorkletCases": 1
+  },
+  "sampling": {
+    "screenshotBounds": "left, top, right exclusive, bottom exclusive",
+    "pixelTest": "number of positions differing in any RGB channel",
+    "iosClock": "simulator and its host epoch clock",
+    "androidClock": "emulator guest date +%s%3N for each screenshot bound, compared with application Date.now() in the same guest"
+  },
+  "ios": {
+    "runtime": "iPhone 18 Pro Max simulator, iOS 27.0, Apple M3 Max host",
+    "nativeExecutableSha256": "dc7ae51a8217f9498014abfad0360261b95211c72ccebd1a3c2d475f52c6a227",
+    "hermesBundleSha256": "eb82edde63485e7d8c95829983954624a68315503ea4fc35a722c92091ac8b26",
+    "stageBoundsPx": [
+      48,
+      901,
+      1272,
+      1704
+    ],
+    "pixelDifferences": {
+      "leftDuringJsStallVsBefore": 0,
+      "centerDuringJsStallVsBefore": 4872,
+      "centerDuringJsStallVsAfter": 0
+    },
+    "jsStallEpochMs": [
+      1796236391864,
+      1796236398864
+    ],
+    "events": "ios-runtime-hit-events.jsonl",
+    "rect": {
+      "x": 16,
+      "y": 300.3333435058594,
+      "width": 408,
+      "height": 267.6666564941406
+    },
+    "details": {
+      "preparedLeftHit": "Selected source",
+      "captureRejected": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "status": "Definition rejected · Error: UI hit program must have an empty compiler capture list"
+      },
+      "insetInstalled": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "program": "example.card.hit.inset"
+      },
+      "insetCenterHit": "Selected source",
+      "reloadedProgram": "example.card.hit.inset",
+      "nativeSelectionDuringStall": "absent",
+      "nativeSelectionAfterStall": "Selected source",
+      "exceptionFallback": {
+        "program": "example.card.hit.faulting",
+        "status": "UI hit fallback · threw",
+        "selection": "Selected source"
+      },
+      "timeBudgetFallback": {
+        "program": "example.card.hit.slow",
+        "status": "UI hit fallback · time-budget",
+        "selection": "Selected source"
+      },
+      "unloaded": {
+        "state": "Revision 1 · Registry 6 · unknown",
+        "source": "Source card · v2 · 72, 112"
+      },
+      "registeredFallback": {
+        "state": "Revision 1 · Registry 7 · ready",
+        "selection": "Selected source"
+      }
+    },
+    "stamps": {
+      "before-stall": [
+        1796236390854,
+        1796236391274
+      ],
+      "left-during-stall": [
+        1796236393049,
+        1796236393452
+      ],
+      "center-during-stall": [
+        1796236393909,
+        1796236394319
+      ],
+      "after-stall": [
+        1796236399022,
+        1796236399471
+      ]
+    },
+    "precompiledRegression": {
+      "registered": "Revision 1 · Registry 7 · ready",
+      "rejectedWrongDefinitionAbi": true,
+      "revisionAfterDrag": "Revision 2 · Registry 8 · ready",
+      "undo": "Source card · v2 · 72, 112",
+      "revisionAfterRedoAndReload": "Revision 4 · Registry 8 · ready"
+    }
+  },
+  "android": {
+    "runtime": "Android API 36 arm64 emulator, R8 Release, Apple M3 Max host",
+    "apkSha256": "8f7ac97cdfbca8caf20582a876efadc752915fda94b8f00bee4d551db5ef5dbf",
+    "hermesBundleSha256": "4444771071c612802d7108d2c811d19e976a7482863cc73fc5bae77e00daf7a8",
+    "stageBoundsPx": [
+      42,
+      767,
+      1038,
+      1420
+    ],
+    "pixelDifferences": {
+      "leftDuringJsStallVsBefore": 0,
+      "centerDuringJsStallVsBefore": 3396,
+      "centerDuringJsStallVsAfter": 0
+    },
+    "jsStallEpochMs": [
+      1796236459159,
+      1796236466159
+    ],
+    "events": "android-runtime-hit-events.jsonl",
+    "rect": {
+      "x": 42,
+      "y": 767,
+      "width": 996,
+      "height": 653
+    },
+    "details": {
+      "preparedLeftHit": "Selected source",
+      "captureRejected": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "status": "Definition rejected · Error: UI hit program must have an empty compiler capture list"
+      },
+      "insetInstalled": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "program": "example.card.hit.inset"
+      },
+      "insetCenterHit": "Selected source",
+      "reloadedProgram": "example.card.hit.inset",
+      "nativeSelectionDuringStall": "absent",
+      "nativeSelectionAfterStall": "Selected source",
+      "exceptionFallback": {
+        "program": "example.card.hit.faulting",
+        "status": "UI hit fallback · threw",
+        "selection": "Selected source"
+      },
+      "timeBudgetFallback": {
+        "program": "example.card.hit.slow",
+        "status": "UI hit fallback · time-budget",
+        "selection": "Selected source"
+      },
+      "unloaded": {
+        "state": "Revision 1 · Registry 6 · unknown",
+        "source": "Source card · v2 · 72, 112"
+      },
+      "registeredFallback": {
+        "state": "Revision 1 · Registry 7 · ready",
+        "selection": "Selected source"
+      }
+    },
+    "stamps": {
+      "before-stall": [
+        1796236458546,
+        1796236458723
+      ],
+      "left-during-stall": [
+        1796236459794,
+        1796236459945
+      ],
+      "center-during-stall": [
+        1796236460043,
+        1796236460197
+      ],
+      "after-stall": [
+        1796236466484,
+        1796236466636
+      ]
+    },
+    "precompiledRegression": {
+      "registered": "Revision 1 · Registry 7 · ready",
+      "rejectedWrongDefinitionAbi": true,
+      "revisionAfterDrag": "Revision 2 · Registry 8 · ready",
+      "undo": "Source card · v2 · 72, 112",
+      "revisionAfterRedoAndReload": "Revision 4 · Registry 8 · ready"
+    }
+  },
+  "checks": {
+    "workspaceVitestCount": 138,
+    "lint": "passed",
+    "typecheck": "workspace and independent app passed",
+    "benchmarkBundle": [
+      "ios",
+      "android"
+    ]
+  },
+  "remaining": [
+    "Physical device acceptance",
+    "Additional executable geometry and drawing ABIs",
+    "Native adapter and other extension types",
+    "Frame timing and resource retirement on device"
+  ]
+}

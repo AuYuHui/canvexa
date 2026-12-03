@@ -1,0 +1,114 @@
+{
+  "ios": {
+    "rect": {
+      "x": 16,
+      "y": 262,
+      "width": 408,
+      "height": 357
+    },
+    "records": {
+      "initial": "Revision 1 · Source 76, 156",
+      "unsnapped": "Revision 2 · Source 254, 190",
+      "undoUnsnapped": "Revision 3 · Source 76, 156",
+      "edge": "Revision 4 · Source 260, 190",
+      "undoEdge": "Revision 5 · Source 76, 156",
+      "grid": "Revision 6 · Source 128, 192",
+      "undoGrid": "Revision 7 · Source 76, 156",
+      "resize": "Revision 8 · Source 76, 156",
+      "undoResize": "Revision 9 · Source 76, 156",
+      "redoResize": "Revision 10 · Source 76, 156",
+      "reload": "Revision 10 · Source 76, 156"
+    },
+    "canvasPixels": [
+      1224,
+      1071
+    ],
+    "differentPixels": {
+      "grid-beforeToundo-resize": 0,
+      "resizedToredo-resize": 0,
+      "resizedToreloaded-selected": 0,
+      "grid-previewTogrid-committed": 0
+    },
+    "verticalGuidePixels": {
+      "worldX": 76,
+      "before": 0,
+      "during": 957,
+      "after": 0
+    },
+    "resizeLastInteriorFillWorldPoint": [
+      254.12,
+      254.12
+    ],
+    "jsStall": {
+      "event": "js-stall-preview",
+      "started": 1796227885754,
+      "ended": 1796227893756,
+      "sample": {
+        "first": 1796227887188,
+        "last": 1796227888439,
+        "frames": 75,
+        "maxOffset": 63.245553203367585
+      }
+    },
+    "build": {
+      "artifact": "main.jsbundle",
+      "sha256": "da94d7f47a754980375b6c186916a6af768bad4684f57aafebd11df6802735dc"
+    }
+  },
+  "android": {
+    "rect": {
+      "x": 42,
+      "y": 657,
+      "width": 996,
+      "height": 872
+    },
+    "records": {
+      "initial": "Revision 1 · Source 76, 156",
+      "unsnapped": "Revision 2 · Source 258, 190",
+      "undoUnsnapped": "Revision 3 · Source 76, 156",
+      "edge": "Revision 4 · Source 260, 190",
+      "undoEdge": "Revision 5 · Source 76, 156",
+      "grid": "Revision 6 · Source 128, 192",
+      "undoGrid": "Revision 7 · Source 76, 156",
+      "resize": "Revision 8 · Source 76, 156",
+      "undoResize": "Revision 9 · Source 76, 156",
+      "redoResize": "Revision 10 · Source 76, 156",
+      "reload": "Revision 10 · Source 76, 156"
+    },
+    "canvasPixels": [
+      996,
+      872
+    ],
+    "differentPixels": {
+      "grid-beforeToundo-resize": 0,
+      "resizedToredo-resize": 0,
+      "resizedToreloaded-selected": 0,
+      "grid-previewTogrid-committed": 0
+    },
+    "verticalGuidePixels": {
+      "worldX": 76,
+      "before": 0,
+      "during": 779,
+      "after": 0
+    },
+    "resizeLastInteriorFillWorldPoint": [
+      253.82,
+      253.67
+    ],
+    "jsStall": {
+      "event": "js-stall-preview",
+      "started": 1796227862242,
+      "ended": 1796227870243,
+      "sample": {
+        "first": 1796227863193,
+        "last": 1796227864558,
+        "frames": 83,
+        "maxOffset": 63.245553203367585
+      }
+    },
+    "build": {
+      "artifact": "app-release.apk",
+      "sha256": "4c0d79f7a35b213bf62b42cb46b4474f6bba4e1564b182383ba62d8256f73f1a"
+    }
+  }
+}

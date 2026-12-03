@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
 import { createTopologyEngine, TOPOLOGY_PROFILES } from '../src/fixtures/topology';
 
-test.each(TOPOLOGY_PROFILES)('freezes B09 $id topology and preserves both connector endpoints after reload', (profile) => {
+const dragProfiles = TOPOLOGY_PROFILES.filter((profile) => profile.kind !== 'selection');
+
+test.each(dragProfiles)('freezes B09 $id topology and preserves both connector endpoints after reload', (profile) => {
   const engine = createTopologyEngine(profile);
   const { elements } = engine.document;
   const edgeCount = Object.values(elements).filter(({ type }) => type === 'connector').length;

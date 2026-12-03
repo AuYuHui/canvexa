@@ -1,0 +1,548 @@
+{
+  "feature": "P1-CAMERA-01",
+  "configuration": "GraphiteView Release",
+  "vitest": {
+    "files": 38,
+    "tests": 188
+  },
+  "platforms": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max, iOS 27.0 simulator",
+      "build": {
+        "artifact": "main.jsbundle",
+        "sha256": "67ab105c1f9315f78013cdd2922cad687b059efecea573866b781d99afac5572"
+      },
+      "navigation": {
+        "stage": {
+          "x": 16,
+          "y": 312,
+          "width": 408,
+          "height": 357
+        },
+        "map": {
+          "x": 270,
+          "y": 557,
+          "width": 128,
+          "height": 86
+        },
+        "horizontal": {
+          "x": 64,
+          "y": 651,
+          "width": 342,
+          "height": 18
+        },
+        "vertical": {
+          "x": 406,
+          "y": 334,
+          "width": 18,
+          "height": 317
+        },
+        "zoom": "Zoom 4.71\u00d7",
+        "stillZoom": "Zoom 4.71\u00d7"
+      },
+      "tourStatus": {
+        "started": "Zoom 4.71\u00d7 \u00b7 Tour",
+        "paused": "Zoom 4.22\u00d7 \u00b7 Tour paused",
+        "sought": "Zoom 4.10\u00d7 \u00b7 Tour paused",
+        "finished": "Zoom 1.41\u00d7",
+        "takeover": "Zoom 3.16\u00d7",
+        "revision": "Revision 1 \u00b7 Source 76, 156"
+      },
+      "axisRulerLabelPixels": {
+        "fit-source": {
+          "x": 1788,
+          "y": 1637
+        },
+        "minimap": {
+          "x": 1902,
+          "y": 1798
+        },
+        "horizontal": {
+          "x": 1788,
+          "y": 1798
+        },
+        "vertical": {
+          "x": 1788,
+          "y": 1603
+        },
+        "seek": {
+          "x": 905,
+          "y": 938
+        }
+      },
+      "differingPixels": {
+        "minimapJump": {
+          "wholeViewport": 601666,
+          "xRuler": 6476,
+          "yRuler": 6035,
+          "world": 472894,
+          "overview": 20149
+        },
+        "horizontalScroll": {
+          "wholeViewport": 811882,
+          "xRuler": 5880,
+          "yRuler": 0,
+          "world": 547578,
+          "overview": 23664
+        },
+        "verticalScroll": {
+          "wholeViewport": 794793,
+          "xRuler": 0,
+          "yRuler": 5004,
+          "world": 548788,
+          "overview": 23301
+        },
+        "paused": {
+          "wholeViewport": 0,
+          "xRuler": 0,
+          "yRuler": 0,
+          "world": 0,
+          "overview": 0
+        },
+        "seekWhilePaused": {
+          "wholeViewport": 498146,
+          "xRuler": 3146,
+          "yRuler": 2746,
+          "world": 438857,
+          "overview": 26387
+        },
+        "afterTouchTakeover": {
+          "wholeViewport": 0,
+          "xRuler": 0,
+          "yRuler": 0,
+          "world": 0,
+          "overview": 0
+        },
+        "duringJSStall": {
+          "wholeViewport": 439073,
+          "xRuler": 3759,
+          "yRuler": 2790,
+          "world": 319140,
+          "overview": 40601
+        }
+      },
+      "tourEvents": [
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -228,
+            "y": -468,
+            "zoom": 3
+          },
+          "startedAt": 2361360102.062541,
+          "endedAt": 2361360102.062541,
+          "frames": 0,
+          "wallTime": 1796246229128
+        },
+        {
+          "phase": "paused",
+          "kind": "tour",
+          "pose": {
+            "x": -170.21882993315785,
+            "y": -359.7907704578987,
+            "zoom": 2.690040083290838
+          },
+          "startedAt": 2361360102.062541,
+          "endedAt": 2361360619.170583,
+          "frames": 31,
+          "wallTime": 1796246229645
+        },
+        {
+          "phase": "seeked",
+          "kind": "tour",
+          "pose": {
+            "x": -610.0682284426492,
+            "y": -470.2479902843327,
+            "zoom": 2.6123238591682925
+          },
+          "startedAt": 2361360102.062541,
+          "endedAt": 2361362684.358041,
+          "frames": 31,
+          "wallTime": 1796246231710
+        },
+        {
+          "phase": "resumed",
+          "kind": "tour",
+          "pose": {
+            "x": -610.0682284426492,
+            "y": -470.2479902843327,
+            "zoom": 2.6123238591682925
+          },
+          "startedAt": 2361360234.358041,
+          "endedAt": 2361363817.582791,
+          "frames": 31,
+          "wallTime": 1796246232844
+        },
+        {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -62.400000000000034,
+            "y": -43.80000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 2361361367.582791,
+          "endedAt": 2361366269.140166,
+          "frames": 178,
+          "wallTime": 1796246235295
+        },
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -62.400000000000034,
+            "y": -43.80000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 2361367684.308541,
+          "endedAt": 2361367684.308541,
+          "frames": 0,
+          "wallTime": 1796246236710
+        },
+        {
+          "phase": "cancelled",
+          "kind": "tour",
+          "pose": {
+            "x": -124.19785170800571,
+            "y": -215.10500837823537,
+            "zoom": 2.0166407703673954
+          },
+          "startedAt": 2361367684.308541,
+          "endedAt": 2361368477.280083,
+          "frames": 46,
+          "wallTime": 1796246237503,
+          "reason": "touch"
+        },
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -124.19785170800571,
+            "y": -215.10500837823537,
+            "zoom": 2.0166407703673954
+          },
+          "startedAt": 2361370684.153708,
+          "endedAt": 2361370684.153708,
+          "frames": 0,
+          "wallTime": 1796246239710
+        },
+        {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -62.400000000000034,
+            "y": -43.80000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 2361370684.153708,
+          "endedAt": 2361375584.364291,
+          "frames": 293,
+          "wallTime": 1796246244611
+        }
+      ],
+      "jsStall": {
+        "started": 1796246241076,
+        "ended": 1796246249077,
+        "captures": [
+          {
+            "before": 1796246241665
+          },
+          {
+            "before": 1796246243538
+          }
+        ],
+        "tourFinished": {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -62.400000000000034,
+            "y": -43.80000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 2361370684.153708,
+          "endedAt": 2361375584.364291,
+          "frames": 293,
+          "wallTime": 1796246244611
+        }
+      },
+      "screenshots": {
+        "minimap": "ios-camera-widgets-minimap.png",
+        "vertical": "ios-camera-widgets-vertical.png",
+        "seek": "ios-camera-widgets-seek.png",
+        "blocked-a": "ios-camera-widgets-blocked-a.png",
+        "blocked-b": "ios-camera-widgets-blocked-b.png"
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64, Android API 36 emulator",
+      "build": {
+        "artifact": "app-release.apk",
+        "sha256": "d6030d12a9ae537bdcac58440282706a218435d88907678c0cf3f9675408b6d8"
+      },
+      "navigation": {
+        "stage": {
+          "x": 42,
+          "y": 788,
+          "width": 996,
+          "height": 872
+        },
+        "map": {
+          "x": 634,
+          "y": 1366,
+          "width": 336,
+          "height": 226
+        },
+        "horizontal": {
+          "x": 168,
+          "y": 1612,
+          "width": 823,
+          "height": 47
+        },
+        "vertical": {
+          "x": 991,
+          "y": 846,
+          "width": 47,
+          "height": 767
+        },
+        "zoom": "Zoom 4.68\u00d7",
+        "stillZoom": "Zoom 4.68\u00d7"
+      },
+      "tourStatus": {
+        "started": "Zoom 4.68\u00d7 \u00b7 Tour",
+        "paused": "Zoom 4.42\u00d7 \u00b7 Tour paused",
+        "sought": "Zoom 4.41\u00d7 \u00b7 Tour paused",
+        "finished": "Zoom 1.52\u00d7",
+        "takeover": "Zoom 2.88\u00d7",
+        "revision": "Revision 1 \u00b7 Source 76, 156"
+      },
+      "axisRulerLabelPixels": {
+        "fit-source": {
+          "x": 622,
+          "y": 421
+        },
+        "minimap": {
+          "x": 695,
+          "y": 450
+        },
+        "horizontal": {
+          "x": 622,
+          "y": 450
+        },
+        "vertical": {
+          "x": 622,
+          "y": 446
+        },
+        "seek": {
+          "x": 460,
+          "y": 674
+        }
+      },
+      "differingPixels": {
+        "minimapJump": {
+          "wholeViewport": 378833,
+          "xRuler": 2409,
+          "yRuler": 1248,
+          "world": 283973,
+          "overview": 16090
+        },
+        "horizontalScroll": {
+          "wholeViewport": 530402,
+          "xRuler": 2206,
+          "yRuler": 0,
+          "world": 345135,
+          "overview": 18740
+        },
+        "verticalScroll": {
+          "wholeViewport": 512582,
+          "xRuler": 0,
+          "yRuler": 1648,
+          "world": 340082,
+          "overview": 18136
+        },
+        "paused": {
+          "wholeViewport": 0,
+          "xRuler": 0,
+          "yRuler": 0,
+          "world": 0,
+          "overview": 0
+        },
+        "seekWhilePaused": {
+          "wholeViewport": 343583,
+          "xRuler": 2012,
+          "yRuler": 2398,
+          "world": 304528,
+          "overview": 19218
+        },
+        "afterTouchTakeover": {
+          "wholeViewport": 0,
+          "xRuler": 0,
+          "yRuler": 0,
+          "world": 0,
+          "overview": 0
+        },
+        "duringJSStall": {
+          "wholeViewport": 101088,
+          "xRuler": 2051,
+          "yRuler": 2396,
+          "world": 40472,
+          "overview": 17608
+        }
+      },
+      "tourEvents": [
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -211.03571428571428,
+            "y": -433.17857142857144,
+            "zoom": 2.7767857142857144
+          },
+          "startedAt": 42434033.719939,
+          "endedAt": 42434033.719939,
+          "frames": 0,
+          "wallTime": 1796246170873
+        },
+        {
+          "phase": "paused",
+          "kind": "tour",
+          "pose": {
+            "x": -177.70495792350755,
+            "y": -366.30961803436173,
+            "zoom": 2.6203543261875555
+          },
+          "startedAt": 42434033.719939,
+          "endedAt": 42434486.607315,
+          "frames": 28,
+          "wallTime": 1796246171326
+        },
+        {
+          "phase": "seeked",
+          "kind": "tour",
+          "pose": {
+            "x": -624.3539427283636,
+            "y": -482.7479902843327,
+            "zoom": 2.6123238591682925
+          },
+          "startedAt": 42434033.719939,
+          "endedAt": 42435785.913607,
+          "frames": 28,
+          "wallTime": 1796246172625
+        },
+        {
+          "phase": "resumed",
+          "kind": "tour",
+          "pose": {
+            "x": -624.3539427283636,
+            "y": -482.7479902843327,
+            "zoom": 2.6123238591682925
+          },
+          "startedAt": 42433335.913607,
+          "endedAt": 42436452.408982,
+          "frames": 28,
+          "wallTime": 1796246173292
+        },
+        {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -76.68571428571431,
+            "y": -56.30000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 42434002.408982,
+          "endedAt": 42438902.48565,
+          "frames": 175,
+          "wallTime": 1796246175742
+        },
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -76.68571428571431,
+            "y": -56.30000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 42439335.663359,
+          "endedAt": 42439335.663359,
+          "frames": 0,
+          "wallTime": 1796246176175
+        },
+        {
+          "phase": "cancelled",
+          "kind": "tour",
+          "pose": {
+            "x": -135.1095577803585,
+            "y": -185.56208264643112,
+            "zoom": 1.7078140619937874
+          },
+          "startedAt": 42439335.663359,
+          "endedAt": 42439984.066276,
+          "frames": 38,
+          "wallTime": 1796246176824,
+          "reason": "touch"
+        },
+        {
+          "phase": "started",
+          "kind": "tour",
+          "pose": {
+            "x": -135.1095577803585,
+            "y": -185.56208264643112,
+            "zoom": 1.7078140619937874
+          },
+          "startedAt": 42441302.79386,
+          "endedAt": 42441302.79386,
+          "frames": 0,
+          "wallTime": 1796246178142
+        },
+        {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -76.68571428571431,
+            "y": -56.30000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 42441302.79386,
+          "endedAt": 42446218.762237,
+          "frames": 294,
+          "wallTime": 1796246183058
+        }
+      ],
+      "jsStall": {
+        "started": 1796246288224,
+        "ended": 1796246296224,
+        "captures": [
+          {
+            "before": 1796246288691,
+            "after": 1796246288960
+          },
+          {
+            "before": 1796246290477,
+            "after": 1796246290706
+          }
+        ],
+        "tourFinished": {
+          "phase": "finished",
+          "kind": "tour",
+          "pose": {
+            "x": -76.68571428571431,
+            "y": -56.30000000000001,
+            "zoom": 0.9
+          },
+          "startedAt": 42550136.995245,
+          "endedAt": 42555051.680581,
+          "frames": 293,
+          "wallTime": 1796246291891
+        }
+      },
+      "screenshots": {
+        "minimap": "android-camera-widgets-minimap.png",
+        "vertical": "android-camera-widgets-vertical.png",
+        "seek": "android-camera-widgets-seek.png",
+        "blocked-a": "android-camera-widgets-blocked-a.png",
+        "blocked-b": "android-camera-widgets-blocked-b.png"
+      }
+    }
+  }
+}

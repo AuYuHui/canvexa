@@ -1,0 +1,93 @@
+{
+  "recordedAt": "2026-12-03",
+  "feature": "P0-TEXT-01",
+  "fixture": "Text paragraphs",
+  "verifies": [
+    "FUNC-01",
+    "FUNC-11"
+  ],
+  "ios": {
+    "runtime": "iOS 27.0, iPhone 18 Pro Max simulator",
+    "releaseBundleSha256": "db89a2d64aff6160fa823c12041e8d4ce3018728c5d563a2e2dc56b0e573c793",
+    "canvasPixels": [
+      1224,
+      1071
+    ],
+    "revisions": {
+      "initial": 1,
+      "commit": 2,
+      "undo": 3,
+      "redo": 4,
+      "reload": 4,
+      "cancel": 4
+    },
+    "textAfterCommit": "Canvexa 中文\nA short second line\nThird line",
+    "changedCanvasPixels": {
+      "commitVsInitial": 1382,
+      "undoVsInitial": 0,
+      "redoVsCommit": 0,
+      "reloadVsCommit": 0,
+      "cancelVsCommit": 0
+    },
+    "firstLineInkLeftForEachAlignment": [
+      1,
+      32,
+      64
+    ],
+    "firstLineRegularAndBoldInkPixelCount": [
+      445,
+      618
+    ],
+    "firstLineRegularAndMonospaceInkRight": [
+      114,
+      128
+    ],
+    "lineStartSeparationFor24And48": [
+      27,
+      50
+    ],
+    "wrappedTextVisibleLines": 2
+  },
+  "android": {
+    "runtime": "Android API 36, arm64 emulator",
+    "releaseApkSha256": "b2fd73e2fc2ad3d879abcf9677e344df0b040434e3fcaf8a59bcb5ddd7e7e811",
+    "canvasPixels": [
+      996,
+      872
+    ],
+    "revisions": {
+      "initial": 1,
+      "commit": 2,
+      "undo": 3,
+      "redo": 4,
+      "reload": 4,
+      "cancel": 4
+    },
+    "textAfterCommit": "Canvexa 中文\nA short second line\nThird line",
+    "changedCanvasPixels": {
+      "commitVsInitial": 936,
+      "undoVsInitial": 0,
+      "redoVsCommit": 0,
+      "reloadVsCommit": 0,
+      "cancelVsCommit": 0
+    },
+    "firstLineInkLeftForEachAlignment": [
+      1,
+      35,
+      68
+    ],
+    "firstLineRegularAndBoldInkPixelCount": [
+      366,
+      557
+    ],
+    "firstLineRegularAndMonospaceInkRight": [
+      111,
+      127
+    ],
+    "lineStartSeparationFor24And48": [
+      25,
+      48
+    ],
+    "wrappedTextVisibleLines": 2
+  }
+}

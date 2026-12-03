@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["dev.canvexa.accessibility.CanvasAccessibilityModule"]
+  }
+}

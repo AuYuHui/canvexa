@@ -1,8 +1,8 @@
 import type { Matrix2D, Point, Rect, TransformData } from './types.js';
 import { check, isObject } from './validation.js';
 
-const WORLD_LIMIT = 1_000_000;
-const CONDITION_LIMIT = 1_000_000;
+export const WORLD_LIMIT = 1_000_000;
+export const CONDITION_LIMIT = 1_000_000;
 
 export const identity: Matrix2D = Object.freeze([1, 0, 0, 1, 0, 0]);
 
@@ -27,17 +27,28 @@ export function rectangle(value: unknown): Rect {
   return bounds;
 }
 
-function normalizedInverse([a, b, c, d]: Matrix2D) {
+function stableLinearInverse([a, b, c, d]: Matrix2D) {
+  'worklet';
   const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
-  check(scale > 0, 'INVALID_TRANSFORM', 'Singular matrix');
+  if (!(scale > 0)) return null;
   const [na, nb, nc, nd] = [a / scale, b / scale, c / scale, d / scale];
   const det = na * nd - nb * nc;
   const squares = na * na + nb * nb + nc * nc + nd * nd;
   const sigmaSquared = (squares + Math.sqrt(Math.max(0, squares * squares - 4 * det * det))) / 2;
-  check(sigmaSquared <= CONDITION_LIMIT * Math.abs(det), 'INVALID_TRANSFORM', 'Matrix is singular or ill-conditioned');
+  if (!(sigmaSquared <= CONDITION_LIMIT * Math.abs(det))) return null;
   const magnitude = scale * det;
   const inverse = [nd / magnitude, -nb / magnitude, -nc / magnitude, na / magnitude] as const;
-  check(inverse.every(Number.isFinite), 'INVALID_TRANSFORM', 'Matrix inverse exceeds numeric range');
+  return inverse.every(Number.isFinite) ? inverse : null;
+}
+
+export function canProjectAffine(matrix: Matrix2D): boolean {
+  'worklet';
+  return matrix.every((value) => Math.abs(value) <= WORLD_LIMIT) && stableLinearInverse(matrix) !== null;
+}
+
+function normalizedInverse(matrix: Matrix2D) {
+  const inverse = stableLinearInverse(matrix);
+  check(inverse, 'INVALID_TRANSFORM', 'Matrix is singular or ill-conditioned');
   return inverse;
 }
 
@@ -49,9 +60,29 @@ export function transform(value: unknown): TransformData {
 }
 
 export function multiply(parent: Matrix2D, local: Matrix2D): Matrix2D {
+  'worklet';
   const [a, b, c, d, x, y] = parent;
   const [e, f, g, h, u, v] = local;
   return [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y];
+}
+
+export function aroundPoint([a, b, c, d, x, y]: Matrix2D, [px, py]: Point): Matrix2D {
+  'worklet';
+  return [a, b, c, d, x + px - a * px - c * py, y + py - b * px - d * py];
+}
+
+/** The matrix has already passed Scene projection. */
+export function localPoint([a, b, c, d, tx, ty]: Matrix2D, x: number, y: number): Point {
+  'worklet';
+  const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d));
+  const na = a / scale;
+  const nb = b / scale;
+  const nc = c / scale;
+  const nd = d / scale;
+  const determinant = (na * nd - nb * nc) * scale;
+  const dx = x - tx;
+  const dy = y - ty;
+  return [(nd * dx - nc * dy) / determinant, (na * dy - nb * dx) / determinant];
 }
 
 export function invert(matrix: Matrix2D): Matrix2D {

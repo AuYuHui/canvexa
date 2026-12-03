@@ -7,18 +7,53 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./ui-hit": {
+      "types": "./dist/ui-hit.d.ts",
+      "default": "./dist/ui-hit.js"
+    },
+    "./ui-hit-artifact": {
+      "types": "./dist/ui-hit-artifact.d.ts",
+      "default": "./dist/ui-hit-artifact.js"
+    },
+    "./native-screen": {
+      "types": "./dist/native-screen.d.ts",
+      "default": "./dist/native-screen.js"
+    },
+    "./label-tool": {
+      "types": "./dist/label-tool.d.ts",
+      "default": "./dist/label-tool.js"
+    },
+    "./connector-route": {
+      "types": "./dist/connector-route.d.ts",
+      "default": "./dist/connector-route.js"
+    },
+    "./path-controls": {
+      "types": "./dist/path-controls.d.ts",
+      "default": "./dist/path-controls.js"
     }
   },
   "files": ["dist"],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-ui-hit-artifact.mjs",
     "typecheck": "tsc",
     "test": "pnpm --workspace-root run test packages/example-card/test"
   },
   "dependencies": {
     "@canvexa/core": "workspace:*"
   },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-native": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "react-native": { "optional": true }
+  },
   "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "react-native": "catalog:",
     "typescript": "catalog:"
   }
 }

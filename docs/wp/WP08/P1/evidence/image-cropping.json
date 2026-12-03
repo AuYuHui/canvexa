@@ -1,0 +1,512 @@
+{
+  "scope": "WP08.P1 / intrinsic image and image-fill source crop, Release simulators",
+  "fixture": {
+    "file": "image-crop.ts",
+    "bytes": 1078,
+    "sha256": "2a53c7aab240a08a0f8928bfb77f702cb3294bdd147941f66012947190c2e98a"
+  },
+  "checks": {
+    "testFiles": 44,
+    "tests": 230,
+    "typecheck": true,
+    "lint": true
+  },
+  "profile": {
+    "fixedClipWorld": [
+      60,
+      58,
+      242,
+      211
+    ],
+    "sourceFit": "contain",
+    "fillFit": "cover",
+    "screenshotClock": "device wall clock"
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 6545787,
+        "sha256": "6d12ef32d5cbc12c3c40f932dbaaa703ef6bc46db3273e3c6012b573a1774364"
+      },
+      "events": {
+        "file": "ios-image-crop-events.jsonl",
+        "bytes": 1487,
+        "sha256": "0281ce385e2aefa2424123b9921be213fda253bc81461c2a86d3bbfdca72fb92"
+      },
+      "commits": [
+        {
+          "event": "committed",
+          "id": "source",
+          "gesture": {
+            "grip": [
+              -1,
+              -1
+            ],
+            "start": [
+              122.3529411764706,
+              128.62745098039215
+            ]
+          },
+          "world": [
+            157.90849673202615,
+            150.06535947712413
+          ],
+          "crop": [
+            0.28161616161616165,
+            0.25602190425719806,
+            0.5583838383838383,
+            0.6039780957428019
+          ],
+          "revision": 2
+        },
+        {
+          "event": "committed",
+          "id": "filled",
+          "gesture": {
+            "grip": [
+              1,
+              1
+            ],
+            "start": [
+              569.4117647058824,
+              434.5098039215687
+            ]
+          },
+          "world": [
+            523.3986928104575,
+            395.8169934640522
+          ],
+          "crop": [
+            0,
+            0,
+            0.7755459907540249,
+            0.7750417996656018
+          ],
+          "revision": 3
+        },
+        {
+          "event": "committed",
+          "id": "filled",
+          "gesture": {
+            "grip": [
+              0,
+              0
+            ],
+            "start": [
+              432.9411764705883,
+              321.5686274509804
+            ]
+          },
+          "world": [
+            452.81045751633985,
+            338.30065359477123
+          ],
+          "crop": [
+            0.09692332217439786,
+            0.09727922176622586,
+            0.7755459907540249,
+            0.7750417996656018
+          ],
+          "revision": 4
+        }
+      ],
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796253153374,
+        "ended": 1796253161376,
+        "sample": {
+          "first": 1796253154308,
+          "last": 1796253154792,
+          "frames": 29,
+          "maxOffset": 35.555555555555564
+        }
+      },
+      "observedUi": {
+        "stage": {
+          "x": 16,
+          "y": 262,
+          "width": 408,
+          "height": 357
+        },
+        "initial": "Revision 1 \u00b7 Source 36, 46",
+        "assets": "1 ready \u00b7 0 loading \u00b7 0 unavailable",
+        "export-initial": "Saved PNG \u00b7 Revision 1 \u00b7 568 \u00d7 440",
+        "previewCapturedAt": 1796253156125,
+        "source": "Revision 2 \u00b7 Source 36, 46",
+        "fillResized": "Revision 3 \u00b7 Source 36, 46",
+        "fillMoved": "Revision 4 \u00b7 Source 36, 46",
+        "undo-fill-move": "Revision 5 \u00b7 Source 36, 46",
+        "undo-fill": "Revision 6 \u00b7 Source 36, 46",
+        "undo-source": "Revision 7 \u00b7 Source 36, 46",
+        "redo-source": "Revision 8 \u00b7 Source 36, 46",
+        "redo-fill": "Revision 9 \u00b7 Source 36, 46",
+        "redo-fill-move": "Revision 10 \u00b7 Source 36, 46",
+        "reloaded": "Revision 10 \u00b7 Source 36, 46",
+        "export-final": "Saved PNG \u00b7 Revision 10 \u00b7 568 \u00d7 440"
+      },
+      "stagePixelSize": [
+        1224,
+        1071
+      ],
+      "captures": {
+        "initial": {
+          "file": "ios-image-crop-initial.png",
+          "bytes": 62813,
+          "sha256": "627d2c9b34647b97d4b91373e6a06970324a8b0c3649ba9b8486e0131be8fb6b"
+        },
+        "source-window-initial": {
+          "file": "ios-image-crop-source-window-initial.png",
+          "bytes": 77353,
+          "sha256": "9178ce407aca8486a8378d0f3a6d841fb7c188304f694e20904636c7e51c39ff"
+        },
+        "source-preview": {
+          "file": "ios-image-crop-source-preview.png",
+          "bytes": 74847,
+          "sha256": "b3402fe9585ac1e527d9b345d5c6aa90400ba8cf9ea64fd2ea82e9dc32d7c0c9"
+        },
+        "source-window-committed": {
+          "file": "ios-image-crop-source-window-committed.png",
+          "bytes": 74847,
+          "sha256": "b3402fe9585ac1e527d9b345d5c6aa90400ba8cf9ea64fd2ea82e9dc32d7c0c9"
+        },
+        "source-final": {
+          "file": "ios-image-crop-source-final.png",
+          "bytes": 55123,
+          "sha256": "917cb1a79944e0b6131f0f6dba171df95391a8bb9070651317721c275a6d0a09"
+        },
+        "fill-window-initial": {
+          "file": "ios-image-crop-fill-window-initial.png",
+          "bytes": 58434,
+          "sha256": "49079665bfb6e80145b8a7fe3ef92d5fe0197ce63d4663f4aba184ca4df9eb71"
+        },
+        "fill-window-resized": {
+          "file": "ios-image-crop-fill-window-resized.png",
+          "bytes": 57051,
+          "sha256": "7f50236112751628fdc514735bda4afae45cf738ac2ec93b374a4765d6a9f725"
+        },
+        "fill-window-moved": {
+          "file": "ios-image-crop-fill-window-moved.png",
+          "bytes": 57570,
+          "sha256": "1d1ecb7ca7327aca3cc2c5e886c8f91de9bed175aabafa25ec9fe34310f5f143"
+        },
+        "both-final": {
+          "file": "ios-image-crop-both-final.png",
+          "bytes": 47375,
+          "sha256": "0fdddc8ba6e90c4e270f524374d9e3cf3aa0510c00e0d7e1e896936f424a40f0"
+        },
+        "undo-fill-move": {
+          "file": "ios-image-crop-undo-fill-move.png",
+          "bytes": 47235,
+          "sha256": "9989b77617cc8d92ebfbce3fcc4a67e38bcf40e180703971d63fb6b902655a53"
+        },
+        "undo-fill": {
+          "file": "ios-image-crop-undo-fill.png",
+          "bytes": 55123,
+          "sha256": "917cb1a79944e0b6131f0f6dba171df95391a8bb9070651317721c275a6d0a09"
+        },
+        "undo-source": {
+          "file": "ios-image-crop-undo-source.png",
+          "bytes": 62813,
+          "sha256": "627d2c9b34647b97d4b91373e6a06970324a8b0c3649ba9b8486e0131be8fb6b"
+        },
+        "redo-source": {
+          "file": "ios-image-crop-redo-source.png",
+          "bytes": 55123,
+          "sha256": "917cb1a79944e0b6131f0f6dba171df95391a8bb9070651317721c275a6d0a09"
+        },
+        "redo-fill": {
+          "file": "ios-image-crop-redo-fill.png",
+          "bytes": 47235,
+          "sha256": "9989b77617cc8d92ebfbce3fcc4a67e38bcf40e180703971d63fb6b902655a53"
+        },
+        "redo-fill-move": {
+          "file": "ios-image-crop-redo-fill-move.png",
+          "bytes": 47375,
+          "sha256": "0fdddc8ba6e90c4e270f524374d9e3cf3aa0510c00e0d7e1e896936f424a40f0"
+        },
+        "reloaded": {
+          "file": "ios-image-crop-reloaded.png",
+          "bytes": 47375,
+          "sha256": "0fdddc8ba6e90c4e270f524374d9e3cf3aa0510c00e0d7e1e896936f424a40f0"
+        }
+      },
+      "exports": {
+        "export-initial": {
+          "file": "ios-image-crop-export-initial.png",
+          "bytes": 45872,
+          "sha256": "afc9b68322b3dbdd58eb2f8ca3f559b5b41b27bbb253fbe92dec9e1885fc4a93"
+        },
+        "export-final": {
+          "file": "ios-image-crop-export-final.png",
+          "bytes": 34857,
+          "sha256": "392e6935306491c3ffb55393cd12d58f461d2910ba577c14f968506d39aeaf31"
+        }
+      },
+      "changedPixels": {
+        "previewVsCommittedWindow": 0,
+        "undoSourceVsInitial": 0,
+        "undoFillVsSourceFinal": 0,
+        "redoSourceVsSourceFinal": 0,
+        "undoFillMoveVsRedoFillResize": 0,
+        "redoFillMoveVsBothFinal": 0,
+        "reloadVsBothFinal": 0,
+        "sourceCropPaintChangedWithinFrame": 98176,
+        "fillCropPaintChangedWithinShape": 115900,
+        "fillMoveVsFillResize": 45981,
+        "exportChangedInsideSource": 26920,
+        "exportChangedInsideFill": 31650
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, Android API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 63780366,
+        "sha256": "07496e21c613e78aad0346bfed6e3f9203098ddc729196d35d9cf42d7f8e3172"
+      },
+      "events": {
+        "file": "android-image-crop-events.jsonl",
+        "bytes": 1485,
+        "sha256": "8dabe1bc39032f1d36e1134ab234c9345d89aabdd1a2258132132075e6c93261"
+      },
+      "commits": [
+        {
+          "event": "committed",
+          "id": "source",
+          "gesture": {
+            "grip": [
+              -1,
+              -1
+            ],
+            "start": [
+              122.08835096244353,
+              127.87148716938064
+            ]
+          },
+          "world": [
+            158.5366508759648,
+            151.30270532814853
+          ],
+          "crop": [
+            0.2856740905160058,
+            0.2687663660077388,
+            0.5543259094839942,
+            0.5912336339922613
+          ],
+          "revision": 2
+        },
+        {
+          "event": "committed",
+          "id": "filled",
+          "gesture": {
+            "grip": [
+              1,
+              1
+            ],
+            "start": [
+              569.9598271013742,
+              435.0200680652297
+            ]
+          },
+          "world": [
+            522.4472818029932,
+            395.9682565712067
+          ],
+          "crop": [
+            0,
+            0,
+            0.7682314863493608,
+            0.7729545843370759
+          ],
+          "revision": 3
+        },
+        {
+          "event": "committed",
+          "id": "filled",
+          "gesture": {
+            "grip": [
+              0,
+              0
+            ],
+            "start": [
+              433.09236457548946,
+              321.28515036709337
+            ]
+          },
+          "world": [
+            454.5707978397967,
+            339.5092810205666
+          ],
+          "crop": [
+            0.10477284519174257,
+            0.10595424798530961,
+            0.7682314863493608,
+            0.7729545843370759
+          ],
+          "revision": 4
+        }
+      ],
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796253136111,
+        "ended": 1796253144112,
+        "sample": {
+          "first": 1796253136792,
+          "last": 1796253137340,
+          "frames": 34,
+          "maxOffset": 36.448299913521275
+        }
+      },
+      "observedUi": {
+        "stage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        },
+        "initial": "Revision 1 \u00b7 Source 36, 46",
+        "assets": "1 ready \u00b7 0 loading \u00b7 0 unavailable",
+        "export-initial": "Saved PNG \u00b7 Revision 1 \u00b7 568 \u00d7 440",
+        "cancelled": "Revision 1 \u00b7 Source 36, 46",
+        "previewCapturedAt": 1796253137570,
+        "source": "Revision 2 \u00b7 Source 36, 46",
+        "fillResized": "Revision 3 \u00b7 Source 36, 46",
+        "fillMoved": "Revision 4 \u00b7 Source 36, 46",
+        "undo-fill-move": "Revision 5 \u00b7 Source 36, 46",
+        "undo-fill": "Revision 6 \u00b7 Source 36, 46",
+        "undo-source": "Revision 7 \u00b7 Source 36, 46",
+        "redo-source": "Revision 8 \u00b7 Source 36, 46",
+        "redo-fill": "Revision 9 \u00b7 Source 36, 46",
+        "redo-fill-move": "Revision 10 \u00b7 Source 36, 46",
+        "reloaded": "Revision 10 \u00b7 Source 36, 46",
+        "export-final": "Saved PNG \u00b7 Revision 10 \u00b7 568 \u00d7 440"
+      },
+      "stagePixelSize": [
+        996,
+        872
+      ],
+      "captures": {
+        "initial": {
+          "file": "android-image-crop-initial.png",
+          "bytes": 55393,
+          "sha256": "d50d916736f6a799744b37417987c40914157041be862b21ef795d44ce6e7f7a"
+        },
+        "source-window-initial": {
+          "file": "android-image-crop-source-window-initial.png",
+          "bytes": 67032,
+          "sha256": "d13e9b6317b992718cab6226692643e2bb72a2eb88705d977862927f73f13ad3"
+        },
+        "source-preview": {
+          "file": "android-image-crop-source-preview.png",
+          "bytes": 64596,
+          "sha256": "744805f1d7ebec48bab57ad91513379314b50e0eb39d07d6ac62331ecce05cb0"
+        },
+        "source-window-committed": {
+          "file": "android-image-crop-source-window-committed.png",
+          "bytes": 64596,
+          "sha256": "744805f1d7ebec48bab57ad91513379314b50e0eb39d07d6ac62331ecce05cb0"
+        },
+        "source-final": {
+          "file": "android-image-crop-source-final.png",
+          "bytes": 48281,
+          "sha256": "8e83232ddaef8df84b90643de62fbe051b401449694d3c32ea30da45b4cd82bc"
+        },
+        "fill-window-initial": {
+          "file": "android-image-crop-fill-window-initial.png",
+          "bytes": 51798,
+          "sha256": "0e6d3481dc962e76b186abb3af5f6d8b5ef71d416d43e1f293d8ceb683827ef4"
+        },
+        "fill-window-resized": {
+          "file": "android-image-crop-fill-window-resized.png",
+          "bytes": 50418,
+          "sha256": "34b48d2b0d4af91e3019399f83381b0de759e4face36e81a202aa92ad3779729"
+        },
+        "fill-window-moved": {
+          "file": "android-image-crop-fill-window-moved.png",
+          "bytes": 50944,
+          "sha256": "084513588fef3defbac936a988fa9c90bd9fc963e893f9384e7b0c07660b33ad"
+        },
+        "both-final": {
+          "file": "android-image-crop-both-final.png",
+          "bytes": 41058,
+          "sha256": "13ed193e49afe8da0223bfc22e5e1996cae61127f63c6b0c24f4a2fe594f9256"
+        },
+        "undo-fill-move": {
+          "file": "android-image-crop-undo-fill-move.png",
+          "bytes": 40805,
+          "sha256": "5e4a0787172043f2b3cc69eb8ca7a5e2c5c74931dc86659ddb03d16c1b3fb632"
+        },
+        "undo-fill": {
+          "file": "android-image-crop-undo-fill.png",
+          "bytes": 48281,
+          "sha256": "8e83232ddaef8df84b90643de62fbe051b401449694d3c32ea30da45b4cd82bc"
+        },
+        "undo-source": {
+          "file": "android-image-crop-undo-source.png",
+          "bytes": 55393,
+          "sha256": "d50d916736f6a799744b37417987c40914157041be862b21ef795d44ce6e7f7a"
+        },
+        "redo-source": {
+          "file": "android-image-crop-redo-source.png",
+          "bytes": 48281,
+          "sha256": "8e83232ddaef8df84b90643de62fbe051b401449694d3c32ea30da45b4cd82bc"
+        },
+        "redo-fill": {
+          "file": "android-image-crop-redo-fill.png",
+          "bytes": 40805,
+          "sha256": "5e4a0787172043f2b3cc69eb8ca7a5e2c5c74931dc86659ddb03d16c1b3fb632"
+        },
+        "redo-fill-move": {
+          "file": "android-image-crop-redo-fill-move.png",
+          "bytes": 41058,
+          "sha256": "13ed193e49afe8da0223bfc22e5e1996cae61127f63c6b0c24f4a2fe594f9256"
+        },
+        "reloaded": {
+          "file": "android-image-crop-reloaded.png",
+          "bytes": 41058,
+          "sha256": "13ed193e49afe8da0223bfc22e5e1996cae61127f63c6b0c24f4a2fe594f9256"
+        },
+        "cancel-preview": {
+          "file": "android-image-crop-cancel-preview.png",
+          "bytes": 65505,
+          "sha256": "6d70067b3eb034164fe21aa32dc756c340ff351a76a72e50c89e7fd111236377"
+        },
+        "cancelled": {
+          "file": "android-image-crop-cancelled.png",
+          "bytes": 67032,
+          "sha256": "d13e9b6317b992718cab6226692643e2bb72a2eb88705d977862927f73f13ad3"
+        }
+      },
+      "exports": {
+        "export-initial": {
+          "file": "android-image-crop-export-initial.png",
+          "bytes": 45872,
+          "sha256": "afc9b68322b3dbdd58eb2f8ca3f559b5b41b27bbb253fbe92dec9e1885fc4a93"
+        },
+        "export-final": {
+          "file": "android-image-crop-export-final.png",
+          "bytes": 34538,
+          "sha256": "f1ca0f4458945debabd02d25bfebfec99979acc78dc46882e67b46e4be38d44a"
+        }
+      },
+      "changedPixels": {
+        "previewVsCommittedWindow": 0,
+        "undoSourceVsInitial": 0,
+        "undoFillVsSourceFinal": 0,
+        "redoSourceVsSourceFinal": 0,
+        "undoFillMoveVsRedoFillResize": 0,
+        "redoFillMoveVsBothFinal": 0,
+        "reloadVsBothFinal": 0,
+        "cancelVsInitialWindow": 0,
+        "sourceCropPaintChangedWithinFrame": 64865,
+        "fillCropPaintChangedWithinShape": 76644,
+        "fillMoveVsFillResize": 32639,
+        "cancelPreviewVsInitialWindow": 16819,
+        "exportChangedInsideSource": 26906,
+        "exportChangedInsideFill": 31601
+      }
+    }
+  }
+}

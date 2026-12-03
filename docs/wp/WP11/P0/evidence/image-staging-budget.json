@@ -1,0 +1,575 @@
+{
+  "scope": "WP11.P0 / shared encoded-image staging and raster accounting, Release simulators",
+  "checks": {
+    "testFiles": 41,
+    "tests": 215,
+    "typecheck": true,
+    "lint": true
+  },
+  "profile": {
+    "view": "GraphiteView",
+    "elements": 10000,
+    "images": 100,
+    "concurrent": 3,
+    "defaultEncodedBudgetBytes": 33554432,
+    "pressureEncodedBudgetBytes": 98304,
+    "pressureRasterBudgetBytes": 16777216,
+    "waitLimitMs": 10000,
+    "thumbnailFixtureSha256": "38b1d9c6bcabbf6b19d7a39d2ba6e033b0d49dc31e196e1253f37070cc2024e4",
+    "originalFixtureSha256": "60dc9c55615dd3a00f60c1d4dada342ec89720aee4f78a0fe4157cd64d77c64b"
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 6449465,
+        "sha256": "fd819ce0d759463f54c7cd942cffac27b404fb757467e51cec68db6d34187c3f"
+      },
+      "logs": {
+        "file": "ios-image-staging-events.jsonl",
+        "bytes": 14032,
+        "sha256": "6e20141d08afae8b83997f24f2943157e9a9eee23203a0f13a5eba38e6f86220"
+      },
+      "default": {
+        "event": "images-submitted",
+        "firstToCompleteSubmitMs": 37.088500022888184,
+        "loadMs": 87.84804201126099,
+        "maxDecodeMs": 0.42566585540771484,
+        "peakInFlight": 3,
+        "residentBytes": 14745600,
+        "peakRasterBytes": 14745600,
+        "rasterBudgetBytes": 67108864,
+        "encoded": {
+          "budgetBytes": 33554432,
+          "reservedBytes": 0,
+          "peakBytes": 119396,
+          "waiting": 0,
+          "peakWaiting": 0,
+          "maxWaitMs": 0,
+          "maxHoldMs": 11.172000169754028,
+          "waitLimitMs": 10000,
+          "timeouts": 0
+        },
+        "candidates": 290,
+        "painted": 290,
+        "imageDraws": 100,
+        "documentRevision": 1,
+        "sceneRevision": 1
+      },
+      "pressure": {
+        "event": "images-submitted",
+        "firstToCompleteSubmitMs": 34.72266721725464,
+        "loadMs": 142.33954215049744,
+        "maxDecodeMs": 0.35029172897338867,
+        "peakInFlight": 3,
+        "residentBytes": 14745600,
+        "peakRasterBytes": 14745600,
+        "rasterBudgetBytes": 16777216,
+        "encoded": {
+          "budgetBytes": 98304,
+          "reservedBytes": 0,
+          "peakBytes": 80427,
+          "waiting": 0,
+          "peakWaiting": 1,
+          "maxWaitMs": 18.591958045959473,
+          "maxHoldMs": 19.281457901000977,
+          "waitLimitMs": 10000,
+          "timeouts": 0
+        },
+        "candidates": 290,
+        "painted": 290,
+        "imageDraws": 100,
+        "documentRevision": 1,
+        "sceneRevision": 1
+      },
+      "lodTransitions": [
+        {
+          "event": "submitted-tier",
+          "at": 2365276585.43725,
+          "originalDraws": 2,
+          "bitmapDraws": 16,
+          "placeholders": 0,
+          "residentBytes": 15206400,
+          "peakRasterBytes": 15206400,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 51224,
+            "peakBytes": 80427,
+            "waiting": 1,
+            "peakWaiting": 2,
+            "maxWaitMs": 18.591958045959473,
+            "maxHoldMs": 19.281457901000977,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 2365279253.524583,
+          "originalDraws": 0,
+          "bitmapDraws": 36,
+          "placeholders": 0,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 0,
+            "peakBytes": 97375,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 18.591958045959473,
+            "maxHoldMs": 19.281457901000977,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 2365280169.904458,
+          "originalDraws": 3,
+          "bitmapDraws": 16,
+          "placeholders": 0,
+          "residentBytes": 15436800,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 50046,
+            "peakBytes": 97375,
+            "waiting": 1,
+            "peakWaiting": 2,
+            "maxWaitMs": 26.287208080291748,
+            "maxHoldMs": 22.752459049224854,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 2365281052.858791,
+          "originalDraws": 0,
+          "bitmapDraws": 36,
+          "placeholders": 0,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 0,
+            "peakBytes": 97375,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 26.287208080291748,
+            "maxHoldMs": 22.752459049224854,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        }
+      ],
+      "sample": {
+        "event": "camera-sample",
+        "durationMs": 8012.605083942413,
+        "started": 2365276220.701416,
+        "submissions": 18,
+        "skips": 0,
+        "maxPending": 2,
+        "minZoom": 0.6375,
+        "maxZoom": 2.1504,
+        "minImages": 16,
+        "maxImages": 100,
+        "maxOriginals": 8,
+        "maxPlaceholders": 0,
+        "maxImageFailures": 8,
+        "peakRasterBytes": 16588800,
+        "maxCandidates": 290,
+        "maxRecordMs": 5.137584209442139,
+        "totalRecordMs": 48.13037347793579,
+        "residentBytes": 16588800,
+        "firstSceneRevision": 1,
+        "lastSceneRevision": 1,
+        "sceneChanges": 0
+      },
+      "encodedPeak": {
+        "peakBytes": 97375,
+        "peakWaiting": 2,
+        "maxWaitMs": 26.287208080291748,
+        "maxHoldMs": 22.752459049224854
+      },
+      "recoveredEncodedBytes": 0,
+      "exports": {
+        "failures": [
+          {
+            "event": "failed",
+            "kind": "deadline",
+            "code": "EXPORT_ASSET_TIMEOUT",
+            "documentRevision": 1
+          },
+          {
+            "event": "failed",
+            "kind": "region",
+            "code": "EXPORT_CANCELLED",
+            "documentRevision": 1
+          }
+        ],
+        "saved": [
+          {
+            "event": "saved",
+            "kind": "element",
+            "fileName": "canvexa-export-element.jpg",
+            "format": "jpeg",
+            "width": 230,
+            "height": 152,
+            "documentRevision": 1,
+            "sceneRevision": 1,
+            "byteLength": 7064,
+            "assets": [
+              {
+                "id": "photo",
+                "version": 1
+              }
+            ],
+            "placeholderAssetIds": []
+          },
+          {
+            "event": "saved",
+            "kind": "region",
+            "fileName": "canvexa-export-region.png",
+            "format": "png",
+            "width": 568,
+            "height": 440,
+            "documentRevision": 2,
+            "sceneRevision": 2,
+            "byteLength": 26230,
+            "assets": [
+              {
+                "id": "photo",
+                "version": 2
+              }
+            ],
+            "placeholderAssetIds": []
+          }
+        ],
+        "files": [
+          {
+            "file": "ios-staging-export-frozen.jpg",
+            "bytes": 7064,
+            "sha256": "cdc4cb179af48b59489520995a4435a9a62d7388e61cfa04c47323560635cf00"
+          },
+          {
+            "file": "ios-staging-export-changed.png",
+            "bytes": 26230,
+            "sha256": "07f8c88769e9db2cd302da0b6f6268ccb1ea41cdc547e27b5360d50a2f0b6381"
+          }
+        ]
+      },
+      "pressureRestoredFrame": {
+        "file": "ios-staging-pressure-restored.png",
+        "bytes": 623719,
+        "sha256": "e03b5e56ff3d297919b22479ccbf008e2914a06aff6f4b62cca79589b6be59d4"
+      },
+      "ui": {
+        "defaultReady": "100 ready · 0 loading · 0 unavailable",
+        "pressureReady": "100 ready · 0 loading · 0 unavailable",
+        "lod": "18 submissions · 0 backpressure skips",
+        "resident": "0 originals cached",
+        "stage": {
+          "x": 16,
+          "y": 312,
+          "width": 408,
+          "height": 357
+        },
+        "timeout": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+        "cancel": "EXPORT_CANCELLED · Export cancelled",
+        "inProgress": "Exporting Revision 1",
+        "frozen": "Saved JPEG · Revision 1 · 230 × 152",
+        "changed": "Saved PNG · Revision 2 · 568 × 440",
+        "packaged": "Saved package · 1884 characters",
+        "opened": "Opened offline package",
+        "restored": "Target · Revision 1 · 7 elements · 1 assets · 1 local images ready"
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 63694714,
+        "sha256": "db6fb76dce088c5b2736770ebe55fbdc71c48e25ef502bbd40c57de26ffb5f5c"
+      },
+      "logs": {
+        "file": "android-image-staging-events.jsonl",
+        "bytes": 12818,
+        "sha256": "e6d5b98e58b2eeabf177ad38554ab57c2c3fcd4cda3e12cd5263a8bbf2148cbc"
+      },
+      "default": {
+        "event": "images-submitted",
+        "firstToCompleteSubmitMs": 72.19412500411272,
+        "loadMs": 154.25350099802017,
+        "maxDecodeMs": 2.929499998688698,
+        "peakInFlight": 3,
+        "residentBytes": 14745600,
+        "peakRasterBytes": 14745600,
+        "rasterBudgetBytes": 67108864,
+        "encoded": {
+          "budgetBytes": 33554432,
+          "reservedBytes": 0,
+          "peakBytes": 119396,
+          "waiting": 0,
+          "peakWaiting": 0,
+          "maxWaitMs": 0,
+          "maxHoldMs": 29.760665997862816,
+          "waitLimitMs": 10000,
+          "timeouts": 0
+        },
+        "candidates": 290,
+        "painted": 290,
+        "imageDraws": 100,
+        "documentRevision": 1,
+        "sceneRevision": 1
+      },
+      "pressure": {
+        "event": "images-submitted",
+        "firstToCompleteSubmitMs": 84.60266599804163,
+        "loadMs": 168.11800000071526,
+        "maxDecodeMs": 2.871417000889778,
+        "peakInFlight": 3,
+        "residentBytes": 14745600,
+        "peakRasterBytes": 14745600,
+        "rasterBudgetBytes": 16777216,
+        "encoded": {
+          "budgetBytes": 98304,
+          "reservedBytes": 0,
+          "peakBytes": 80427,
+          "waiting": 0,
+          "peakWaiting": 1,
+          "maxWaitMs": 15.055666998028755,
+          "maxHoldMs": 15.248874999582767,
+          "waitLimitMs": 10000,
+          "timeouts": 0
+        },
+        "candidates": 290,
+        "painted": 290,
+        "imageDraws": 100,
+        "documentRevision": 1,
+        "sceneRevision": 1
+      },
+      "lodTransitions": [
+        {
+          "event": "submitted-tier",
+          "at": 46442974.653684,
+          "originalDraws": 3,
+          "bitmapDraws": 12,
+          "placeholders": 0,
+          "residentBytes": 15436800,
+          "peakRasterBytes": 15436800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 96425,
+            "peakBytes": 96425,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 15.055666998028755,
+            "maxHoldMs": 15.248874999582767,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 46445669.880852,
+          "originalDraws": 0,
+          "bitmapDraws": 30,
+          "placeholders": 0,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 0,
+            "peakBytes": 97375,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 15.055666998028755,
+            "maxHoldMs": 15.248874999582767,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 46446540.993686,
+          "originalDraws": 4,
+          "bitmapDraws": 12,
+          "placeholders": 0,
+          "residentBytes": 15667200,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 91276,
+            "peakBytes": 97375,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 15.055666998028755,
+            "maxHoldMs": 15.248874999582767,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        },
+        {
+          "event": "submitted-tier",
+          "at": 46447436.440062,
+          "originalDraws": 0,
+          "bitmapDraws": 30,
+          "placeholders": 0,
+          "residentBytes": 14745600,
+          "peakRasterBytes": 16588800,
+          "rasterBudgetBytes": 16777216,
+          "encoded": {
+            "budgetBytes": 98304,
+            "reservedBytes": 0,
+            "peakBytes": 97375,
+            "waiting": 0,
+            "peakWaiting": 2,
+            "maxWaitMs": 15.055666998028755,
+            "maxHoldMs": 15.248874999582767,
+            "waitLimitMs": 10000,
+            "timeouts": 0
+          },
+          "sceneRevision": 1
+        }
+      ],
+      "sample": {
+        "event": "camera-sample",
+        "durationMs": 8007.323919996619,
+        "started": 46442628.466393,
+        "submissions": 15,
+        "skips": 0,
+        "maxPending": 1,
+        "minZoom": 0.5928571428571429,
+        "maxZoom": 2.4576000000000002,
+        "minImages": 12,
+        "maxImages": 100,
+        "maxOriginals": 8,
+        "maxPlaceholders": 0,
+        "maxImageFailures": 4,
+        "peakRasterBytes": 16588800,
+        "maxCandidates": 290,
+        "maxRecordMs": 7.066624999046326,
+        "totalRecordMs": 40.188540995121,
+        "residentBytes": 16588800,
+        "firstSceneRevision": 1,
+        "lastSceneRevision": 1,
+        "sceneChanges": 0
+      },
+      "encodedPeak": {
+        "peakBytes": 97375,
+        "peakWaiting": 2,
+        "maxWaitMs": 15.055666998028755,
+        "maxHoldMs": 15.248874999582767
+      },
+      "recoveredEncodedBytes": 0,
+      "exports": {
+        "failures": [
+          {
+            "event": "failed",
+            "kind": "deadline",
+            "code": "EXPORT_ASSET_TIMEOUT",
+            "documentRevision": 1
+          },
+          {
+            "event": "failed",
+            "kind": "region",
+            "code": "EXPORT_CANCELLED",
+            "documentRevision": 1
+          }
+        ],
+        "saved": [
+          {
+            "event": "saved",
+            "kind": "element",
+            "fileName": "canvexa-export-element.jpg",
+            "format": "jpeg",
+            "width": 230,
+            "height": 152,
+            "documentRevision": 1,
+            "sceneRevision": 1,
+            "byteLength": 7064,
+            "assets": [
+              {
+                "id": "photo",
+                "version": 1
+              }
+            ],
+            "placeholderAssetIds": []
+          },
+          {
+            "event": "saved",
+            "kind": "region",
+            "fileName": "canvexa-export-region.png",
+            "format": "png",
+            "width": 568,
+            "height": 440,
+            "documentRevision": 2,
+            "sceneRevision": 2,
+            "byteLength": 25814,
+            "assets": [
+              {
+                "id": "photo",
+                "version": 2
+              }
+            ],
+            "placeholderAssetIds": []
+          }
+        ],
+        "files": [
+          {
+            "file": "android-staging-export-frozen.jpg",
+            "bytes": 7064,
+            "sha256": "cdc4cb179af48b59489520995a4435a9a62d7388e61cfa04c47323560635cf00"
+          },
+          {
+            "file": "android-staging-export-changed.png",
+            "bytes": 25814,
+            "sha256": "53fc2e92bfd5d17aa0e7761a4b061619f2668c378228be81780e416e824104fe"
+          }
+        ]
+      },
+      "pressureRestoredFrame": {
+        "file": "android-staging-pressure-restored.png",
+        "bytes": 428932,
+        "sha256": "0d8bf04135f5c424acb8ce9dc6b18f484a73eff860ddf959a35075521428f4a5"
+      },
+      "ui": {
+        "defaultReady": "100 ready · 0 loading · 0 unavailable",
+        "pressureReady": "100 ready · 0 loading · 0 unavailable",
+        "lod": "15 submissions · 0 backpressure skips",
+        "resident": "0 originals cached",
+        "stage": {
+          "x": 42,
+          "y": 788,
+          "width": 996,
+          "height": 872
+        },
+        "timeout": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+        "cancel": "EXPORT_CANCELLED · Export cancelled",
+        "inProgress": "Exporting Revision 1",
+        "frozen": "Saved JPEG · Revision 1 · 230 × 152",
+        "changed": "Saved PNG · Revision 2 · 568 × 440",
+        "packaged": "Saved package · 1884 characters",
+        "opened": "Opened offline package",
+        "restored": "Target · Revision 1 · 7 elements · 1 assets · 1 local images ready"
+      }
+    }
+  }
+}

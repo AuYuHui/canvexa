@@ -1,0 +1,95 @@
+{
+  "platform": "ios",
+  "kind": "Release simulator observation",
+  "workspaceHead": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+  "artifact": {
+    "file": "main.jsbundle",
+    "sha256": "18665e0880f01544371329c3a176da65c12e0930782b9ab46f0c9d24eb132c67"
+  },
+  "observations": {
+    "canvas": {
+      "x": 16,
+      "y": 112,
+      "width": 408,
+      "height": 239.6666717529297
+    },
+    "pausedSeek": {
+      "before": 1.37,
+      "after": 2
+    },
+    "backgroundPause": {
+      "prior": 3,
+      "resumed": 3.43,
+      "stationary": 3.43
+    },
+    "sourceReplacement": "Playing source revoked and its replacement waveform shown",
+    "stereoPlayback": 1,
+    "deleteUndo": "Restored waveform with player closed",
+    "reload": "Waveform preserved across a new document generation",
+    "invalidSource": "Unable to play · The operation could not be completed"
+  },
+  "pixelComparison": {
+    "waveformPixelsChangedAfterSeek": 0,
+    "waveformPixelsChangedAfterReplacement": 33016,
+    "waveformPixelsChangedAfterUndo": 0,
+    "waveformPixelsChangedAfterReload": 0
+  },
+  "waveformFillPixels": {
+    "firstWave": 36211,
+    "secondWave": 37756,
+    "missingSource": 0
+  },
+  "screenshots": {
+    "mono-waveform": {
+      "file": "ios-audio-mono-waveform.png",
+      "sha256": "c602e1546110e14c7ddd5bd3d5bf36ed74945a44731f3a51d18e84501d2b6afd",
+      "pixelSize": [
+        1224,
+        719
+      ]
+    },
+    "stereo-waveform": {
+      "file": "ios-audio-stereo-waveform.png",
+      "sha256": "08c5c15a95a269f840be2cec2b3c80688ffb493accc4ff0061dab3c920e5b2e0",
+      "pixelSize": [
+        1224,
+        719
+      ]
+    },
+    "missing-source": {
+      "file": "ios-audio-missing-source.png",
+      "sha256": "303b80b879fb3cc949abdf8e63a53bd589aee715c5bafd5dcd21d0a99d47504d",
+      "pixelSize": [
+        1224,
+        719
+      ]
+    }
+  },
+  "sharedVideoLifecycleRegression": {
+    "canvas": {
+      "x": 16,
+      "height": 239.6666717529297,
+      "y": 112,
+      "width": 408
+    },
+    "video": {
+      "width": 408,
+      "x": 16,
+      "y": 481.6666564941406,
+      "height": 192
+    },
+    "pausedSeek": {
+      "before": 1.7,
+      "after": 5
+    },
+    "backgroundPause": {
+      "prior": 1.2,
+      "resumed": 1.65,
+      "stationary": 1.65
+    },
+    "sourceReplacement": "Playing source revoked, new poster shown",
+    "deleteUndo": "Restored poster with closed player",
+    "reload": "Poster preserved across a new document generation",
+    "invalidSource": "Failed to load the player item: The operation could not be completed"
+  }
+}

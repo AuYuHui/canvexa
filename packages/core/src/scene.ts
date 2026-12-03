@@ -1,19 +1,18 @@
+import { canvasAudioWaveformDraw } from './audio-waveform.js';
 import { connectorBounds, connectorDecorations, connectorLabelAppearance, connectorPath, pathBounds } from './connector.js';
-import { isConnector, MAX_DEPTH } from './document.js';
+import { isCustomConnectorRouteKey, prepareConnectorRoute, type ConnectorGroupRoute, type ConnectorRouteBoundary,
+  type ConnectorRouteDefinition } from './connector-route.js';
+import { isConnector, MAX_DEPTH, type elementLocks } from './document.js';
+import { createLayoutResolver, flowsIn } from './layout.js';
 import { equalTransform, identity, multiply, point, rectangle, transform, transformBounds, transformPoint } from './math.js';
 import { connectorProps, normalizeStrokePath, type Definitions } from './registry.js';
+import { shapeBounds } from './shape.js';
 import type {
-  ConnectorAnchor, ConnectorDecorations, DrawInstruction, ElementRecord, Endpoint, Matrix2D, Point, PreparedElement, Rect,
+  ConnectorAnchor, ConnectorDecorations, DrawInstruction, ElementRecord, Endpoint, Matrix2D, Point, Rect,
   SceneElement, SceneSnapshot, SceneStamp,
   AssetRecord, ElementMeasurement,
 } from './types.js';
 import { check, compareKeys, dictionary, isJsonObject } from './validation.js';
-
-const unknownBounds: Rect = Object.freeze([0, 0, 64, 32]);
-const unknown: PreparedElement = Object.freeze({
-  bounds: unknownBounds,
-  draw: Object.freeze([Object.freeze({ kind: 'rect' as const, rect: unknownBounds, fill: '#848a96' })]),
-});
 
 interface ElementConnections {
   readonly all: string[];
@@ -58,23 +57,40 @@ export function connectedIds(scene: SceneSnapshot, elementId: string, portId?: s
   return (portId === undefined ? element?.all : element?.ports.get(portId)) ?? noConnections;
 }
 
+export function connectorGroupRoute(elements: SceneSnapshot['elements'],
+  { route, source, target }: Pick<NonNullable<SceneElement['connection']>, 'route' | 'source' | 'target'>): ConnectorGroupRoute | undefined {
+  if (route !== 'group-boundary') return undefined;
+  const ancestors = (endpoint: Endpoint): readonly ConnectorRouteBoundary[] => {
+    const boundaries: ConnectorRouteBoundary[] = [];
+    let parent = 'elementId' in endpoint ? elements[endpoint.elementId].parentId : null;
+    while (parent !== null) {
+      const { id, bounds, worldMatrix, parentId } = elements[parent];
+      if (bounds && bounds[2] > 0 && bounds[3] > 0) boundaries.push({ id, bounds, matrix: worldMatrix });
+      parent = parentId;
+    }
+    return boundaries;
+  };
+  return [ancestors(source), ancestors(target)];
+}
+
 export function projectConnector(
-  config: NonNullable<SceneElement['connection']>, source?: ConnectorAnchor, target?: ConnectorAnchor,
+  config: NonNullable<SceneElement['connection']>, source?: ConnectorAnchor, target?: ConnectorAnchor, group?: ConnectorGroupRoute,
 ) {
   if (!source || !target) {
     return { bounds: null, worldBounds: null, draw: Object.freeze([]), connection: Object.freeze(config) };
   }
-  const { route, style, label } = config;
+  const { route, style, label, routePlan } = config;
   const { color, width, cornerRadius } = style;
   const anchors = Object.freeze([Object.freeze(source), Object.freeze(target)] as const);
-  const path = connectorPath(route, source, target, cornerRadius);
+  const fallback = isCustomConnectorRouteKey(route) && !routePlan;
+  const path = connectorPath(route, source, target, cornerRadius, routePlan, group);
   const raw = connectorDecorations(path, style, label);
   const decorations: ConnectorDecorations = Object.freeze({
     labelBounds: raw.labelBounds && rectangle(raw.labelBounds),
     arrows: Object.freeze(raw.arrows.map(([left, tip, right]) => Object.freeze([point(left), point(tip), point(right)] as const))),
   });
   const bounds = rectangle(connectorBounds(path, decorations));
-  const stroke = route === 'straight'
+  const stroke = route === 'straight' || fallback
     ? { kind: 'line' as const, from: source.position, to: target.position, color, width }
     : { kind: 'path' as const, ...normalizeStrokePath(path.from, path.segments), color, width };
   const draw: DrawInstruction[] = [Object.freeze(stroke)];
@@ -109,7 +125,10 @@ interface ProjectInput {
   elements: Readonly<Record<string, ElementRecord>>;
   assets: Readonly<Record<string, AssetRecord>>;
   definitions: Definitions;
+  connectorRoutes: ReadonlyMap<string, ConnectorRouteDefinition>;
   generations: ReadonlyMap<string, number>;
+  locks: ReturnType<typeof elementLocks>;
+  hiddenByCollapse: ReadonlySet<string>;
   measurements: ReadonlyMap<string, ElementMeasurement>;
   stamp: SceneStamp;
   canPrune?: (record: ElementRecord) => boolean;
@@ -120,12 +139,13 @@ function checkLocalPoint([x, y]: Point, bounds: Rect | null) {
     'INVALID_GEOMETRY', 'Draw instruction exceeds its declared bounds');
 }
 
-export function projectScene({ elements, assets, definitions, generations, measurements, stamp, canPrune }: ProjectInput) {
+export function projectScene({ elements, assets, definitions, connectorRoutes, generations, locks, hiddenByCollapse, measurements, stamp, canPrune }: ProjectInput) {
   const children = new Map<string | null, ElementRecord[]>();
   const orderedIds: string[] = [];
   const connectors: ElementRecord[] = [];
   const resolved = dictionary<SceneElement>();
   const pruned = new Set<string>();
+  const imageAssets = new Set<string>();
 
   for (const record of Object.values(elements)) {
     if (record.parentId !== null) {
@@ -142,28 +162,46 @@ export function projectScene({ elements, assets, definitions, generations, measu
       check(siblings[i].order !== siblings[i - 1].order, 'INVALID_ORDER', 'Sibling order keys must be unique');
     }
   }
+  const layoutResolver = createLayoutResolver(elements, definitions, ({ id }) => measurements.get(id), MAX_DEPTH, children);
 
   const visit = (parentId: string | null, depth: number) => {
     const siblings = children.get(parentId);
     if (!siblings) return;
     check(depth <= MAX_DEPTH, 'INVALID_TREE', 'Element tree exceeds maximum depth');
     for (const record of siblings) {
-      const { id, type, props } = record;
+      const { id, type, props, layout } = record;
       orderedIds.push(id);
       if (isConnector(record)) {
-        check(parentId === null && equalTransform(record.transform, { matrix: identity }),
+        check(parentId === null && !layout && equalTransform(record.transform, { matrix: identity }),
           'INVALID_CONNECTION', 'Connectors use root world coordinates');
         connectors.push(record);
         continue;
       }
-      const parent = parentId === null ? identity : resolved[parentId].worldMatrix;
-      const worldMatrix = transform({ matrix: multiply(parent, record.transform.matrix) }).matrix;
+      const parent = parentId === null ? undefined : resolved[parentId];
       const definition = definitions.get(type);
       const available = definition?.version === record.version;
       const textProperty = available ? definition.textProperty : undefined;
-      const prepared = available ? definition.prepare(props, Object.freeze({ measurement: measurements.get(id) })) : unknown;
+      const prepared = layoutResolver.geometry(record);
+      const layoutMatrix = layoutResolver.matrix(record);
+      const parentRecord = parentId === null ? undefined : elements[parentId];
+      const layoutDragDisabled = flowsIn(record, parentRecord) && parentRecord?.layout?.flow?.drag === 'fixed';
+      const local = layoutMatrix ? multiply(layoutMatrix, record.transform.matrix) : record.transform.matrix;
+      const worldMatrix = transform({ matrix: multiply(parent?.worldMatrix ?? identity, local) }).matrix;
       const worldBounds = prepared.bounds && transformBounds(worldMatrix, prepared.bounds);
-      for (const draw of prepared.draw) {
+      const worldClipBounds = prepared.clip && transformBounds(worldMatrix, prepared.clip);
+      const clipChain = worldClipBounds ? Object.freeze([...(parent?.clipChain ?? []), id]) : parent?.clipChain;
+      const hidden = hiddenByCollapse.has(id);
+      const effectiveOpacity = hidden ? 0 : (parent?.effectiveOpacity ?? 1) * (prepared.opacity ?? 1);
+      let draws = prepared.draw;
+      if (prepared.media) {
+        const { assetId } = prepared.media;
+        check(Object.hasOwn(assets, assetId), 'UNKNOWN_ASSET', 'Missing media asset ' + assetId);
+        const waveform = assets[assetId].audioWaveform;
+        if (prepared.media.kind === 'audio' && waveform && prepared.bounds) {
+          draws = Object.freeze([...prepared.draw, ...canvasAudioWaveformDraw(prepared.bounds, waveform, prepared.media.waveformColor)]);
+        }
+      }
+      for (const draw of draws) {
         if (draw.kind === 'rect' || draw.kind === 'image') {
           const [x, y, width, height] = draw.rect;
           checkLocalPoint([x, y], prepared.bounds);
@@ -172,15 +210,24 @@ export function projectScene({ elements, assets, definitions, generations, measu
         switch (draw.kind) {
           case 'image':
             check(Object.hasOwn(assets, draw.assetId), 'UNKNOWN_ASSET', 'Missing draw asset ' + draw.assetId);
+            if (effectiveOpacity) imageAssets.add(draw.assetId);
             transformBounds(worldMatrix, draw.rect);
             break;
           case 'rect':
             transformBounds(worldMatrix, draw.rect);
             break;
-          case 'text':
+          case 'text': {
             checkLocalPoint(draw.at, prepared.bounds);
-            transformPoint(worldMatrix, draw.at);
+            if (draw.paragraph) {
+              const { width, height } = draw.paragraph;
+              const [x, y] = draw.at;
+              checkLocalPoint([x + width, y + height], prepared.bounds);
+              transformBounds(worldMatrix, [x, y, width, height]);
+            } else {
+              transformPoint(worldMatrix, draw.at);
+            }
             break;
+          }
           case 'line':
             checkLocalPoint(draw.from, prepared.bounds);
             checkLocalPoint(draw.to, prepared.bounds);
@@ -195,17 +242,46 @@ export function projectScene({ elements, assets, definitions, generations, measu
             transformBounds(worldMatrix, bounds);
             break;
           }
+          case 'shape': {
+            if (draw.imageFill) {
+              const { assetId } = draw.imageFill;
+              check(Object.hasOwn(assets, assetId), 'UNKNOWN_ASSET', 'Missing draw asset ' + assetId);
+              if (effectiveOpacity) imageAssets.add(assetId);
+            }
+            const [x, y, width, height] = shapeBounds(draw);
+            checkLocalPoint([x, y], prepared.bounds);
+            checkLocalPoint([x + width, y + height], prepared.bounds);
+            break;
+          }
         }
+      }
+      for (const { bounds: [x, y, width, height] } of prepared.visualHits ?? []) {
+        checkLocalPoint([x, y], prepared.bounds);
+        checkLocalPoint([x + width, y + height], prepared.bounds);
       }
       const elementGeneration = generations.get(id);
       check(elementGeneration, 'INVALID_GENERATION', 'Missing element generation');
+      const locked = locks.locked.has(id);
+      const hasLockedDescendant = locks.ancestors.has(id);
       resolved[id] = Object.freeze({
-        ...prepared, id, parentId, elementGeneration, worldMatrix, worldBounds,
+        ...prepared, draw: draws, id, parentId, elementGeneration, worldMatrix, worldBounds,
+        ...(available && definition.runtimeHit ? { runtimeHit: definition.runtimeHit } : {}),
+        ...(available && definition.nativeInput ? { nativeInput: definition.nativeInput } : {}),
+        ...(layoutMatrix ? { layoutMatrix } : {}),
+        ...(layoutDragDisabled ? { layoutDragDisabled: true } : {}),
+        ...(locked ? { locked: true } : {}),
+        ...(hasLockedDescendant ? { hasLockedDescendant: true } : {}),
+        ...(worldClipBounds ? { worldClipBounds } : {}),
+        ...(clipChain ? { clipChain } : {}),
+        ...(record.collapsed ? { collapsed: true } : {}),
+        ...(hidden ? { hiddenByCollapse: true } : {}),
+        ...(effectiveOpacity < 1 ? { effectiveOpacity } : {}),
         ports: Object.freeze((prepared.ports ?? []).map((port) =>
           Object.freeze({ ...port, position: transformPoint(worldMatrix, port.position),
             ...(port.normal ? { normal: projectNormal(worldMatrix, port.normal) } : {}) }))),
         status: available ? 'ready' : 'unknown',
-        textEditable: textProperty !== undefined && isJsonObject(props) && typeof props[textProperty] === 'string',
+        textEditable: !hidden && !locked && !hasLockedDescendant && textProperty !== undefined
+          && isJsonObject(props) && typeof props[textProperty] === 'string',
       });
       visit(id, depth + 1);
     }
@@ -224,7 +300,9 @@ export function projectScene({ elements, assets, definitions, generations, measu
   };
 
   for (const record of connectors) {
-    const config = connectorProps(record.props);
+    const { routeControls, ...config } = connectorProps(record.props);
+    const definition = connectorRoutes.get(config.route);
+    const routePlan = definition && prepareConnectorRoute(definition, routeControls);
     const { source, target } = config;
     const from = resolveEndpoint(source);
     const to = resolveEndpoint(target);
@@ -245,15 +323,21 @@ export function projectScene({ elements, assets, definitions, generations, measu
     check(elementGeneration, 'INVALID_GENERATION', 'Missing connector generation');
     const ready = from.anchor && to.anchor;
     resolved[record.id] = Object.freeze({
-      ...projectConnector(config, from.anchor, to.anchor), id: record.id, parentId: null,
+      ...projectConnector(routePlan ? { ...config, routePlan } : config, from.anchor, to.anchor,
+        ready ? connectorGroupRoute(resolved, config) : undefined), id: record.id, parentId: null,
+      ...(locks.locked.has(record.id) ? { locked: true } : {}),
+      ...(hiddenByCollapse.has(record.id) ? { hiddenByCollapse: true, effectiveOpacity: 0 } : {}),
       elementGeneration, status: ready ? 'ready' : 'waiting-for-port',
       worldMatrix: identity, ports: Object.freeze([]), textEditable: false,
     });
   }
 
+  const runtimeHits = [...definitions.values()].flatMap(({ runtimeHit }) => runtimeHit ? [runtimeHit] : []);
   const scene: SceneSnapshot = Object.freeze({
     stamp, elements: Object.freeze(resolved),
     order: Object.freeze(pruned.size ? orderedIds.filter((id) => !pruned.has(id)) : orderedIds),
+    ...(imageAssets.size ? { imageAssetIds: Object.freeze([...imageAssets]) } : {}),
+    ...(runtimeHits.length ? { runtimeHits: Object.freeze(runtimeHits) } : {}),
   });
   return { scene, pruned };
 }

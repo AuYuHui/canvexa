@@ -25,6 +25,12 @@ export function isJsonObject(value: JsonValue): value is JsonObject {
   return isObject(value);
 }
 
+export function color(value: unknown): string {
+  check(typeof value === 'string' && /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(value),
+    'INVALID_DEFINITION', 'Expected a six- or eight-digit hexadecimal color');
+  return value;
+}
+
 export function id(value: unknown, field: string): asserts value is string {
   check(typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,96}$/.test(value), 'INVALID_ID', `Invalid ${field}`);
 }

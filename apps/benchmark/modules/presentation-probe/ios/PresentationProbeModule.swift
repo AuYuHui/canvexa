@@ -3,15 +3,24 @@ import UIKit
 import os
 
 private let probeAtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-probe-drawable")
+private let editorHandoffProbeAtLaunch = ProcessInfo.processInfo.arguments.contains("--canvexa-probe-editor-handoff")
 private let drawableLog = Logger(subsystem: "dev.canvexa.benchmark", category: "drawable")
 
 public final class PresentationProbeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("CanvexaPresentationProbe")
 
+    Function("supportsDrawablePresentation") {
+      #if targetEnvironment(simulator)
+      return false
+      #else
+      return true
+      #endif
+    }
     Function("probeDrawableAtLaunch") { probeAtLaunch }
+    Function("probeEditorHandoffAtLaunch") { editorHandoffProbeAtLaunch }
     Function("reportDrawableProbe") { (report: String) in
-      if probeAtLaunch {
+      if probeAtLaunch || editorHandoffProbeAtLaunch {
         drawableLog.notice("[Canvexa drawable probe] \(report, privacy: .public)")
         FileHandle.standardError.write(Data("[Canvexa drawable probe] \(report)\n".utf8))
       }

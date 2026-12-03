@@ -1,0 +1,17 @@
+{"event":"capture","sessionId":1,"documentRevision":2,"pointerId":0,"timestamp":50559995.285564,"viewport":[198.09524536132812,85.33333587646484],"screen":[214.09524536132812,631.2380981445312],"world":[334.13655844079443,143.93574726150698],"local":[334.13655844079443,143.93574726150698],"path":["wire"]}
+{"event":"cancel","sessionId":1,"documentRevision":2,"reason":"system","timestamp":50559995.617814}
+{"event":"capture","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":50601041.605209,"viewport":[198.09524536132812,85.33333587646484],"screen":[214.09524536132812,631.2380981445312],"world":[334.13655844079443,143.93574726150698],"local":[334.13655844079443,143.93574726150698],"path":["wire"]}
+{"event":"tap","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":50601042.721625,"duration":1.1164159998297691}
+{"event":"capture","sessionId":3,"documentRevision":2,"pointerId":0,"timestamp":50678497.721246,"viewport":[172.57142639160156,66.28571319580078],"screen":[188.57142639160156,612.1904907226562],"world":[291.08433367258095,111.80722707725432],"local":[291.08433367258095,111.80722707725432],"path":["wire"]}
+{"event":"cancel","sessionId":3,"documentRevision":2,"reason":"system","timestamp":50679821.914455}
+{"event":"stall-start","now":1796254539492}
+{"event":"stall-end","now":1796254546492}
+{"event":"capture","sessionId":4,"documentRevision":2,"pointerId":0,"timestamp":50803491.76168,"viewport":[172.57142639160156,66.28571319580078],"screen":[188.57142639160156,612.1904907226562],"world":[291.08433367258095,111.80722707725432],"local":[291.08433367258095,111.80722707725432],"path":["wire"]}
+{"event":"control-committed","index":0,"world":[323.00852018425263,169.4687556328831],"controls":[[0.5114860650973141,-0.21246385445843266],[0.72,-0.33]],"documentRevision":3,"at":1796254546496}
+{"event":"release","sessionId":4,"documentRevision":3,"pointerId":0,"timestamp":50804136.946431,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"event":"capture","sessionId":5,"documentRevision":3,"pointerId":0,"timestamp":50810293.732017,"viewport":[223.61904907226562,104.38095092773438],"screen":[239.61904907226562,650.2857055664062],"world":[377.1887574712914,176.06425457690136],"local":[377.1887574712914,176.06425457690136],"path":["wire"]}
+{"event":"control-committed","index":1,"world":[357.44032005953505,233.38876850174137],"controls":[[0.5114860650973141,-0.21246385445843266],[0.798553854813403,-0.07725302039609482]],"documentRevision":4,"at":1796254547779}
+{"event":"release","sessionId":5,"documentRevision":4,"pointerId":0,"timestamp":50810938.074601,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"event":"capture","sessionId":6,"documentRevision":8,"pointerId":0,"timestamp":50817290.409312,"viewport":[227.8095245361328,163.04762268066406],"screen":[243.8095245361328,708.952392578125],"world":[384.25702933805536,275.0200864493129],"local":[384.25702933805536,275.0200864493129],"path":["wire"]}
+{"event":"release","sessionId":6,"documentRevision":9,"pointerId":0,"timestamp":50817935.684896,"pose":{"x":0,"y":0,"zoom":0.5928571428571429}}
+{"event":"reconnect-applied","receipt":{"originId":"consumer-reconnect","sequence":1,"documentGeneration":2,"commandId":"consumer-reconnect:1","kind":"reconnect","status":"accepted","stamp":{"documentId":"release-consumer","documentGeneration":2,"documentRevision":9,"sceneRevision":9,"registryRevision":4,"metricsRevision":0},"connectorId":"wire","elementGeneration":10,"side":"target","endpoint":{"elementId":"alternate","portId":"in"}}}

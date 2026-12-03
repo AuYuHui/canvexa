@@ -1,35 +1,25 @@
 import type { SceneStamp } from '@canvexa/core';
 import { requireOptionalNativeModule } from 'expo';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { findNodeHandle, Platform, type View } from 'react-native';
+import { AppState, findNodeHandle, Platform, type View } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 
-interface MarkerSample {
-  documentGeneration: number;
-  sceneRevision: number;
-  requestId: number;
-  readbackMs: number;
-}
-
-interface DrawableSample extends MarkerSample {
-  drawableId: number;
-  surfaceGeneration: number;
-  gpuGeneration: number;
-  acquiredTime: number;
-  presentedTime: number;
-  presentationCallback: boolean;
-}
+import { drawableWasPresented, matchesMarker, type DrawableSample, type MarkerSample } from './drawable-presentation';
 
 const nativeProbe = (Platform.OS === 'android' || Platform.OS === 'ios') ? requireOptionalNativeModule<{
   sampleTexture?: (parentTag: number) => Promise<MarkerSample | null>;
   sampleWindow: (parentTag: number) => Promise<MarkerSample | null>;
   armDrawable?: (parentTag: number, requestId: number) => Promise<string>;
   sampleDrawable?: (parentTag: number, requestId: number) => Promise<DrawableSample | null>;
+  supportsDrawablePresentation?: () => boolean;
   probeDrawableAtLaunch?: () => boolean;
+  probeEditorHandoffAtLaunch?: () => boolean;
   reportDrawableProbe?: (report: string) => void;
 }>('CanvexaPresentationProbe') : null;
 
 export const drawableProbeAtLaunch = nativeProbe?.probeDrawableAtLaunch?.() === true;
+export const editorHandoffProbeAtLaunch = nativeProbe?.probeEditorHandoffAtLaunch?.() === true;
+const drawableHandoff = nativeProbe?.supportsDrawablePresentation?.() === true;
 const sampleTimeoutMs = 750;
 const startupArmTimeoutMs = 2500;
 const maxDrawableResubmissions = 2;
@@ -43,7 +33,7 @@ export interface ProbeTarget {
 interface Handoff {
   readonly stamp: SceneStamp;
   readonly routeEpoch: number;
-  readonly onObserved: (stamp: SceneStamp, routeEpoch: number) => void;
+  readonly onObserved: (stamp: SceneStamp, routeEpoch: number) => boolean;
 }
 
 interface Request {
@@ -53,11 +43,6 @@ interface Request {
   timeout: ReturnType<typeof setTimeout>;
   source: 'window' | 'drawable';
   handoff?: Handoff;
-}
-
-function matches(sample: MarkerSample | null, id: number, stamp: SceneStamp): sample is MarkerSample {
-  return sample?.requestId === id && sample.documentGeneration === stamp.documentGeneration
-    && sample.sceneRevision === stamp.sceneRevision;
 }
 
 export function usePresentationProbe() {
@@ -83,7 +68,7 @@ export function usePresentationProbe() {
     setResult(message);
   }, [target]);
 
-  const sample = useCallback((handoff?: Handoff, source: Request['source'] = 'window') => {
+  const sample = useCallback((handoff?: Handoff, source: Request['source'] = handoff && drawableHandoff ? 'drawable' : 'window') => {
     if (!nativeProbe) return;
     const previous = request.current;
     if (previous) {
@@ -100,7 +85,7 @@ export function usePresentationProbe() {
       return;
     }
     const id = ++serial.current;
-    const startupArm = source === 'drawable' && drawableProbeAtLaunch;
+    const startupArm = source === 'drawable' && drawableProbeAtLaunch && !handoff;
     let armFailure: string | undefined;
     const onTimeout = () => {
       const pending = request.current;
@@ -135,7 +120,7 @@ export function usePresentationProbe() {
             clearTimeout(current.timeout);
             current.timeout = setTimeout(onTimeout, sampleTimeoutMs);
           }
-          target.set({ id });
+          target.set({ id, stamp: handoff?.stamp });
           return;
         }
         armFailure = reason;
@@ -167,9 +152,9 @@ export function usePresentationProbe() {
         for (let attempt = 1; attempt <= 20 && request.current === current; attempt += 1) {
           const observed = await nativeProbe.sampleDrawable(current.parentTag, id);
           if (request.current !== current) return;
-          if (observed && matches(observed, id, stamp)) {
+          if (observed && matchesMarker(observed, id, stamp)) {
             evidence = observed;
-            if (observed.presentedTime >= observed.acquiredTime) break;
+            if (drawableWasPresented(observed)) break;
             if (observed.presentationCallback && observed.presentedTime === 0 && observed.acquiredTime !== droppedAt
               && resubmissions < maxDrawableResubmissions) {
               droppedAt = observed.acquiredTime;
@@ -180,10 +165,13 @@ export function usePresentationProbe() {
           if (attempt < 20) await new Promise<void>((resolve) => setTimeout(resolve, 20));
         }
         if (request.current !== current) return;
-        const presented = evidence !== undefined && evidence.presentedTime >= evidence.acquiredTime;
+        const presented = evidence !== undefined && drawableWasPresented(evidence);
+        const retired = handoff && presented && AppState.currentState === 'active'
+          ? handoff.onObserved(stamp, handoff.routeEpoch) : false;
         const report = JSON.stringify({
           event: presented ? 'drawable-scene-presented' : 'drawable-scene-unconfirmed',
           stamp, id, evidence, resubmissions, requestMs: performance.now() - current.started,
+          routeEpoch: handoff?.routeEpoch, editorRetired: handoff ? retired : undefined,
         });
         console.info('[Canvexa presentation]', report);
         nativeProbe.reportDrawableProbe?.(report);
@@ -196,12 +184,12 @@ export function usePresentationProbe() {
         if (nativeProbe.sampleTexture && textureReadbackMs === undefined) {
           const texture = await nativeProbe.sampleTexture(current.parentTag);
           if (request.current !== current) return;
-          if (matches(texture, id, stamp)) textureReadbackMs = texture.readbackMs;
+          if (matchesMarker(texture, id, stamp)) textureReadbackMs = texture.readbackMs;
         }
         if (!nativeProbe.sampleTexture || textureReadbackMs !== undefined) {
           const window = await nativeProbe.sampleWindow(current.parentTag);
           if (request.current !== current) return;
-          if (matches(window, id, stamp)) {
+          if (matchesMarker(window, id, stamp)) {
             console.info('[Canvexa presentation]', JSON.stringify({
               event: 'window-scene-observed', ...stamp, id, routeEpoch: handoff?.routeEpoch, attempt, textureReadbackMs,
               windowCopyMs: window.readbackMs, requestMs: performance.now() - current.started,
@@ -221,4 +209,8 @@ export function usePresentationProbe() {
 
   const drawableAvailable = !!nativeProbe?.armDrawable && !!nativeProbe.sampleDrawable;
   return { available: nativeProbe !== null, drawableAvailable, parent, target, sample, sampling, result, onSubmitted };
+}
+
+export function reportEditorHandoffProbe(event: string, fields: Record<string, unknown>) {
+  if (editorHandoffProbeAtLaunch) nativeProbe?.reportDrawableProbe?.(JSON.stringify({ event, ...fields }));
 }

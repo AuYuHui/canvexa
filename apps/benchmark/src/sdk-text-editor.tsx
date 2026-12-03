@@ -1,6 +1,11 @@
 import type { CameraPose, SceneElement, TextEditSession } from '@canvexa/core';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, TextInput, type TextInputProps, type ViewStyle } from 'react-native';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { Modal, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Control } from './control';
+import { reportEditorHandoffProbe } from './probes/presentation-probe';
+import { requestSemanticFocus } from './sdk-semantic-focus';
 
 const prepareTimeoutMs = 2000;
 const focusTimeoutMs = 1000;
@@ -30,22 +35,51 @@ export function editorPlacement(
   return { left, top, width: editWidth, height: editHeight, fontSize: Math.max(12, 16 * scale) };
 }
 
+interface EditorActions {
+  finish(): void;
+}
+
 interface EditorProps {
+  actionsRef?: Ref<EditorActions>;
   session: TextEditSession;
-  placement: EditorPlacement;
+  placement: EditorPlacement | null;
+  multiline?: boolean;
   retiring: boolean;
+  probeText?: string;
   onCommit: (session: TextEditSession) => void;
   onActivationFailure: (session: TextEditSession, reason: string) => void;
 }
 
-export function SdkTextEditor({ session, placement, retiring, onCommit, onActivationFailure }: EditorProps) {
-  const [initialText] = useState(() => session.snapshot.draft);
+export function SdkTextEditor({
+  actionsRef, session, placement, multiline = false, retiring, probeText, onCommit, onActivationFailure,
+}: EditorProps) {
+  const [initialText] = useState(() => probeText ?? session.snapshot.draft);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const nativeEventCount = useRef(-1);
   const submit = useRef(false);
   const firstFocus = useRef(false);
   const [layoutReady, setLayoutReady] = useState(false);
   const [focused, setFocused] = useState(false);
+  const probeSubmitted = useRef(false);
+  const cancelAccessibilityFocus = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => cancelAccessibilityFocus.current?.(), []);
+
+  useImperativeHandle(actionsRef, () => ({
+    finish() {
+      if (retiring || !input.current?.isFocused()) return;
+      submit.current = true;
+      input.current.blur();
+    },
+  }), [retiring]);
+
+  useEffect(() => {
+    if (probeText === undefined || !focused || retiring || probeSubmitted.current) return;
+    probeSubmitted.current = true;
+    reportEditorHandoffProbe('editor-focused', { routeEpoch: session.snapshot.routeEpoch });
+    submit.current = true;
+    input.current?.blur();
+  }, [focused, probeText, retiring, session]);
 
   useEffect(() => {
     if (retiring || focused) return;
@@ -82,17 +116,18 @@ export function SdkTextEditor({ session, placement, retiring, onCommit, onActiva
     if (receive(text, session.snapshot.selection, 'inactive') && shouldCommit) onCommit(session);
   };
 
-  const { fontSize, ...region } = placement;
+  const { fontSize = 18, ...region } = placement ?? {};
   return (
     <TextInput
       ref={input}
-      accessibilityLabel="Card label editor"
+      accessibilityLabel={multiline ? 'Paragraph editor' : 'Card label editor'}
       accessibilityElementsHidden={retiring || !layoutReady}
       importantForAccessibility={retiring || !layoutReady ? 'no' : 'auto'}
       defaultValue={initialText}
       editable={!retiring}
       pointerEvents={layoutReady && !retiring ? 'auto' : 'none'}
-      maxLength={120}
+      maxLength={multiline ? 4096 : 120}
+      multiline={multiline}
       onChange={onChange}
       onEndEditing={onEndEditing}
       onFocus={() => {
@@ -100,12 +135,14 @@ export function SdkTextEditor({ session, placement, retiring, onCommit, onActiva
           firstFocus.current = true;
           setFocused(true);
           input.current?.setSelection(initialText.length, initialText.length);
+          if (!placement) cancelAccessibilityFocus.current = requestSemanticFocus(() => input.current, 'text editor');
         }
         receive(session.snapshot.draft, session.snapshot.selection, 'unknown');
       }}
       onLayout={({ nativeEvent: { layout } }) => {
-        if (Math.abs(layout.x - region.left) <= 1 && Math.abs(layout.y - region.top) <= 1
-          && Math.abs(layout.width - region.width) <= 1 && Math.abs(layout.height - region.height) <= 1) {
+        if (placement ? Math.abs(layout.x - placement.left) <= 1 && Math.abs(layout.y - placement.top) <= 1
+          && Math.abs(layout.width - placement.width) <= 1 && Math.abs(layout.height - placement.height) <= 1
+          : layout.width > 0 && layout.height > 0) {
           setLayoutReady(true);
         }
       }}
@@ -114,18 +151,49 @@ export function SdkTextEditor({ session, placement, retiring, onCommit, onActiva
         submit.current = true;
         input.current?.blur();
       }}
-      returnKeyType="done"
-      style={[styles.editor, region satisfies ViewStyle, { fontSize, opacity: layoutReady ? 1 : 0 }]}
-      submitBehavior="submit"
+      returnKeyType={multiline ? 'default' : 'done'}
+      style={[styles.editor, placement ? styles.inline : styles.screenField, multiline && styles.multiline, region satisfies ViewStyle,
+        { fontSize, opacity: layoutReady ? 1 : 0 }]}
+      submitBehavior={multiline ? 'newline' : 'submit'}
       testID="sdk-text-editor"
       underlineColorAndroid="transparent"
     />
   );
 }
 
+type ScreenEditorProps = Pick<EditorProps, 'session' | 'multiline' | 'onCommit' | 'onActivationFailure'> & { onCancel: () => void };
+
+export function SdkScreenTextEditor({ ready, onCancel, ...editor }: ScreenEditorProps & { ready: boolean }) {
+  const actions = useRef<EditorActions>(null);
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.toolbar}>
+        <Text accessibilityRole="header" style={styles.title}>{editor.multiline ? 'Edit paragraph' : 'Edit label'}</Text>
+        <Control label="Cancel" testID="sdk-cancel-text" onPress={onCancel} />
+        <Control label="Done" testID="sdk-finish-text" onPress={() => actions.current?.finish()} />
+      </View>
+      {ready && <SdkTextEditor {...editor} actionsRef={actions} placement={null} retiring={false} />}
+    </SafeAreaView>
+  );
+}
+
+export function SdkParagraphEditor(editor: ScreenEditorProps) {
+  const [ready, setReady] = useState(false);
+  return (
+    <Modal onRequestClose={editor.onCancel} onShow={() => setReady(true)}>
+      <SdkScreenTextEditor {...editor} ready={ready} />
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   editor: {
-    position: 'absolute', paddingHorizontal: 5, paddingVertical: 0,
     backgroundColor: '#253459', color: '#eef5ff', borderColor: '#7695ba', borderWidth: 1,
   },
+  inline: { position: 'absolute', paddingHorizontal: 5, paddingVertical: 0 },
+  screenField: { minHeight: 48, padding: 12 },
+  multiline: { minHeight: 160, textAlignVertical: 'top' },
+  screen: { flex: 1, gap: 12, paddingHorizontal: 16, backgroundColor: '#142135' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { flex: 1, color: '#eff5ff', fontSize: 20, fontWeight: '700' },
 });

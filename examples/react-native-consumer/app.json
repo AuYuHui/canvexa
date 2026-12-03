@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Canvexa Consumer",
+    "slug": "canvexa-consumer",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "ios": {
+      "bundleIdentifier": "dev.canvexa.consumer",
+      "deploymentTarget": "16.4"
+    },
+    "android": {
+      "package": "dev.canvexa.consumer"
+    },
+    "plugins": [
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
+    ]
+  }
+}

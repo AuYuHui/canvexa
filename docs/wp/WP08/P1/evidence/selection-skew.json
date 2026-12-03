@@ -1,0 +1,387 @@
+{
+  "scope": "WP08.P1 / two-axis selection skew and UI preview, Release simulators",
+  "checks": {
+    "testFiles": 42,
+    "tests": 223,
+    "typecheck": true,
+    "lint": true
+  },
+  "profile": {
+    "view": "GraphiteView",
+    "fixtureSha256": "b63a42e6540e99937535d95de0d3050c4a1b6eb8164d41e219cf844046546546",
+    "target": "source",
+    "authorWorldMatrix": [
+      1,
+      0,
+      0,
+      1,
+      220,
+      96
+    ],
+    "targetBounds": [
+      220,
+      96,
+      120,
+      86
+    ],
+    "fixedAncestorClip": [
+      72,
+      48,
+      212,
+      188
+    ],
+    "screenshotClock": "device wall clock",
+    "comparisonMask": "Only the horizontal preview-to-commit content comparison excludes the two control outlines and their handles. History, reload and cancellation compare the full stage."
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 6506798,
+        "sha256": "09453f9fe014a152ca4f72bea1ca76c4660a767368e616eee3301cfbddaa1d65"
+      },
+      "events": {
+        "file": "ios-skew-events.jsonl",
+        "bytes": 721,
+        "sha256": "5b0619e0bd54342919a3e3fde2d092eade12592647a23e6afd64ed172376d58e"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796252114768,
+        "ended": 1796252122769,
+        "sample": {
+          "first": 1796252115669,
+          "last": 1796252116169,
+          "frames": 24,
+          "maxOffset": 95.16339869281055
+        }
+      },
+      "stagePixelSize": [
+        1224,
+        1071
+      ],
+      "observedUi": {
+        "stage": {
+          "x": 16,
+          "y": 262,
+          "width": 408,
+          "height": 357
+        },
+        "initial": "Revision 1 \u00b7 Source 148, 48",
+        "previewCapturedAt": 1796252117523,
+        "horizontal": "Revision 2 \u00b7 Source 103, 48",
+        "stall": "UI drag submissions during JS stall \u00b7 24",
+        "vertical": "Revision 3 \u00b7 Source 103, 77",
+        "undo-vertical": "Revision 4 \u00b7 Source 103, 48",
+        "undo-horizontal": "Revision 5 \u00b7 Source 148, 48",
+        "redo-horizontal": "Revision 6 \u00b7 Source 103, 48",
+        "redo-vertical": "Revision 7 \u00b7 Source 103, 77",
+        "reloaded": "Revision 7 \u00b7 Source 103, 77"
+      },
+      "commits": [
+        {
+          "event": "committed",
+          "documentRevision": 2,
+          "matrix": [
+            1,
+            0,
+            0.5228758169934645,
+            1,
+            0,
+            0
+          ],
+          "pivot": [
+            280,
+            182
+          ],
+          "targets": [
+            {
+              "id": "source",
+              "worldMatrix": [
+                1,
+                0,
+                0.5228758169934645,
+                1,
+                175.03267973856205,
+                96
+              ]
+            }
+          ]
+        },
+        {
+          "event": "committed",
+          "documentRevision": 3,
+          "matrix": [
+            1,
+            -0.1774960380348648,
+            0,
+            1,
+            0,
+            0
+          ],
+          "pivot": [
+            340,
+            139
+          ],
+          "targets": [
+            {
+              "id": "source",
+              "worldMatrix": [
+                1,
+                -0.1774960380348648,
+                0.5228758169934645,
+                0.907191614099417,
+                175.03267973856205,
+                125.2810457516339
+              ]
+            }
+          ]
+        }
+      ],
+      "screenshots": {
+        "initial": {
+          "file": "ios-skew-initial.png",
+          "bytes": 15883,
+          "sha256": "e5df6edfd764f23e587422f5eeacd247aebd9e1eed3ccc9bdb90af4bb85bf1f0"
+        },
+        "preview": {
+          "file": "ios-skew-preview.png",
+          "bytes": 21361,
+          "sha256": "f17eb24eb74a970b18de7f222e83dd7e708e68113f849c1dac0f6a5f09dc7db3"
+        },
+        "horizontal": {
+          "file": "ios-skew-horizontal.png",
+          "bytes": 17190,
+          "sha256": "3b13f7e96cc65a38fd3dfe5452070df1bdb7e7c1f27162dfcbeaa1db1b90d871"
+        },
+        "vertical": {
+          "file": "ios-skew-vertical.png",
+          "bytes": 17998,
+          "sha256": "abc9aac3c191b06ec1fb9c93e23d25bec303e048396e698e0c31ac189e11b9bc"
+        },
+        "undo-vertical": {
+          "file": "ios-skew-undo-vertical.png",
+          "bytes": 17190,
+          "sha256": "3b13f7e96cc65a38fd3dfe5452070df1bdb7e7c1f27162dfcbeaa1db1b90d871"
+        },
+        "undo-horizontal": {
+          "file": "ios-skew-undo-horizontal.png",
+          "bytes": 15883,
+          "sha256": "e5df6edfd764f23e587422f5eeacd247aebd9e1eed3ccc9bdb90af4bb85bf1f0"
+        },
+        "redo-horizontal": {
+          "file": "ios-skew-redo-horizontal.png",
+          "bytes": 17190,
+          "sha256": "3b13f7e96cc65a38fd3dfe5452070df1bdb7e7c1f27162dfcbeaa1db1b90d871"
+        },
+        "redo-vertical": {
+          "file": "ios-skew-redo-vertical.png",
+          "bytes": 17998,
+          "sha256": "abc9aac3c191b06ec1fb9c93e23d25bec303e048396e698e0c31ac189e11b9bc"
+        },
+        "reloaded": {
+          "file": "ios-skew-reloaded.png",
+          "bytes": 17998,
+          "sha256": "abc9aac3c191b06ec1fb9c93e23d25bec303e048396e698e0c31ac189e11b9bc"
+        }
+      },
+      "changedPixels": {
+        "initialToHorizontalChanged": 11183,
+        "initialToHorizontalContentChangedOutsideOverlay": 6226,
+        "horizontalPreviewToCommitChanged": 7534,
+        "horizontalPreviewToCommitChangedOutsideOverlay": 0,
+        "horizontalToVerticalChanged": 22127,
+        "undoVerticalToHorizontalChanged": 0,
+        "undoHorizontalToInitialChanged": 0,
+        "redoFirstToHorizontalChanged": 0,
+        "redoSecondToVerticalChanged": 0,
+        "reloadToVerticalChanged": 0
+      },
+      "orangeFillPixels": {
+        "initial": 18605,
+        "preview": 25303,
+        "horizontal": 25855,
+        "vertical": 26853
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, Android API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 63746590,
+        "sha256": "e038a5ee15566b1b3264ff25be519b6d278f1702a3e5043a53dd8cda6f0a2206"
+      },
+      "events": {
+        "file": "android-skew-events.jsonl",
+        "bytes": 723,
+        "sha256": "3e4ac05abb3c52f3621d31a5a557324f2eb3e95b9f1764bf9757a88842fb9b5a"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796252097096,
+        "ended": 1796252105097,
+        "sample": {
+          "first": 1796252098175,
+          "last": 1796252098740,
+          "frames": 35,
+          "maxOffset": 95.04002086653301
+        }
+      },
+      "stagePixelSize": [
+        996,
+        872
+      ],
+      "observedUi": {
+        "stage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        },
+        "initial": "Revision 1 \u00b7 Source 148, 48",
+        "cancelled": "Revision 1 \u00b7 Source 148, 48",
+        "previewCapturedAt": 1796252098962,
+        "horizontal": "Revision 2 \u00b7 Source 103, 48",
+        "stall": "UI drag submissions during JS stall \u00b7 35",
+        "vertical": "Revision 3 \u00b7 Source 103, 79",
+        "undo-vertical": "Revision 4 \u00b7 Source 103, 48",
+        "undo-horizontal": "Revision 5 \u00b7 Source 148, 48",
+        "redo-horizontal": "Revision 6 \u00b7 Source 103, 48",
+        "redo-vertical": "Revision 7 \u00b7 Source 103, 79",
+        "reloaded": "Revision 7 \u00b7 Source 103, 79"
+      },
+      "commits": [
+        {
+          "event": "committed",
+          "documentRevision": 2,
+          "matrix": [
+            1,
+            0,
+            0.5221979168490825,
+            1,
+            0,
+            0
+          ],
+          "pivot": [
+            280,
+            182
+          ],
+          "targets": [
+            {
+              "id": "source",
+              "worldMatrix": [
+                1,
+                0,
+                0.5221979168490825,
+                1,
+                175.0909791509789,
+                96
+              ]
+            }
+          ]
+        },
+        {
+          "event": "committed",
+          "documentRevision": 3,
+          "matrix": [
+            1,
+            -0.18549916532578328,
+            0,
+            1,
+            0,
+            0
+          ],
+          "pivot": [
+            340,
+            139
+          ],
+          "targets": [
+            {
+              "id": "source",
+              "worldMatrix": [
+                1,
+                -0.18549916532578328,
+                0.5221979168490825,
+                0.9031327222896324,
+                175.0909791509789,
+                126.59048572218562
+              ]
+            }
+          ]
+        }
+      ],
+      "screenshots": {
+        "initial": {
+          "file": "android-skew-initial.png",
+          "bytes": 12911,
+          "sha256": "a7699821a6a2268ce31d700786688662f7611682e38cd3b0818c3460b0a6d35d"
+        },
+        "preview": {
+          "file": "android-skew-preview.png",
+          "bytes": 17275,
+          "sha256": "b16a6dc400b8748a9cc80c7e6df96bb4f7d0343cb7fac8ef4b440a354cd5efd7"
+        },
+        "horizontal": {
+          "file": "android-skew-horizontal.png",
+          "bytes": 13830,
+          "sha256": "5bdafc1907c3627cec142dea27df56cb4fc12da20cc2d781f7abf106cdedb905"
+        },
+        "vertical": {
+          "file": "android-skew-vertical.png",
+          "bytes": 14529,
+          "sha256": "208039b336bf95c2e59ed12be5d4243084ca4c9b95f1619b0ceb1343b3da50ee"
+        },
+        "undo-vertical": {
+          "file": "android-skew-undo-vertical.png",
+          "bytes": 13830,
+          "sha256": "5bdafc1907c3627cec142dea27df56cb4fc12da20cc2d781f7abf106cdedb905"
+        },
+        "undo-horizontal": {
+          "file": "android-skew-undo-horizontal.png",
+          "bytes": 12911,
+          "sha256": "a7699821a6a2268ce31d700786688662f7611682e38cd3b0818c3460b0a6d35d"
+        },
+        "redo-horizontal": {
+          "file": "android-skew-redo-horizontal.png",
+          "bytes": 13830,
+          "sha256": "5bdafc1907c3627cec142dea27df56cb4fc12da20cc2d781f7abf106cdedb905"
+        },
+        "redo-vertical": {
+          "file": "android-skew-redo-vertical.png",
+          "bytes": 14529,
+          "sha256": "208039b336bf95c2e59ed12be5d4243084ca4c9b95f1619b0ceb1343b3da50ee"
+        },
+        "reloaded": {
+          "file": "android-skew-reloaded.png",
+          "bytes": 14529,
+          "sha256": "208039b336bf95c2e59ed12be5d4243084ca4c9b95f1619b0ceb1343b3da50ee"
+        },
+        "cancelled": {
+          "file": "android-skew-cancelled.png",
+          "bytes": 12911,
+          "sha256": "a7699821a6a2268ce31d700786688662f7611682e38cd3b0818c3460b0a6d35d"
+        }
+      },
+      "changedPixels": {
+        "initialToHorizontalChanged": 8097,
+        "initialToHorizontalContentChangedOutsideOverlay": 4137,
+        "horizontalPreviewToCommitChanged": 5894,
+        "horizontalPreviewToCommitChangedOutsideOverlay": 0,
+        "horizontalToVerticalChanged": 15586,
+        "undoVerticalToHorizontalChanged": 0,
+        "undoHorizontalToInitialChanged": 0,
+        "redoFirstToHorizontalChanged": 0,
+        "redoSecondToVerticalChanged": 0,
+        "reloadToVerticalChanged": 0,
+        "systemCancelToInitialChanged": 0
+      },
+      "orangeFillPixels": {
+        "initial": 12025,
+        "preview": 16456,
+        "horizontal": 16853,
+        "vertical": 17608
+      }
+    }
+  }
+}

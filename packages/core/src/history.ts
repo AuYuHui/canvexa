@@ -1,5 +1,6 @@
 import type { AssetRecord, CanvasDocument, ElementRecord } from './types.js';
 import type { Draft } from './document.js';
+import { check } from './validation.js';
 
 interface Change<T> {
   id: string;
@@ -67,5 +68,28 @@ export class History {
     const to = direction === 'undo' ? this.next : this.past;
     const entry = from.pop();
     if (entry) to.push(entry);
+  }
+
+  rebaseElements(update: (record: ElementRecord) => ElementRecord): History {
+    const next = new History();
+    const rebase = (entry: HistoryEntry): HistoryEntry => {
+      let changed = false;
+      const elements = entry.elements.map((change) => {
+        const before = change.before && update(change.before);
+        const after = change.after && update(change.after);
+        if (before === change.before && after === change.after) return change;
+        changed = true;
+        return { ...change, before, after };
+      });
+      if (!changed) return entry;
+      const size = JSON.stringify({ label: entry.label, elements, assets: entry.assets }).length;
+      return { ...entry, elements, size };
+    };
+    next.past = this.past.map(rebase);
+    next.next = this.next.map(rebase);
+    const entries = [...next.past, ...next.next];
+    check(entries.length <= 1 || entries.reduce((total, entry) => total + entry.size, 0) <= 8_388_608,
+      'MIGRATION_HISTORY_LIMIT', 'Definition migration would exceed the undo budget');
+    return next;
   }
 }

@@ -1,0 +1,57 @@
+{
+  "name": "@canvexa/react-native",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./interaction": {
+      "types": "./dist/interaction.d.ts",
+      "default": "./dist/interaction.js"
+    },
+    "./video": {
+      "types": "./dist/video.d.ts",
+      "default": "./dist/video.js"
+    },
+    "./audio": {
+      "types": "./dist/audio.d.ts",
+      "default": "./dist/audio.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@canvexa/core": "0.0.0",
+    "expo-audio": "^58.0.12",
+    "expo-video": "^58.0.14",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "react-native-gesture-handler": "catalog:",
+    "react-native-reanimated": "catalog:",
+    "react-native-skia": "catalog:",
+    "react-native-worklets": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "expo-audio": { "optional": true },
+    "expo-video": { "optional": true }
+  },
+  "devDependencies": {
+    "@canvexa/core": "workspace:*",
+    "@types/react": "catalog:",
+    "expo-audio": "58.0.12",
+    "expo-video": "58.0.14",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "react-native-gesture-handler": "catalog:",
+    "react-native-reanimated": "catalog:",
+    "react-native-skia": "catalog:",
+    "react-native-worklets": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,240 @@
+{
+  "scope": "WP08.P1 / intrinsic path control editing and UI preview, Release simulators",
+  "checks": {
+    "testFiles": 42,
+    "tests": 220,
+    "typecheck": true,
+    "lint": true
+  },
+  "profile": {
+    "view": "GraphiteView",
+    "fixtureSha256": "32f403be33f68a70f44faca90f7b02c3b3b8768649825ecccce05c931cff1305",
+    "authorMatrix": [
+      0.94,
+      0.342,
+      -0.342,
+      0.94,
+      110,
+      104
+    ],
+    "clipWorld": [
+      100,
+      96,
+      370,
+      290
+    ],
+    "hitToleranceDp": 14,
+    "stallMs": 8000,
+    "screenshotClock": "simulator wall clock"
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 6496341,
+        "sha256": "4eac21470fa29e72cb91e60d07f1b6be0ba10d24ebaea5f4832e31727cb9c77e"
+      },
+      "events": {
+        "file": "ios-path-events.jsonl",
+        "bytes": 1521,
+        "sha256": "d7719a192d10f36fe874184078aa38b6347cc572a5ea8cbbc93da4e3e6984dee"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796251101722,
+        "ended": 1796251109723,
+        "sample": {
+          "first": 1796251102707,
+          "last": 1796251103223,
+          "frames": 31,
+          "maxOffset": 56.08805396833276
+        }
+      },
+      "commit": {
+        "event": "committed",
+        "address": {
+          "contour": 0,
+          "segment": 0,
+          "part": "control"
+        },
+        "world": [
+          334.2426928104575,
+          170.44044444444444
+        ],
+        "revision": 2
+      },
+      "differences": {
+        "initial-preview": 19429,
+        "preview-committed": 0,
+        "initial-undo": 0,
+        "committed-redo": 0,
+        "committed-reloaded": 0
+      },
+      "frames": {
+        "initial": {
+          "file": "ios-path-initial.png",
+          "bytes": 32210,
+          "sha256": "1ea388f972c119c6c4fa03fe746740194da3b3de1dc536473b5dc88665793f21"
+        },
+        "preview": {
+          "file": "ios-path-preview.png",
+          "bytes": 34585,
+          "sha256": "93eaab064a9491d72962a32c1c3a666e08115d860d4a48950c33faa9b06d3d50"
+        },
+        "committed": {
+          "file": "ios-path-committed.png",
+          "bytes": 34585,
+          "sha256": "93eaab064a9491d72962a32c1c3a666e08115d860d4a48950c33faa9b06d3d50"
+        },
+        "undo": {
+          "file": "ios-path-undo.png",
+          "bytes": 32210,
+          "sha256": "1ea388f972c119c6c4fa03fe746740194da3b3de1dc536473b5dc88665793f21"
+        },
+        "redo": {
+          "file": "ios-path-redo.png",
+          "bytes": 34585,
+          "sha256": "93eaab064a9491d72962a32c1c3a666e08115d860d4a48950c33faa9b06d3d50"
+        },
+        "reloaded": {
+          "file": "ios-path-reloaded.png",
+          "bytes": 34585,
+          "sha256": "93eaab064a9491d72962a32c1c3a666e08115d860d4a48950c33faa9b06d3d50"
+        }
+      },
+      "ui": {
+        "initial": "Revision 1 · Source 110, 104",
+        "stage": {
+          "height": 357,
+          "y": 262,
+          "x": 16,
+          "width": 408
+        },
+        "selection": "1 selected",
+        "previewCapturedAt": 1796251103852,
+        "commit": "Path point moved",
+        "revision": "Revision 2 · Source 110, 104",
+        "stall": "UI drag submissions during JS stall · 31",
+        "undo": "Revision 3 · Source 110, 104",
+        "redo": "Revision 4 · Source 110, 104",
+        "reload": "JSON saved and reloaded",
+        "reloadedRevision": "Revision 4 · Source 110, 104",
+        "finalStage": {
+          "x": 16,
+          "y": 262,
+          "height": 357,
+          "width": 408
+        }
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 63737230,
+        "sha256": "30bbf79ac294a9cc8f330b3d3368ef1af610e08d8c28366333715512965bef26"
+      },
+      "events": {
+        "file": "android-path-events.jsonl",
+        "bytes": 1331,
+        "sha256": "94d8ae12b97d5a76b2b4a0c8eff313e8b1cd6d5c3ff232fe15d1be40ddfb4a86"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796251188374,
+        "ended": 1796251196374,
+        "sample": {
+          "first": 1796251188842,
+          "last": 1796251189424,
+          "frames": 36,
+          "maxOffset": 56.81792693876243
+        }
+      },
+      "commit": {
+        "event": "committed",
+        "address": {
+          "contour": 0,
+          "segment": 0,
+          "part": "control"
+        },
+        "world": [
+          334.45156747693903,
+          169.547712955337
+        ],
+        "revision": 2
+      },
+      "differences": {
+        "initial-preview": 13328,
+        "preview-committed": 0,
+        "initial-undo": 0,
+        "committed-redo": 0,
+        "committed-reloaded": 0,
+        "initial-cancelled": 0
+      },
+      "frames": {
+        "initial": {
+          "file": "android-path-initial.png",
+          "bytes": 25085,
+          "sha256": "afa1014f93d44043deba4ac3ee64959395952e3a068b401bcd7f2992c89bf0cd"
+        },
+        "preview": {
+          "file": "android-path-preview.png",
+          "bytes": 26845,
+          "sha256": "db6f84cc05ef1b21a068555833c3e602930e12e8a7803883b7a4a699bc290e8e"
+        },
+        "committed": {
+          "file": "android-path-committed.png",
+          "bytes": 26845,
+          "sha256": "db6f84cc05ef1b21a068555833c3e602930e12e8a7803883b7a4a699bc290e8e"
+        },
+        "undo": {
+          "file": "android-path-undo.png",
+          "bytes": 25085,
+          "sha256": "afa1014f93d44043deba4ac3ee64959395952e3a068b401bcd7f2992c89bf0cd"
+        },
+        "redo": {
+          "file": "android-path-redo.png",
+          "bytes": 26845,
+          "sha256": "db6f84cc05ef1b21a068555833c3e602930e12e8a7803883b7a4a699bc290e8e"
+        },
+        "reloaded": {
+          "file": "android-path-reloaded.png",
+          "bytes": 26845,
+          "sha256": "db6f84cc05ef1b21a068555833c3e602930e12e8a7803883b7a4a699bc290e8e"
+        },
+        "cancelled": {
+          "file": "android-path-cancelled.png",
+          "bytes": 25085,
+          "sha256": "afa1014f93d44043deba4ac3ee64959395952e3a068b401bcd7f2992c89bf0cd"
+        }
+      },
+      "ui": {
+        "initial": "Revision 1 · Source 110, 104",
+        "stage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        },
+        "selection": "1 selected",
+        "cancel": "Path edit cancelled",
+        "cancelRevision": "Revision 1 · Source 110, 104",
+        "previewCapturedAt": 1796251189640,
+        "commit": "Path point moved",
+        "revision": "Revision 2 · Source 110, 104",
+        "stall": "UI drag submissions during JS stall · 36",
+        "undo": "Revision 3 · Source 110, 104",
+        "redo": "Revision 4 · Source 110, 104",
+        "reload": "JSON saved and reloaded",
+        "reloadedRevision": "Revision 4 · Source 110, 104",
+        "finalStage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        }
+      }
+    }
+  }
+}

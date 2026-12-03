@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import {
   consumeDelivery, dragOffset, emptyDragQueue, finishDrag, nextDragCommand, startDrag, updateDrag,
-} from '../src/sdk-drag';
+} from '@canvexa/react-native/interaction';
 
 function prepare() {
   const engine = new CanvasEngine('sdk-drag-test');

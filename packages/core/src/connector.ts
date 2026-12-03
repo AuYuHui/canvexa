@@ -1,3 +1,5 @@
+import type { ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRoutePlan } from './connector-route.js';
+import { localPoint, WORLD_LIMIT } from './math.js';
 import type {
   Arrowhead, ConnectorAnchor, ConnectorDecorations, ConnectorRoute, ConnectorStyle, Endpoint, PathSegment, Point, Rect, StrokePath,
 } from './types.js';
@@ -34,14 +36,90 @@ function stepPoints(source: ConnectorAnchor, target: ConnectorAnchor): Point[] {
     : [from, a, [a[0], center], [b[0], center], b, to];
 }
 
+export function connectorControlWorld([x, y]: Point, [tx, ty]: Point, [along, across]: Point): Point {
+  'worklet';
+  const dx = tx - x, dy = ty - y;
+  return [x + dx * along - dy * across, y + dy * along + dx * across];
+}
+
+/** Preserve the legacy projection at the world boundary for existing routes. */
+export function projectConnectorControl(source: Point, target: Point, control: Point): Point {
+  'worklet';
+  const [x, y] = connectorControlWorld(source, target, control);
+  return [Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, x)), Math.min(WORLD_LIMIT, Math.max(-WORLD_LIMIT, y))];
+}
+
+function boundaryExit(from: Point, opposite: Point, direction: Point, { matrix, bounds }: ConnectorRouteBoundary): Point | null {
+  'worklet';
+  const [x, y] = localPoint(matrix, ...from);
+  const [left, top, width, height] = bounds;
+  const right = left + width, bottom = top + height;
+  const tolerance = 1e-8 * Math.max(1, width, height);
+  if (x < left - tolerance || x > right + tolerance || y < top - tolerance || y > bottom + tolerance) return null;
+  const [endX, endY] = localPoint(matrix, ...opposite);
+  if (endX >= left - tolerance && endX <= right + tolerance && endY >= top - tolerance && endY <= bottom + tolerance) return null;
+  const [a, b, c, d] = matrix;
+  const [dx, dy] = localPoint([a, b, c, d, 0, 0], ...direction);
+  const horizontal = dx === 0 ? Infinity : ((dx > 0 ? right : left) - x) / dx;
+  const vertical = dy === 0 ? Infinity : ((dy > 0 ? bottom : top) - y) / dy;
+  const distance = Math.max(0, Math.min(horizontal, vertical));
+  if (!Number.isFinite(distance)) return null;
+  return [
+    Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, from[0] + direction[0] * distance)),
+    Math.max(-WORLD_LIMIT, Math.min(WORLD_LIMIT, from[1] + direction[1] * distance)),
+  ];
+}
+
+function privateBoundaryExit(anchor: ConnectorAnchor, opposite: Point, boundaries: readonly ConnectorRouteBoundary[], count: number): Point | null {
+  'worklet';
+  const { position } = anchor;
+  const direction = anchor.normal ?? [opposite[0] - position[0], opposite[1] - position[1]];
+  for (let index = count - 1; index >= 0; index -= 1) {
+    const exit = boundaryExit(position, opposite, direction, boundaries[index]);
+    if (exit) return exit;
+  }
+  return null;
+}
+
+function groupRoutePoints(source: ConnectorAnchor, target: ConnectorAnchor, [fromGroups, toGroups]: ConnectorGroupRoute): Point[] | null {
+  'worklet';
+  let fromCount = fromGroups.length, toCount = toGroups.length;
+  while (fromCount > 0 && toCount > 0 && fromGroups[fromCount - 1].id === toGroups[toCount - 1].id) {
+    fromCount -= 1;
+    toCount -= 1;
+  }
+  const from = source.position, to = target.position;
+  const exit = privateBoundaryExit(source, to, fromGroups, fromCount);
+  const entry = privateBoundaryExit(target, from, toGroups, toCount);
+  if (!exit && !entry) return null;
+  const result: Point[] = [from];
+  for (const point of [exit, entry, to]) {
+    const last = result[result.length - 1];
+    if (point && (point[0] !== last[0] || point[1] !== last[1])) result.push(point);
+  }
+  return result;
+}
+
 export function connectorPath(
-  route: ConnectorRoute, source: ConnectorAnchor, target: ConnectorAnchor, cornerRadius: number,
+  route: ConnectorRoute, source: ConnectorAnchor, target: ConnectorAnchor, cornerRadius: number, plan?: ConnectorRoutePlan,
+  group?: ConnectorGroupRoute,
 ): StrokePath {
   'worklet';
   const from = source.position;
   const to = target.position;
-  if (route === 'straight' || (from[0] === to[0] && from[1] === to[1])) {
+  if (from[0] === to[0] && from[1] === to[1]) {
     return { from, segments: [{ kind: 'line', to }] };
+  }
+  if (plan) {
+    const controls = plan.controls.map((control) => projectConnectorControl(from, to, control));
+    if (plan.kind === 'quadratic') return { from, segments: [{ kind: 'quad', control: controls[0], to }] };
+    if (plan.kind === 'cubic') return { from, segments: [{ kind: 'cubic', control1: controls[0], control2: controls[1], to }] };
+    return { from, segments: [...controls, to].map((point) => ({ kind: 'line', to: point })) };
+  }
+  if (route === 'group-boundary') {
+    const points = group && groupRoutePoints(source, target, group);
+    if (points) return { from, segments: points.slice(1).map((to) => ({ kind: 'line', to })) };
+    route = 'smoothstep';
   }
   if (route === 'bezier') {
     const distance = Math.hypot(to[0] - from[0], to[1] - from[1]) / 2;
@@ -54,6 +132,7 @@ export function connectorPath(
       control2: [to[0] + distance * tx, to[1] + distance * ty],
     }] };
   }
+  if (route !== 'step' && route !== 'smoothstep') return { from, segments: [{ kind: 'line', to }] };
   const points = stepPoints(source, target).filter(([x, y], index, all) =>
     index === 0 || x !== all[index - 1][0] || y !== all[index - 1][1]);
   const segments: PathSegment[] = [];
@@ -108,7 +187,7 @@ export function segmentAt(from: Point, segment: PathSegment, t: number): Point {
     toward(middle, toward(segment.control2, segment.to, t), t), t);
 }
 
-function pathMidpoint(path: StrokePath): Point {
+export function connectorPathMidpoint(path: StrokePath): Point {
   'worklet';
   const lengths: number[] = [];
   const points: Point[] = [path.from];
@@ -162,7 +241,7 @@ export function connectorDecorations(path: StrokePath, style: ConnectorStyle, la
   'worklet';
   let labelBounds: Rect | null = null;
   if (label) {
-    const [x, y] = pathMidpoint(path);
+    const [x, y] = connectorPathMidpoint(path);
     const { width, height } = connectorLabelAppearance;
     labelBounds = [x - width / 2, y - height / 2, width, height];
   }

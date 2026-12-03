@@ -1,13 +1,17 @@
-import { equalTransform, identity, invert, multiply, transform } from './math.js';
+import { sameEndpoint } from './connector.js';
+import { createLayoutResolver, flowsIn, readLayout, usesAnchors } from './layout.js';
+import { aroundPoint, equalTransform, identity, invert, multiply, point, transform, transformPoint } from './math.js';
 import { connectorProps, endpoint, type Definitions } from './registry.js';
+import { readTransformTimeline } from './transform-timeline.js';
+import { readCanvasAudioWaveform } from './audio-waveform.js';
 import type {
-  AssetRecord, CanvasDocument, ElementRecord, Matrix2D, Transaction,
+  AssetRecord, CanvasDocument, DuplicateResult, ElementMeasurement, ElementRecord, Endpoint, Matrix2D, Point, Transaction,
 } from './types.js';
-import { CanvasError, check, copyJson, dictionary, id, integer, isJsonObject, isObject } from './validation.js';
+import { CanvasError, check, compareKeys, copyJson, dictionary, id, integer, isJsonObject, isObject } from './validation.js';
 
-const DOCUMENT_LIMIT = 4_194_304;
-const MAX_ELEMENTS = 10_000;
-const MAX_ASSETS = 1_000;
+export const DOCUMENT_LIMIT = 4_194_304;
+export const MAX_ELEMENTS = 10_000;
+export const MAX_ASSETS = 1_000;
 export const MAX_DEPTH = 32;
 
 export interface Draft {
@@ -21,27 +25,41 @@ function orderKey(value: unknown): string {
   return value;
 }
 
-function readAsset(value: unknown): AssetRecord {
+export function readAsset(value: unknown): AssetRecord {
   check(isObject(value), 'INVALID_ASSET', 'Expected an asset record');
-  const { id: key, contentId, uri, version } = value;
+  const { id: key, contentId, uri, version, thumbnailUri, audioWaveform } = value;
   id(key, 'asset ID');
   check(typeof contentId === 'string' && contentId.length > 0 && contentId.length <= 256,
     'INVALID_ASSET', 'Invalid asset content ID');
   check(typeof uri === 'string' && uri.length > 0 && uri.length <= 2048, 'INVALID_ASSET', 'Invalid asset URI');
+  check(thumbnailUri === undefined || (typeof thumbnailUri === 'string' && thumbnailUri.length > 0 && thumbnailUri.length <= 2048),
+    'INVALID_ASSET', 'Invalid thumbnail URI');
   integer(version, 1, 'asset version');
-  return Object.freeze({ id: key, contentId, uri, version });
+  return Object.freeze({ id: key, contentId, uri, version, ...(thumbnailUri ? { thumbnailUri } : {}),
+    ...(audioWaveform === undefined ? {} : { audioWaveform: readCanvasAudioWaveform(audioWaveform) }) });
 }
 
-function readRecord(value: unknown): ElementRecord {
+function checkCollapsed(type: string, value: unknown): asserts value is boolean {
+  check(typeof value === 'boolean' && (type === 'frame' || type === 'box' || type === 'group'),
+    'INVALID_COLLAPSE', 'Collapse requires a Frame, Box or Group and a boolean');
+}
+
+export function readRecord(value: unknown): ElementRecord {
   check(isObject(value), 'INVALID_DOCUMENT', 'Expected an element record');
   const { id: key, type, version, parentId, order, props } = value;
   id(key, 'element ID');
   id(type, 'element type');
   integer(version, 1, 'element version');
   if (parentId !== null) id(parentId, 'parent ID');
+  check(value.locked === undefined || typeof value.locked === 'boolean', 'INVALID_DOCUMENT', 'Element lock must be boolean');
+  if (value.collapsed !== undefined) checkCollapsed(type, value.collapsed);
+  const layout = readLayout(value.layout);
+  const animation = readTransformTimeline(value.animation);
+  check(!animation || type !== 'connector', 'INVALID_TIMELINE', 'Connectors follow animated endpoints');
   return Object.freeze({
     id: key, type, version, parentId, order: orderKey(order),
-    transform: transform(value.transform), props: copyJson(props),
+    transform: transform(value.transform), ...(layout ? { layout } : {}), ...(animation ? { animation } : {}),
+    ...(value.locked ? { locked: true } : {}), ...(value.collapsed ? { collapsed: true } : {}), props: copyJson(props),
   });
 }
 
@@ -101,7 +119,9 @@ export function finishDocument(key: string, documentRevision: number, draft: Dra
   return document;
 }
 
-function worldOf(records: Draft['elements'], key: string | null, prohibited?: string): Matrix2D {
+type LayoutMatrixFor = (record: ElementRecord) => Matrix2D | undefined;
+
+function worldOf(records: Draft['elements'], key: string | null, layoutMatrixFor: LayoutMatrixFor, prohibited?: string): Matrix2D {
   const ancestry: ElementRecord[] = [];
   const seen = new Set<string>();
   while (key !== null) {
@@ -113,30 +133,98 @@ function worldOf(records: Draft['elements'], key: string | null, prohibited?: st
     ancestry.push(record);
     key = record.parentId;
   }
-  return ancestry.reverse().reduce((matrix, record) => multiply(matrix, record.transform.matrix), identity);
+  return ancestry.reverse().reduce((matrix, record) => {
+    const placement = layoutMatrixFor(record);
+    return multiply(matrix, placement ? multiply(placement, record.transform.matrix) : record.transform.matrix);
+  }, identity);
 }
 
 export function isConnector(record: ElementRecord) {
   return record.type === 'connector' && record.version === 1;
 }
 
-function removeTree(draft: Draft, root: string) {
-  const children = new Map<string, string[]>();
-  const records = Object.values(draft.elements);
+function indexChildren(records: readonly ElementRecord[]) {
+  const children = new Map<string | null, ElementRecord[]>();
   for (const record of records) {
-    if (record.parentId === null) continue;
     const siblings = children.get(record.parentId);
-    if (siblings) siblings.push(record.id);
-    else children.set(record.parentId, [record.id]);
+    if (siblings) siblings.push(record);
+    else children.set(record.parentId, [record]);
   }
-  const removed = new Set([root]);
-  for (const key of removed) {
-    for (const child of children.get(key) ?? []) removed.add(child);
+  return children;
+}
+
+function collectSubtreeIds(children: ReturnType<typeof indexChildren>, roots: Iterable<string>) {
+  const ids = new Set(roots);
+  for (const key of ids) {
+    for (const child of children.get(key) ?? []) ids.add(child.id);
   }
+  return ids;
+}
+
+export function elementsHiddenByCollapse(elements: CanvasDocument['elements']): ReadonlySet<string> {
+  const records = Object.values(elements);
+  const collapsed = records.filter((record) => record.collapsed);
+  if (collapsed.length === 0) return new Set();
+  const children = indexChildren(records);
+  const hidden = collectSubtreeIds(children, collapsed.flatMap(({ id }) => (children.get(id) ?? []).map((child) => child.id)));
+  if (!hidden.size) return hidden;
+  for (const record of records) {
+    if (!isConnector(record)) continue;
+    const { source, target } = connectorProps(record.props);
+    if ([source, target].some((end) => 'elementId' in end && hidden.has(end.elementId))) hidden.add(record.id);
+  }
+  return hidden;
+}
+
+export function elementLocks(elements: Draft['elements']) {
+  const records = Object.values(elements);
+  const direct = records.filter(({ locked }) => locked).map(({ id }) => id);
+  const ancestors = new Set<string>();
+  for (const id of direct) {
+    let parent = elements[id].parentId;
+    while (parent !== null && elements[parent] && !ancestors.has(parent)) {
+      ancestors.add(parent);
+      parent = elements[parent].parentId;
+    }
+  }
+  const locked = direct.length ? collectSubtreeIds(indexChildren(records), direct) : new Set<string>();
+  return { locked, ancestors };
+}
+
+function requireUnlockedAncestry(draft: Draft, key: string | null, unlocking?: ReadonlySet<string>) {
+  for (let depth = 0; key !== null && draft.elements[key]; depth += 1) {
+    check(depth < MAX_DEPTH, 'INVALID_TREE', 'Invalid element ancestry');
+    const record: ElementRecord = draft.elements[key];
+    check(!record.locked || unlocking?.has(key), 'ELEMENT_LOCKED', 'Locked element ' + key);
+    key = record.parentId;
+  }
+}
+
+function requireEndpointWritable(draft: Draft, end: Endpoint) {
+  if ('elementId' in end) requireUnlockedAncestry(draft, end.elementId);
+}
+
+function requireWritableSubtree(locks: ReturnType<typeof elementLocks>, key: string) {
+  check(!locks.locked.has(key) && !locks.ancestors.has(key), 'ELEMENT_LOCKED', 'Locked subtree ' + key);
+}
+
+function removeTrees(draft: Draft, roots: readonly string[], locks: ReturnType<typeof elementLocks>) {
+  if (!roots.length) return;
+  const records = Object.values(draft.elements);
+  const removed = collectSubtreeIds(indexChildren(records), roots);
   for (const record of records) {
     if (!isConnector(record) || removed.has(record.id)) continue;
     const { source, target } = connectorProps(record.props);
     if ([source, target].some((end) => 'elementId' in end && removed.has(end.elementId))) removed.add(record.id);
+  }
+  for (const key of removed) {
+    const record = draft.elements[key];
+    requireWritableSubtree(locks, key);
+    if (isConnector(record)) {
+      const { source, target } = connectorProps(record.props);
+      requireEndpointWritable(draft, source);
+      requireEndpointWritable(draft, target);
+    }
   }
   for (const key of removed) {
     draft.removed.add(key);
@@ -144,8 +232,178 @@ function removeTree(draft: Draft, root: string) {
   }
 }
 
-export function draftCommands(draft: Draft, definitions: Definitions, body: (transaction: Transaction) => void) {
+function siblingsOf(draft: Draft, parentId: string | null) {
+  return Object.values(draft.elements).filter((element) => element.parentId === parentId)
+    .sort((left, right) => compareKeys(left.order, right.order));
+}
+
+export function copyEndpoint(end: Endpoint, ids: Readonly<Record<string, string>>, [dx, dy]: Point): Endpoint {
+  if ('point' in end) return { point: point([end.point[0] + dx, end.point[1] + dy], 'cloned endpoint') };
+  return { ...end, elementId: ids[end.elementId] ?? end.elementId };
+}
+
+function duplicateTrees(
+  draft: Draft, roots: readonly string[], offset: Point, locks: ReturnType<typeof elementLocks>, worldMatrix: (id: string | null) => Matrix2D,
+): DuplicateResult {
+  if (!roots.length) return Object.freeze({ roots: Object.freeze([]), ids: Object.freeze(dictionary<string>()) });
+  const records = Object.values(draft.elements);
+  const children = indexChildren(records);
+  const copied = collectSubtreeIds(children, roots);
+  const selectedRoots = [...new Set(roots)].filter((key) => {
+    const parent = draft.elements[key].parentId;
+    return parent === null || !copied.has(parent);
+  });
+  for (const record of records) {
+    if (!isConnector(record) || copied.has(record.id)) continue;
+    const { source, target } = connectorProps(record.props);
+    if ('elementId' in source && 'elementId' in target && copied.has(source.elementId) && copied.has(target.elementId)) {
+      copied.add(record.id);
+    }
+  }
+  check(records.length + copied.size <= MAX_ELEMENTS, 'DOCUMENT_LIMIT', 'Too many elements after duplication');
+  for (const key of copied) requireWritableSubtree(locks, key);
+
+  const ids = dictionary<string>();
+  let sequence = 0;
+  for (const key of copied) {
+    let candidate: string;
+    do candidate = 'copy-' + ++sequence;
+    while (Object.hasOwn(draft.elements, candidate) || draft.removed.has(candidate));
+    ids[key] = candidate;
+  }
+  const staged = new Map<string, ElementRecord>();
+  const insertionParents = new Set<string | null>();
+  const [dx, dy] = offset;
+  for (const key of copied) {
+    const record = draft.elements[key];
+    const copiedParent = record.parentId === null ? undefined : ids[record.parentId];
+    let { props, transform: author } = record;
+    if (!copiedParent) insertionParents.add(record.parentId);
+    if (isConnector(record) && isJsonObject(props)) {
+      const { source, target } = connectorProps(props);
+      const clonedSource = copyEndpoint(source, ids, offset);
+      const clonedTarget = copyEndpoint(target, ids, offset);
+      requireEndpointWritable(draft, clonedSource);
+      requireEndpointWritable(draft, clonedTarget);
+      props = copyJson({ ...props, source: clonedSource, target: clonedTarget });
+    } else if (!copiedParent && (dx !== 0 || dy !== 0)) {
+      const [a, b, c, d] = invert(worldMatrix(record.parentId));
+      const [m0, m1, m2, m3, x, y] = author.matrix;
+      author = transform({ ...author, matrix: [m0, m1, m2, m3, x + a * dx + c * dy, y + b * dx + d * dy] });
+    }
+    staged.set(ids[key], Object.freeze({ ...record, id: ids[key], parentId: copiedParent ?? record.parentId, props, transform: author }));
+  }
+
+  for (const parent of insertionParents) {
+    const siblings = children.get(parent)!;
+    siblings.sort((left, right) => compareKeys(left.order, right.order));
+    const fitsExistingOrder = siblings.every(({ id, order }, index) => {
+      if (!Object.hasOwn(ids, id)) return true;
+      const candidate = order + '-copy';
+      const upper = siblings[index + 1]?.order;
+      return candidate.length <= 96 && (upper === undefined || compareKeys(candidate, upper) < 0);
+    });
+    if (fitsExistingOrder) {
+      for (const sibling of siblings) {
+        const copy = staged.get(ids[sibling.id]);
+        if (copy) staged.set(copy.id, Object.freeze({ ...copy, order: sibling.order + '-copy' }));
+      }
+    } else {
+      // Tight imported keys can have no room for a suffix. Keep this sibling list in its prior relative order.
+      const order = siblings.flatMap((sibling) => {
+        const copy = staged.get(ids[sibling.id]);
+        return copy ? [sibling, copy] : [sibling];
+      });
+      for (const [index, record] of order.entries()) {
+        const next = String(index).padStart(5, '0');
+        if (record.order !== next) {
+          check(!locks.locked.has(record.id), 'ELEMENT_LOCKED', 'Cannot renumber locked sibling ' + record.id);
+          staged.set(record.id, Object.freeze({ ...record, order: next }));
+        }
+      }
+    }
+  }
+  for (const [key, record] of staged) draft.elements[key] = record;
+  return Object.freeze({ roots: Object.freeze(selectedRoots.map((key) => ids[key])), ids: Object.freeze(ids) });
+}
+
+function flattenGroup(
+  draft: Draft, group: ElementRecord, locks: ReturnType<typeof elementLocks>,
+  flattenMatrix: (child: ElementRecord) => Matrix2D,
+): readonly string[] {
+  check(group.type === 'group' && group.version === 1 && isJsonObject(group.props)
+    && (group.props.opacity === undefined || group.props.opacity === 1),
+  'INVALID_GROUP', 'Ungroup requires a Group without inherited opacity');
+  const siblings = siblingsOf(draft, group.parentId);
+  const index = siblings.findIndex((element) => element.id === group.id);
+  const upper = siblings[index + 1]?.order;
+  const children = siblingsOf(draft, group.id).map((child, position) => {
+    return {
+      ...child, parentId: group.parentId,
+      order: position === 0 ? group.order : group.order + '-' + String(position).padStart(5, '0'),
+      transform: transform({ ...child.transform, matrix: flattenMatrix(child) }),
+    };
+  });
+  const last = children.at(-1)?.order;
+  if (last && (last.length > 96 || (upper !== undefined && compareKeys(last, upper) >= 0))) {
+    // Imported keys can be adjacent in the allowed alphabet. Spread only this sibling list.
+    siblings.splice(index, 1, ...children);
+    for (const [position, sibling] of siblings.entries()) {
+      check(sibling.order === String(position).padStart(5, '0') || !locks.locked.has(sibling.id),
+        'ELEMENT_LOCKED', 'Cannot renumber locked sibling ' + sibling.id);
+    }
+    for (const [position, sibling] of siblings.entries()) {
+      const order = String(position).padStart(5, '0');
+      if (sibling.order !== order || draft.elements[sibling.id] !== sibling) {
+        draft.elements[sibling.id] = Object.freeze({ ...sibling, order });
+      }
+    }
+  } else {
+    for (const child of children) draft.elements[child.id] = Object.freeze(child);
+  }
+  draft.removed.add(group.id);
+  delete draft.elements[group.id];
+  return Object.freeze(children.map(({ id }) => id));
+}
+
+export function draftCommands(
+  draft: Draft, definitions: Definitions, measurementOf: (record: ElementRecord) => ElementMeasurement | undefined,
+  body: (transaction: Transaction) => void,
+) {
   let active = true;
+  let locks: ReturnType<typeof elementLocks> | undefined;
+  const getLocks = () => locks ??= elementLocks(draft.elements);
+  let assetsChanged = false;
+  let layoutResolver: ReturnType<typeof createLayoutResolver> | undefined;
+  const invalidateLayout = () => { layoutResolver = undefined; };
+  const layout = () => layoutResolver ??= createLayoutResolver(draft.elements, definitions,
+    (record) => assetsChanged ? undefined : measurementOf(record), MAX_DEPTH);
+  const layoutMatrixFor: LayoutMatrixFor = (record) => layout().matrix(record);
+  const worldMatrix = (key: string | null, prohibited?: string) => worldOf(draft.elements, key, layoutMatrixFor, prohibited);
+  const localMatrix = (record: ElementRecord) => multiply(layoutMatrixFor(record) ?? identity, record.transform.matrix);
+  const applyWorld = (record: ElementRecord, world: Matrix2D) => {
+    const parent = worldMatrix(record.parentId, record.id);
+    const placement = layoutMatrixFor(record);
+    const basis = placement ? multiply(parent, placement) : parent;
+    draft.elements[record.id] = Object.freeze({ ...record,
+      transform: transform({ ...record.transform, matrix: multiply(invert(basis), world) }) });
+  };
+  const plan = <Result>(run: () => Result): Result => {
+    const { elements, removed } = draft;
+    draft.elements = dictionary(elements);
+    draft.removed = new Set(removed);
+    invalidateLayout();
+    try {
+      return run();
+    } catch (error) {
+      draft.elements = elements;
+      draft.removed = removed;
+      throw error;
+    } finally {
+      locks = undefined;
+      invalidateLayout();
+    }
+  };
   const needActive = () => check(active, 'TRANSACTION_CLOSED', 'Transaction is closed');
   const get = (key: string) => {
     needActive();
@@ -161,18 +419,39 @@ export function draftCommands(draft: Draft, definitions: Definitions, body: (tra
     check(!Object.hasOwn(draft.elements, element.id), 'DUPLICATE_ELEMENT', 'Element already exists: ' + element.id);
     const definition = definitions.get(element.type);
     check(definition, 'UNKNOWN_TYPE', 'Unregistered element type ' + element.type);
-    draft.elements[element.id] = readRecord({
+    const record = readRecord({
       id: element.id, type: element.type, version: definition.version, parentId: element.parentId ?? null,
-      order: element.order ?? element.id, transform: element.transform ?? { matrix: identity },
+      order: element.order ?? element.id, transform: element.transform ?? { matrix: identity }, locked: element.locked,
+      layout: element.layout, animation: element.animation, collapsed: element.collapsed,
       props: element.props === undefined ? definition.defaults : element.props,
     });
+    requireUnlockedAncestry(draft, record.parentId);
+    if (isConnector(record)) {
+      const { source, target } = connectorProps(record.props);
+      requireEndpointWritable(draft, source);
+      requireEndpointWritable(draft, target);
+    }
+    locks = undefined;
+    draft.elements[element.id] = record;
+    invalidateLayout();
   };
   const setProps: Transaction['setProps'] = (key, props) => {
     const record = get(key);
+    requireWritableSubtree(getLocks(), key);
     check(definitions.get(record.type)?.version === record.version, 'UNKNOWN_TYPE', 'Unknown element props are read-only');
     const next = copyJson(props);
     if (JSON.stringify(record.props) !== JSON.stringify(next)) {
+      if (isConnector(record)) {
+        const before = connectorProps(record.props);
+        const after = connectorProps(next);
+        for (const side of ['source', 'target'] as const) {
+          if (sameEndpoint(before[side], after[side])) continue;
+          requireEndpointWritable(draft, before[side]);
+          requireEndpointWritable(draft, after[side]);
+        }
+      }
       draft.elements[key] = Object.freeze({ ...record, props: next });
+      invalidateLayout();
     }
   };
 
@@ -181,28 +460,240 @@ export function draftCommands(draft: Draft, definitions: Definitions, body: (tra
     setProps,
     setTransform(key, next) {
       const record = get(key);
+      requireWritableSubtree(getLocks(), key);
       const normalized = transform(next);
       if (!equalTransform(record.transform, normalized)) {
         draft.elements[key] = Object.freeze({ ...record, transform: normalized });
       }
     },
+    setLayout(key, next) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      check(!isConnector(record), 'INVALID_LAYOUT', 'Connectors are positioned by their endpoints');
+      const layout = readLayout(next);
+      if (JSON.stringify(record.layout) === JSON.stringify(layout)) return;
+      const { layout: _previous, ...rest } = record;
+      draft.elements[key] = Object.freeze(layout ? { ...rest, layout } : rest);
+      invalidateLayout();
+    },
+    setAnimation(key, next) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      check(!isConnector(record), 'INVALID_TIMELINE', 'Connectors follow animated endpoints');
+      const animation = readTransformTimeline(next);
+      if (JSON.stringify(record.animation) === JSON.stringify(animation)) return;
+      const { animation: _previous, ...rest } = record;
+      draft.elements[key] = Object.freeze(animation ? { ...rest, animation } : rest);
+    },
+    setCollapsed(key, collapsed) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      checkCollapsed(record.type, collapsed);
+      if (Boolean(record.collapsed) === collapsed) return;
+      const { collapsed: _previous, ...rest } = record;
+      draft.elements[key] = Object.freeze(collapsed ? { ...rest, collapsed: true } : rest);
+    },
+    applyLayout(key) {
+      const record = get(key);
+      requireWritableSubtree(getLocks(), key);
+      const parent = record.parentId === null ? undefined : draft.elements[record.parentId];
+      const inFlow = flowsIn(record, parent);
+      const flow = record.layout?.flow;
+      if (!inFlow && !record.layout?.x && !record.layout?.y && !flow) return;
+      const matrix = localMatrix(record);
+      let props = record.props;
+      if (flow) {
+        check(definitions.get(record.type)?.version === record.version, 'UNKNOWN_TYPE', 'Unknown flow container props are read-only');
+        const bounds = layout().geometry(record).bounds;
+        check(bounds && isJsonObject(props), 'INVALID_LAYOUT', 'Flow container has no materialized bounds');
+        if (flow.autoSize) props = copyJson({ ...props, width: bounds[2], height: bounds[3] });
+      }
+      const children = flow ? layout().childrenOf(record.id).filter((child) => flowsIn(child, record)).map((child) =>
+        Object.freeze({ ...child, transform: transform({ ...child.transform, matrix: localMatrix(child) }) })) : [];
+      const { layout: _previous, ...rest } = record;
+      const placement = parent?.layout?.flow || record.layout?.placement ? Object.freeze({ placement: 'absolute' as const }) : undefined;
+      const baked = Object.freeze({ ...rest, props, ...(placement ? { layout: placement } : {}),
+        transform: transform({ ...record.transform, matrix }) });
+      const write = () => {
+        draft.elements[key] = baked;
+        for (const child of children) draft.elements[child.id] = child;
+        invalidateLayout();
+      };
+      if (inFlow) {
+        const world = worldMatrix(key);
+        plan(() => {
+          write();
+          applyWorld(baked, world);
+        });
+      } else {
+        write();
+      }
+    },
+    transformSelection(elementIds, matrix, pivot = [0, 0]) {
+      needActive();
+      check(Array.isArray(elementIds) && elementIds.length <= MAX_ELEMENTS, 'INVALID_SELECTION', 'Invalid transform selection');
+      const delta = aroundPoint(transform({ matrix }).matrix, point(pivot, 'selection pivot'));
+      const ids = new Set(Array.from(elementIds, (key) => get(key).id));
+      const locks = getLocks();
+      const staged: ElementRecord[] = [];
+      for (const key of ids) {
+        const record = get(key);
+        requireWritableSubtree(locks, key);
+        let parentId = record.parentId;
+        for (let depth = 0; parentId !== null && !ids.has(parentId); depth += 1) {
+          check(parentId !== key && depth < MAX_DEPTH, 'INVALID_TREE', 'Invalid selection ancestry');
+          const ancestry = draft.elements[parentId];
+          check(ancestry, 'INVALID_TREE', 'Unknown selection ancestor');
+          parentId = ancestry.parentId;
+        }
+        if (parentId !== null || delta.every((value, index) => value === identity[index])) continue;
+        if (isConnector(record) && isJsonObject(record.props)) {
+          const { source, target } = connectorProps(record.props);
+          if (!('point' in source) && !('point' in target)) continue;
+          const map = (end: Endpoint): Endpoint => 'point' in end ? { point: transformPoint(delta, end.point) } : end;
+          staged.push(Object.freeze({ ...record, props: copyJson({ ...record.props, source: map(source), target: map(target) }) }));
+          continue;
+        }
+        const parent = worldMatrix(record.parentId, record.id);
+        const placement = layoutMatrixFor(record);
+        const basis = placement ? multiply(parent, placement) : parent;
+        const local = record.parentId === null && !placement ? delta : multiply(invert(basis), multiply(delta, basis));
+        const next = transform({ ...record.transform, matrix: multiply(local, record.transform.matrix) });
+        if (!equalTransform(next, record.transform)) staged.push(Object.freeze({ ...record, transform: next }));
+      }
+      for (const record of staged) draft.elements[record.id] = record;
+    },
+    setLocked(elementIds, locked) {
+      needActive();
+      const ids = typeof elementIds === 'string' ? [elementIds] : elementIds;
+      check(Array.isArray(ids) && ids.length <= MAX_ELEMENTS && typeof locked === 'boolean', 'INVALID_SELECTION', 'Invalid lock request');
+      const selected = new Set(Array.from(ids, (key) => get(key).id));
+      for (const key of selected) {
+        const record = draft.elements[key];
+        if (Boolean(record.locked) !== locked) requireUnlockedAncestry(draft, record.parentId, locked ? undefined : selected);
+      }
+      for (const key of selected) {
+        const { locked: previous, ...record } = draft.elements[key];
+        if (Boolean(previous) !== locked) draft.elements[key] = Object.freeze(locked ? { ...record, locked: true } : record);
+      }
+      locks = undefined;
+    },
     reparent(key, parentId, order) {
       const record = get(key);
+      requireWritableSubtree(getLocks(), key);
       if (parentId !== null) id(parentId, 'parent ID');
-      const matrix = parentId === record.parentId ? record.transform.matrix : multiply(
-        invert(worldOf(draft.elements, parentId, key)), worldOf(draft.elements, key),
-      );
-      draft.elements[key] = Object.freeze({
-        ...record, parentId, order: orderKey(order ?? record.order), transform: transform({ ...record.transform, matrix }),
+      requireUnlockedAncestry(draft, parentId);
+      const next = Object.freeze({ ...record, parentId, order: orderKey(order ?? record.order) });
+      if (parentId === record.parentId) {
+        if (next.order !== record.order) {
+          draft.elements[key] = next;
+          invalidateLayout();
+        }
+        return;
+      }
+      worldMatrix(parentId, key);
+      const world = worldMatrix(key);
+      plan(() => {
+        draft.elements[key] = next;
+        applyWorld(next, world);
+      });
+    },
+    group(key, elementIds) {
+      needActive();
+      check(Array.isArray(elementIds) && elementIds.length >= 2 && elementIds.length <= MAX_ELEMENTS
+        && new Set(elementIds).size === elementIds.length, 'INVALID_GROUP', 'Group requires distinct siblings');
+      const elements = Array.from(elementIds, get);
+      for (const element of elements) requireWritableSubtree(getLocks(), element.id);
+      const { parentId } = elements[0];
+      check(elements.every((element) => element.parentId === parentId && !isConnector(element)),
+        'INVALID_GROUP', 'Group requires non-connector siblings with the same parent');
+      check(elements.every(({ layout }) => !layout || !usesAnchors(layout)), 'INVALID_LAYOUT',
+        'Apply parent anchors before grouping into an unbounded Group');
+      const order = elements.reduce((highest, element) => compareKeys(element.order, highest) > 0 ? element.order : highest,
+        elements[0].order);
+      const parent = parentId === null ? undefined : draft.elements[parentId];
+      if (!parent?.layout?.flow) {
+        create({ id: key, type: 'group', parentId, order });
+        for (const element of elements) draft.elements[element.id] = Object.freeze({ ...element, parentId: key });
+        return;
+      }
+      const children = elements.map((record) => ({ record, world: worldMatrix(record.id) }));
+      plan(() => {
+        create({ id: key, type: 'group', parentId, order, layout: { placement: 'absolute' } });
+        for (const { record } of children) draft.elements[record.id] = Object.freeze({ ...record, parentId: key });
+        invalidateLayout();
+        for (const { record, world } of children) applyWorld(draft.elements[record.id], world);
+      });
+    },
+    ungroup(key) {
+      const group = get(key);
+      const currentLocks = getLocks();
+      requireWritableSubtree(currentLocks, key);
+      const parent = group.parentId === null ? undefined : draft.elements[group.parentId];
+      if (!parent?.layout?.flow) {
+        const groupLocal = localMatrix(group);
+        const children = flattenGroup(draft, group, currentLocks, (child) => {
+          const next = multiply(groupLocal, localMatrix(child));
+          const placement = layoutMatrixFor({ ...child, parentId: group.parentId });
+          return placement ? multiply(invert(placement), next) : next;
+        });
+        locks = undefined;
+        invalidateLayout();
+        return children;
+      }
+      const original = new Map(siblingsOf(draft, key).map((child) => [child.id, worldMatrix(child.id)]));
+      return plan(() => {
+        const children = flattenGroup(draft, group, currentLocks, (child) => child.transform.matrix);
+        for (const child of children) applyWorld(draft.elements[child], original.get(child)!);
+        return children;
+      });
+    },
+    duplicate(elementIds, worldOffset = [0, 0]) {
+      needActive();
+      check(Array.isArray(elementIds) && elementIds.length <= MAX_ELEMENTS, 'INVALID_SELECTION', 'Invalid elements to duplicate');
+      const roots = Array.from(elementIds, (key) => get(key).id);
+      const offset = point(worldOffset, 'duplicate offset');
+      const currentLocks = getLocks();
+      const flows = roots.some((key) => {
+        const record = draft.elements[key];
+        return record.parentId !== null && flowsIn(record, draft.elements[record.parentId]);
+      });
+      if (!flows) {
+        const result = duplicateTrees(draft, roots, offset, currentLocks, worldMatrix);
+        locks = undefined;
+        invalidateLayout();
+        return result;
+      }
+      const worlds = new Map(roots.filter((key) => !isConnector(draft.elements[key])).map((key) => [key, worldMatrix(key)]));
+      return plan(() => {
+        const result = duplicateTrees(draft, roots, offset, currentLocks, worldMatrix);
+        invalidateLayout();
+        const actual = new Set(result.roots);
+        for (const [key, world] of worlds) {
+          const clone = result.ids[key];
+          if (!actual.has(clone)) continue;
+          const [a, b, c, d, x, y] = world;
+          applyWorld(draft.elements[clone], [a, b, c, d, x + offset[0], y + offset[1]]);
+        }
+        return result;
       });
     },
     remove(key) {
-      get(key);
-      removeTree(draft, key);
+      removeTrees(draft, [get(key).id], getLocks());
+      locks = undefined;
+      invalidateLayout();
+    },
+    removeMany(elementIds) {
+      needActive();
+      check(Array.isArray(elementIds) && elementIds.length <= MAX_ELEMENTS, 'INVALID_SELECTION', 'Invalid elements to remove');
+      removeTrees(draft, Array.from(elementIds, (key) => get(key).id), getLocks());
+      locks = undefined;
+      invalidateLayout();
     },
     connect(key, source, target, order, options) {
       create({ id: key, type: 'connector', order, props: {
         source: endpoint(source), target: endpoint(target), route: options?.route ?? 'straight',
+        ...(options?.routeControls === undefined ? {} : { routeControls: options.routeControls }),
         ...(options?.style === undefined ? {} : { style: options.style }),
         ...(options?.label === undefined ? {} : { label: options.label }),
       } });
@@ -216,13 +707,18 @@ export function draftCommands(draft: Draft, definitions: Definitions, body: (tra
     putAsset(asset) {
       needActive();
       const record = readAsset(asset);
+      if (JSON.stringify(draft.assets[record.id]) === JSON.stringify(record)) return;
       draft.assets[record.id] = record;
+      assetsChanged = true;
+      invalidateLayout();
     },
     removeAsset(key) {
       needActive();
       id(key, 'asset ID');
       check(Object.hasOwn(draft.assets, key), 'UNKNOWN_ASSET', 'Unknown asset ' + key);
       delete draft.assets[key];
+      assetsChanged = true;
+      invalidateLayout();
     },
   });
 

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'dev.canvexa.accessibility'
+version = '0.1.0'
+
+android {
+  namespace 'dev.canvexa.accessibility'
+}
+
+dependencies {
+  compileOnly 'com.facebook.react:react-android'
+}

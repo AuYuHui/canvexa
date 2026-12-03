@@ -1,0 +1,5 @@
+{"event":"js-stall-start","started":1796253757524,"durationMs":8000}
+{"event":"js-stall-end","ended":1796253765525}
+{"event":"committed","address":{"contour":0,"segment":0,"part":"control"},"controlId":"crest","world":[255.07364493128762,137.20537075548287],"revision":2}
+{"event":"js-stall-preview","started":1796253757524,"ended":1796253765525,"sample":{"first":1796253758358,"last":1796253758940,"frames":36,"maxOffset":50}}
+{"event":"committed","address":{"contour":0,"segment":1,"part":"to"},"controlId":"tail","world":[313.99953289721384,330.3120524578784],"revision":3}

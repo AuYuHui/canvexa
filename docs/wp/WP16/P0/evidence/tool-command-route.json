@@ -1,0 +1,284 @@
+{
+  "recordedAt": "2026-12-03",
+  "covers": [
+    "ARC-01 shared Dispatcher and Document history",
+    "ARC-09 declared tap route and versioned capability dependencies",
+    "ARC-19 and FUNC-14 independently installed tool and command"
+  ],
+  "candidate": {
+    "head": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+    "worktree": "uncommitted candidate",
+    "consumerFixtureSha256": "ef70555d724e4f172dc6cb6afc2fedecf51eca816ab3c5992dd294cd4c42d4cd",
+    "consumerLockSha256": "785537e805829e2ebc36457c7fd7f8e7dc92361a17f4298ada2ff749cd394420",
+    "rootLockSha256": "6d7210090fe7e935391a5cce90d26079c6653d5fa9d03fdbe2d8fb49a52cdc0d"
+  },
+  "archivesSha256": {
+    "@canvexa/core": "290c1660d092fc439089c8fca233d4b84a29f8097d989ef04131817e40e5b1d3",
+    "@canvexa/example-card": "679501c4701ea10d9fc3ea4746644060bd6079cab57cfc7bccbb8571203d7a0b",
+    "@canvexa/react-native": "de9fb6603cec0d47a7ecbac0afc2e910dbc58d249caaf986d8c686b708aa6161"
+  },
+  "fixture": {
+    "command": "example.card.mark-label",
+    "route": "example.card.mark-on-tap",
+    "tool": "example.card.label-tool",
+    "hitPointWorld": [
+      128,
+      137
+    ],
+    "emptyPointWorld": [
+      25,
+      24
+    ],
+    "outOfExecutableHitWorld": [
+      89,
+      137
+    ],
+    "wireSampleWorld": [
+      269,
+      135,
+      375,
+      265
+    ],
+    "pixels": "Number of RGB pixel positions that differ in the same static Canvas stage"
+  },
+  "ios": {
+    "environment": "iPhone 18 Pro Max simulator, iOS 27.0, arm64 Release on Apple M3 Max",
+    "executableSha256": "ce44638937e6bf675dc9beca7b801f8ce1034f2854ba522f876edc9630d399f4",
+    "embeddedHermesSha256": "d0d691493eaf85e167121f1a4db8457be5afd9d04bff0d8548ec8a5e001f9f6e",
+    "stagePx": [
+      48,
+      1201,
+      1272,
+      2004
+    ],
+    "pixelDifferences": {
+      "activation": 0,
+      "tapCommit": 15126,
+      "undo": 0,
+      "redo": 0,
+      "reload": 0,
+      "connectorRegion": 2512
+    },
+    "events": "ios-tool-command-events.jsonl",
+    "stage": {
+      "x": 16,
+      "y": 400.3333435058594,
+      "width": 408,
+      "height": 267.6666564941406
+    },
+    "steps": {
+      "initial": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Ready"
+      },
+      "activated": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "emptyTap": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "tap": {
+        "state": "Revision 2 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "undo": {
+        "state": "Revision 3 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Undone"
+      },
+      "redo": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Redone"
+      },
+      "unregistered": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool unregistered"
+      },
+      "regularSelection": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool unregistered"
+      },
+      "reregistered": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool registered"
+      },
+      "toolbar": {
+        "state": "Revision 5 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label command applied · toolbar"
+      },
+      "tapAfterRegistration": {
+        "state": "Revision 6 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "reload": {
+        "state": "Revision 6 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "JSON round trip verified"
+      },
+      "withExecutableHit": {
+        "state": "Revision 6 · Registry 3 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Definition activated"
+      },
+      "runtimeMiss": {
+        "state": "Revision 6 · Registry 3 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "runtimeHit": {
+        "state": "Revision 7 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "dragWithTool": {
+        "state": "Revision 8 · Registry 3 · ready",
+        "source": "Source card · v2 · 122, 147",
+        "status": "Drag committed"
+      },
+      "nativeEditor": {
+        "state": "Revision 8 · Registry 3 · ready",
+        "source": "Source card · v2 · 122, 147",
+        "status": "Edit cancelled"
+      }
+    }
+  },
+  "android": {
+    "environment": "Android API 36 arm64 emulator, R8 Release on Apple M3 Max",
+    "apkSha256": "a0e2f079fc8c445eb6f671a3c666a9600e0ceb6dadbdbb73c53ca5fa01279bd7",
+    "embeddedHermesSha256": "8e2d62d2bb3efb9e557f97d98939fe8248c0950902d7f929f4d21ca94e377f0a",
+    "stagePx": [
+      42,
+      1029,
+      1038,
+      1683
+    ],
+    "pixelDifferences": {
+      "activation": 0,
+      "tapCommit": 10072,
+      "undo": 0,
+      "redo": 0,
+      "reload": 0,
+      "connectorRegion": 1728
+    },
+    "events": "android-tool-command-events.jsonl",
+    "stage": {
+      "x": 42,
+      "y": 1029,
+      "width": 996,
+      "height": 654
+    },
+    "steps": {
+      "initial": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Ready"
+      },
+      "activated": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "emptyTap": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "tap": {
+        "state": "Revision 2 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "undo": {
+        "state": "Revision 3 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Undone"
+      },
+      "redo": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Redone"
+      },
+      "unregistered": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool unregistered"
+      },
+      "regularSelection": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool unregistered"
+      },
+      "reregistered": {
+        "state": "Revision 4 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool registered"
+      },
+      "toolbar": {
+        "state": "Revision 5 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label command applied · toolbar"
+      },
+      "tapAfterRegistration": {
+        "state": "Revision 6 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "reload": {
+        "state": "Revision 6 · Registry 2 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "JSON round trip verified"
+      },
+      "withExecutableHit": {
+        "state": "Revision 6 · Registry 3 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Definition activated"
+      },
+      "runtimeMiss": {
+        "state": "Revision 6 · Registry 3 · ready",
+        "source": "Marked Source card · v2 · 72, 112",
+        "status": "Label tool active"
+      },
+      "runtimeHit": {
+        "state": "Revision 7 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "status": "Label command applied · tap"
+      },
+      "dragWithTool": {
+        "state": "Revision 8 · Registry 3 · ready",
+        "source": "Source card · v2 · 129, 129",
+        "status": "Drag committed"
+      },
+      "nativeEditor": {
+        "state": "Revision 8 · Registry 3 · ready",
+        "source": "Source card · v2 · 129, 129",
+        "status": "Edit cancelled"
+      }
+    }
+  },
+  "checks": {
+    "workspaceTests": 145,
+    "lint": "passed",
+    "typecheck": "workspace and independent application",
+    "benchmarkBundle": [
+      "ios",
+      "android"
+    ]
+  },
+  "limits": [
+    "Registered element tap routes and direct commands",
+    "Screenshots compare settled simulated frames",
+    "Physical devices, complex tool gestures and custom connector routing remain open"
+  ]
+}

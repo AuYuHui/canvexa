@@ -1,0 +1,290 @@
+{
+  "scope": "WP08.P1 / nested group editing with ordered hits and a cross-scope connector, Release simulators",
+  "fixture": {
+    "file": "group-edit.ts",
+    "bytes": 1950,
+    "sha256": "cb48699a6f1f8ad41d8abb6eabe99a0ab082c18d8275720ed693bea059191d9e"
+  },
+  "checks": {
+    "tests": 227,
+    "testFiles": 43,
+    "typecheck": true,
+    "lint": true
+  },
+  "profile": {
+    "initialDocumentRevision": 1,
+    "activePath": [
+      "assembly",
+      "detail"
+    ],
+    "dragTarget": "card",
+    "fixedAncestorClip": [
+      52,
+      48,
+      336,
+      284
+    ],
+    "externalConnector": "wire",
+    "screenshotClock": "device wall clock"
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 6521771,
+        "sha256": "7de5a4dc4f74db8d9b1a81c953e2d51d2e007f5f01adc2090ae181a828c2e445"
+      },
+      "events": {
+        "file": "ios-group-edit-events.jsonl",
+        "bytes": 392,
+        "sha256": "978b703a5d8313b8ced2a923dbd166819ea1e90fe955fac6c7f9c7d224b285be"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796252653119,
+        "ended": 1796252661120,
+        "sample": {
+          "first": 1796252654420,
+          "last": 1796252654836,
+          "frames": 17,
+          "maxOffset": 21.44428408304296
+        }
+      },
+      "receipt": {
+        "event": "drag-receipt",
+        "timestamp": 1796252661122,
+        "sequence": 1,
+        "status": "accepted",
+        "documentRevision": 2
+      },
+      "observedUi": {
+        "stage": {
+          "x": 16,
+          "y": 262,
+          "width": 408,
+          "height": 357
+        },
+        "initial": "Revision 1 \u00b7 Source 32, 32",
+        "outer": "Editing group \u00b7 assembly",
+        "outside-and-occlusion": "No selection after tapping a visible outside item and a foreground cover",
+        "marquee": "Selected \u00b7 companion, card, clip-tile, source",
+        "nested": "Editing group \u00b7 assembly / detail",
+        "sibling-and-clip": "No selection after tapping a sibling in the parent scope and the clipped portion of a child",
+        "semanticNodes": [
+          "Detail card",
+          "rect"
+        ],
+        "previewCapturedAt": 1796252655511,
+        "committed": "Revision 2 \u00b7 Source 32, 32",
+        "undone": "Revision 3 \u00b7 Source 32, 32",
+        "redone": "Revision 4 \u00b7 Source 32, 32",
+        "parentRestored": "Editing group \u00b7 assembly",
+        "globalHitRestored": "Selected \u00b7 external",
+        "reloaded": "Revision 4 \u00b7 Source 32, 32"
+      },
+      "changedPixels": {
+        "outerVsInitial": 0,
+        "nestedVsInitial": 0,
+        "previewVsCommit": 0,
+        "undoVsInitial": 0,
+        "redoVsCommit": 0,
+        "reloadVsCommit": 0,
+        "initialVsCommit": 19699,
+        "cardFillChanged": 15709,
+        "wireStrokeChanged": 2412
+      },
+      "preservedFillPixels": {
+        "source": 22811,
+        "companion": 17150,
+        "foreground": 6640,
+        "clip-tile": 10486
+      },
+      "stagePixelSize": [
+        1224,
+        1071
+      ],
+      "stageCaptures": {
+        "initial": {
+          "file": "ios-group-edit-initial.png",
+          "bytes": 17427,
+          "sha256": "65016b279718670918d404132c9e4a49f4c6875931b4e06202a457989062913b"
+        },
+        "outer": {
+          "file": "ios-group-edit-outer.png",
+          "bytes": 17427,
+          "sha256": "65016b279718670918d404132c9e4a49f4c6875931b4e06202a457989062913b"
+        },
+        "marquee": {
+          "file": "ios-group-edit-marquee.png",
+          "bytes": 17689,
+          "sha256": "f4402afd7117b85800ae2c75a6d1c5e14be56ff959ff5ae27bcf9fe70f240896"
+        },
+        "nested": {
+          "file": "ios-group-edit-nested.png",
+          "bytes": 17427,
+          "sha256": "65016b279718670918d404132c9e4a49f4c6875931b4e06202a457989062913b"
+        },
+        "preview": {
+          "file": "ios-group-edit-preview.png",
+          "bytes": 17132,
+          "sha256": "b01b181c95d2d5072e3f9bd00d46b919acf357ffedd95b0f1a8621605815f4e9"
+        },
+        "committed": {
+          "file": "ios-group-edit-committed.png",
+          "bytes": 17132,
+          "sha256": "b01b181c95d2d5072e3f9bd00d46b919acf357ffedd95b0f1a8621605815f4e9"
+        },
+        "undo": {
+          "file": "ios-group-edit-undo.png",
+          "bytes": 17427,
+          "sha256": "65016b279718670918d404132c9e4a49f4c6875931b4e06202a457989062913b"
+        },
+        "redo": {
+          "file": "ios-group-edit-redo.png",
+          "bytes": 17132,
+          "sha256": "b01b181c95d2d5072e3f9bd00d46b919acf357ffedd95b0f1a8621605815f4e9"
+        },
+        "reloaded": {
+          "file": "ios-group-edit-reloaded.png",
+          "bytes": 17132,
+          "sha256": "b01b181c95d2d5072e3f9bd00d46b919acf357ffedd95b0f1a8621605815f4e9"
+        },
+        "semantics": {
+          "file": "ios-group-edit-semantics.png",
+          "bytes": 113691,
+          "sha256": "a7312a4099db78253f5425db3643eaea1ce749ac490219be4e66fd7cdcc02b39"
+        }
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, Android API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 63759634,
+        "sha256": "2a940fbf85d809ab7e8bdbe56a64c688d7d57709dc655128e43b8bcf6bd417ec"
+      },
+      "events": {
+        "file": "android-group-edit-events.jsonl",
+        "bytes": 393,
+        "sha256": "3a445f0f377619452e04154610ff92416e9757ac0a9365901d669ff3d0973f1f"
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796252634525,
+        "ended": 1796252642526,
+        "sample": {
+          "first": 1796252635258,
+          "last": 1796252635741,
+          "frames": 30,
+          "maxOffset": 22.187289824432142
+        }
+      },
+      "receipt": {
+        "event": "drag-receipt",
+        "timestamp": 1796252642529,
+        "sequence": 1,
+        "status": "accepted",
+        "documentRevision": 2
+      },
+      "observedUi": {
+        "stage": {
+          "x": 42,
+          "y": 657,
+          "width": 996,
+          "height": 872
+        },
+        "initial": "Revision 1 \u00b7 Source 32, 32",
+        "outer": "Editing group \u00b7 assembly",
+        "outside-and-occlusion": "No selection after tapping a visible outside item and a foreground cover",
+        "marquee": "Selected \u00b7 companion, card, clip-tile, source",
+        "nested": "Editing group \u00b7 assembly / detail",
+        "sibling-and-clip": "No selection after tapping a sibling in the parent scope and the clipped portion of a child",
+        "semanticNodes": [
+          "Detail card",
+          "rect"
+        ],
+        "previewCapturedAt": 1796252636965,
+        "committed": "Revision 2 \u00b7 Source 32, 32",
+        "undone": "Revision 3 \u00b7 Source 32, 32",
+        "redone": "Revision 4 \u00b7 Source 32, 32",
+        "parentRestored": "Editing group \u00b7 assembly",
+        "globalHitRestored": "Selected \u00b7 external",
+        "reloaded": "Revision 4 \u00b7 Source 32, 32"
+      },
+      "changedPixels": {
+        "outerVsInitial": 0,
+        "nestedVsInitial": 0,
+        "previewVsCommit": 0,
+        "undoVsInitial": 0,
+        "redoVsCommit": 0,
+        "reloadVsCommit": 0,
+        "initialVsCommit": 13530,
+        "cardFillChanged": 10529,
+        "wireStrokeChanged": 1732
+      },
+      "preservedFillPixels": {
+        "source": 15128,
+        "companion": 11360,
+        "foreground": 4288,
+        "clip-tile": 6855
+      },
+      "stagePixelSize": [
+        996,
+        872
+      ],
+      "stageCaptures": {
+        "initial": {
+          "file": "android-group-edit-initial.png",
+          "bytes": 13960,
+          "sha256": "802f6308f829ff19a7bb247ef64246434eaf7eda1724d0b938ebcc83e9ffeef9"
+        },
+        "outer": {
+          "file": "android-group-edit-outer.png",
+          "bytes": 13960,
+          "sha256": "802f6308f829ff19a7bb247ef64246434eaf7eda1724d0b938ebcc83e9ffeef9"
+        },
+        "marquee": {
+          "file": "android-group-edit-marquee.png",
+          "bytes": 14049,
+          "sha256": "2fdc7b7f8701129a51a62ed7de5193d828a175c0a9ea0d193540f4d881734afc"
+        },
+        "nested": {
+          "file": "android-group-edit-nested.png",
+          "bytes": 13960,
+          "sha256": "802f6308f829ff19a7bb247ef64246434eaf7eda1724d0b938ebcc83e9ffeef9"
+        },
+        "preview": {
+          "file": "android-group-edit-preview.png",
+          "bytes": 13445,
+          "sha256": "10bd25b2001ecc8997d10568332ca111b4db2d6e1f2262a45adff462411ed1e9"
+        },
+        "committed": {
+          "file": "android-group-edit-committed.png",
+          "bytes": 13445,
+          "sha256": "10bd25b2001ecc8997d10568332ca111b4db2d6e1f2262a45adff462411ed1e9"
+        },
+        "undo": {
+          "file": "android-group-edit-undo.png",
+          "bytes": 13960,
+          "sha256": "802f6308f829ff19a7bb247ef64246434eaf7eda1724d0b938ebcc83e9ffeef9"
+        },
+        "redo": {
+          "file": "android-group-edit-redo.png",
+          "bytes": 13445,
+          "sha256": "10bd25b2001ecc8997d10568332ca111b4db2d6e1f2262a45adff462411ed1e9"
+        },
+        "reloaded": {
+          "file": "android-group-edit-reloaded.png",
+          "bytes": 13445,
+          "sha256": "10bd25b2001ecc8997d10568332ca111b4db2d6e1f2262a45adff462411ed1e9"
+        },
+        "semantics": {
+          "file": "android-group-edit-semantics.png",
+          "bytes": 53325,
+          "sha256": "dd5fe699917fe39a3b913ad1afb9ad8871402a9f9480ffd690693feb036e83ba"
+        }
+      }
+    }
+  }
+}

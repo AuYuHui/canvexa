@@ -1,0 +1,253 @@
+{
+  "scope": "WP4.P1 and WP8 vector editing / Star, Pen and Arrow on Release simulators",
+  "checks": [
+    "pnpm test: 179 passed",
+    "pnpm typecheck",
+    "pnpm lint",
+    "git diff --check",
+    "pnpm benchmark:bundle"
+  ],
+  "platforms": {
+    "ios": {
+      "device": "F0B1B818-C79F-4ACC-8692-D82E83673A91",
+      "system": "iOS 27.0 iPhone 18 Pro Max Simulator",
+      "readouts": {
+        "shapeStage": {
+          "x": 16,
+          "y": 312,
+          "height": 357,
+          "width": 408
+        },
+        "stage": {
+          "x": 16,
+          "y": 312,
+          "width": 408,
+          "height": 357
+        },
+        "pickStage": {
+          "width": 408,
+          "y": 312,
+          "x": 16,
+          "height": 357
+        },
+        "initial": "Revision 1 · Source 74, 70",
+        "star": "Revision 2 · Source 74, 70",
+        "arrow": "Revision 3 · Source 74, 70",
+        "tap": "Pen strokes · 0",
+        "committed": "Revision 4 · Source 74, 70",
+        "added": "Pen strokes · 1",
+        "undone": "Revision 5 · Source 74, 70",
+        "removed": "Pen strokes · 0",
+        "redone": "Revision 6 · Source 74, 70",
+        "reload": "JSON saved and reloaded",
+        "picked": "1 selected",
+        "moved": "Revision 7 · Source 74, 70"
+      },
+      "penCommit": {
+        "event": "committed",
+        "id": "zz-pen-000001",
+        "origin": [
+          89.41176470588236,
+          316.8627450980392
+        ],
+        "points": 11,
+        "finish": 1796244396758,
+        "committedAt": 1796244403226,
+        "documentRevision": 4,
+        "lastPoint": [
+          252.54901960784315,
+          51.76470588235293
+        ]
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796244395224,
+        "ended": 1796244403225,
+        "sample": {
+          "first": 1796244396591,
+          "last": 1796244396758,
+          "frames": 10,
+          "maxOffset": 257.7995191616331
+        }
+      },
+      "drag": {
+        "event": "drag-receipt",
+        "timestamp": 1796244418544,
+        "sequence": 1,
+        "status": "accepted",
+        "documentRevision": 7
+      },
+      "visualEvidence": {
+        "changedPixels": {
+          "preview → committed": 0,
+          "before → undo": 0,
+          "committed → redo": 0,
+          "committed → reload": 0
+        },
+        "parametricEditsChangedPixels": {
+          "star": 14081,
+          "arrow": 6888
+        },
+        "penPixels": 9075,
+        "frames": {
+          "initial": {
+            "path": "ios-vector-initial.png",
+            "sha256": "060d687c67179c8b05ee1539f77463a05c13924cf18af5e0567aa53f71b76b6d"
+          },
+          "arrow": {
+            "path": "ios-vector-arrow.png",
+            "sha256": "6a8e97797b72495a45b69ecceae64f186f12fa7fa4d9b5dc1c31c25cc4edbee2"
+          },
+          "preview": {
+            "path": "ios-vector-preview.png",
+            "sha256": "551c3341bdbf8b3091b9a7e0f9eab693cafcfe79a022f48dfacb560900479c61"
+          },
+          "committed": {
+            "path": "ios-vector-committed.png",
+            "sha256": "551c3341bdbf8b3091b9a7e0f9eab693cafcfe79a022f48dfacb560900479c61"
+          },
+          "moved": {
+            "path": "ios-vector-moved.png",
+            "sha256": "414514356ca42c62883b42ddc3816839a505ee3e2af8d93dddb9d411afe38b72"
+          }
+        }
+      },
+      "events": "ios-vector-events.jsonl",
+      "eventsSha256": "7b004c8faca55f5047e2b1db980fd9b2f6f438609cecb15e5239909540ce5ac9",
+      "artifact": {
+        "binarySha256": "18a8943ab4a13c3c026782ee88145cc3f2e8011c8e294815586df75b8bfca503",
+        "jsBundleSha256": "f8638409705e90a6e69a85abc2fdb3ebfef6965a6b7cad03de5ab4d21adef1c3"
+      }
+    },
+    "android": {
+      "device": "emulator-5554",
+      "system": "Android API 36 ARM64 emulator",
+      "readouts": {
+        "shapeStage": {
+          "x": 42,
+          "y": 788,
+          "width": 996,
+          "height": 872
+        },
+        "stage": {
+          "x": 42,
+          "y": 788,
+          "width": 996,
+          "height": 872
+        },
+        "pickStage": {
+          "x": 42,
+          "y": 788,
+          "width": 996,
+          "height": 872
+        },
+        "initial": "Revision 1 · Source 74, 70",
+        "star": "Revision 2 · Source 74, 70",
+        "arrow": "Revision 3 · Source 74, 70",
+        "tap": "Pen strokes · 0",
+        "committed": "Revision 4 · Source 74, 70",
+        "added": "Pen strokes · 1",
+        "undone": "Revision 5 · Source 74, 70",
+        "removed": "Pen strokes · 0",
+        "redone": "Revision 6 · Source 74, 70",
+        "reload": "JSON saved and reloaded",
+        "picked": "1 selected",
+        "moved": "Revision 7 · Source 74, 70"
+      },
+      "penCommit": {
+        "event": "committed",
+        "id": "zz-pen-000001",
+        "origin": [
+          89.31726938270661,
+          317.4297176498965
+        ],
+        "points": 47,
+        "finish": 1796244375708,
+        "committedAt": 1796244380961,
+        "documentRevision": 4,
+        "lastPoint": [
+          266.666672488293,
+          54.61847144437121
+        ]
+      },
+      "stall": {
+        "event": "js-stall-preview",
+        "started": 1796244372958,
+        "ended": 1796244380959,
+        "sample": {
+          "first": 1796244374941,
+          "last": 1796244375709,
+          "frames": 45,
+          "maxOffset": 272.2026664801396
+        }
+      },
+      "drag": {
+        "event": "drag-receipt",
+        "timestamp": 1796244392463,
+        "sequence": 1,
+        "status": "accepted",
+        "documentRevision": 7
+      },
+      "visualEvidence": {
+        "changedPixels": {
+          "preview → committed": 0,
+          "before → undo": 0,
+          "committed → redo": 0,
+          "committed → reload": 0
+        },
+        "parametricEditsChangedPixels": {
+          "star": 9456,
+          "arrow": 4610
+        },
+        "penPixels": 6389,
+        "frames": {
+          "initial": {
+            "path": "android-vector-initial.png",
+            "sha256": "0e43ed7fbe9ef814ddaa67e103ab9b98e4bde39fc8e6ac70c5bdd5e858ee2c28"
+          },
+          "arrow": {
+            "path": "android-vector-arrow.png",
+            "sha256": "495aa1c55dca0363c501f87cbc51a563f8b12873b504971ee8d87bcf4f9a5faf"
+          },
+          "preview": {
+            "path": "android-vector-preview.png",
+            "sha256": "88712cf94a745eb6a5dbf9f93da70cfee9443adf83606f0b95dbfd042e6cd339"
+          },
+          "committed": {
+            "path": "android-vector-committed.png",
+            "sha256": "88712cf94a745eb6a5dbf9f93da70cfee9443adf83606f0b95dbfd042e6cd339"
+          },
+          "moved": {
+            "path": "android-vector-moved.png",
+            "sha256": "b9b40c1a430988be2edf66a638e96ac6308553dda69bd07a988ee561f88936b8"
+          }
+        }
+      },
+      "events": "android-vector-events.jsonl",
+      "eventsSha256": "f20cb9339661d0abb1e5f1ca0fb1dfc472189e333a558e42fda8d33f7aaa0677",
+      "artifact": {
+        "apkSha256": "48d2a7d0a421c1cad13a9d0976b3a64ec83094b6cfa2bdcfe50813895596b638",
+        "jsBundleSha256": "c149395ff4e75461edfe9e965b08ad77f814f4313883accafdf6fbccc1a25b1e"
+      },
+      "backgroundCancellation": {
+        "action": "Android Home during the second stroke, then foreground the same application instance",
+        "readout": {
+          "stage": {
+            "x": 42,
+            "y": 788,
+            "width": 996,
+            "height": 872
+          },
+          "after": "Revision 7 · Source 74, 70",
+          "count": "Pen strokes · 1"
+        },
+        "previewPixels": 2519,
+        "returnedPixels": 0,
+        "previewFrame": {
+          "path": "android-vector-cancel-preview.png",
+          "sha256": "1d7c99b7dd3a4302804b8e6b02b741f6e2eb42be8ef353c8b4a6f29dca184fbc"
+        }
+      }
+    }
+  }
+}

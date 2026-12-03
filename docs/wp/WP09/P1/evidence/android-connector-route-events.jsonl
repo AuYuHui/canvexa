@@ -1,0 +1,5 @@
+{"localTimestamp": "12-03 03:08:50.041", "event": "stall-start", "now": 1796238530041}
+{"localTimestamp": "12-03 03:08:57.041", "event": "stall-end", "now": 1796238537041}
+{"localTimestamp": "12-03 03:09:00.625", "event": "stall-start", "now": 1796238540625}
+{"localTimestamp": "12-03 03:09:07.625", "event": "stall-end", "now": 1796238547625}
+{"localTimestamp": "12-03 03:09:07.646", "event": "reconnect-applied", "receipt": {"originId": "consumer-reconnect", "sequence": 1, "documentGeneration": 3, "commandId": "consumer-reconnect:1", "kind": "reconnect", "status": "accepted", "stamp": {"documentId": "release-consumer", "documentGeneration": 3, "documentRevision": 8, "sceneRevision": 6, "registryRevision": 5, "metricsRevision": 0}, "connectorId": "wire", "elementGeneration": 15, "side": "target", "endpoint": {"elementId": "alternate", "portId": "in"}}}

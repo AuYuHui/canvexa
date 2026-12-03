@@ -1,24 +1,47 @@
-import { point, rectangle } from './math.js';
+import { dashContours } from './dash.js';
+import { isCustomConnectorRouteKey, normalizeConnectorControls } from './connector-route.js';
+import { normalizeRuntimeHit, type RuntimeHitDescriptor } from './definition-install.js';
+import { flattenCanvasVisuals } from './jsx-runtime.js';
+import { point, rectangle, transform } from './math.js';
+import { normalizeNativeInput, type NativeInputDescriptor } from './native-input.js';
+import { normalizePathControls, validatePathControlBindings, type PathControlDefinition } from './path-edit.js';
+import { MAX_PEN_POINTS, penStroke } from './pen.js';
+import { contourBounds, ellipseContour, roundedRectContour, shapeBounds, shapeLayerBounds } from './shape.js';
+import { normalizeFontFamilies, normalizeFontWeight, normalizeTextSpans } from './text-spans.js';
 import type {
-  ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, Endpoint, JsonObject, JsonValue, PathSegment,
-  PortDefinition, PreparationContext, PreparedElement, Rect, StrokePath,
+  CompositeElementDefinition, CompositeHitRegion, ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, ElementMeasurement, ElementRecord, ElementSemantics, Endpoint, ImagePaint, JsonObject, JsonValue, PathSegment,
+  Point, PortDefinition, PreparationContext, PreparedElement, Rect, ShapeContour, ShapeDraw, ShapeEffects, ShapeGradient, ShapeMask, ShapeStroke, StrokePath, TextParagraph, TextSpan,
 } from './types.js';
-import { CanvasError, check, copyJson, id, integer, isJsonObject, isObject } from './validation.js';
+import { CanvasError, check, color, copyJson, id, integer, isJsonObject, isObject } from './validation.js';
+
+interface Prepared extends PreparedElement {
+  readonly pathControls?: readonly PathControlDefinition[];
+  readonly visualKeys?: readonly string[];
+  readonly visualHits?: readonly CompositeHitRegion[];
+}
 
 interface Definition {
   version: number;
   defaults: JsonValue;
-  prepare: (props: JsonValue, context: PreparationContext) => PreparedElement;
+  prepare: (props: JsonValue, context: PreparationContext) => Prepared;
   migrate?: (props: JsonValue, fromVersion: number) => JsonValue;
   textProperty?: string;
+  textSpansProperty?: string;
+  runtimeHit?: RuntimeHitDescriptor;
+  nativeInput?: NativeInputDescriptor;
 }
 
 export type Definitions = ReadonlyMap<string, Definition>;
 
-function color(value: unknown): string {
-  check(typeof value === 'string' && /^#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})$/.test(value),
-    'INVALID_DEFINITION', 'Expected a six- or eight-digit hexadecimal color');
-  return value;
+const unknownBounds: Rect = Object.freeze([0, 0, 64, 32]);
+const unknownElement: PreparedElement = Object.freeze({
+  bounds: unknownBounds,
+  draw: Object.freeze([Object.freeze({ kind: 'rect' as const, rect: unknownBounds, fill: '#848a96' })]),
+});
+
+export function prepareRecord(record: ElementRecord, definition: Definition | undefined, measurement?: ElementMeasurement): Prepared {
+  return definition?.version === record.version
+    ? definition.prepare(record.props, Object.freeze({ measurement })) : unknownElement;
 }
 
 function positive(value: unknown, label: string): number {
@@ -30,6 +53,12 @@ function positive(value: unknown, label: string): number {
 function smallText(value: unknown): string {
   check(typeof value === 'string' && value.length <= 4096, 'INVALID_DEFINITION', 'Invalid text or label');
   return value;
+}
+
+function opacityField(value: unknown): Pick<PreparedElement, 'opacity'> {
+  if (value === undefined || value === 1) return {};
+  check(typeof value === 'number' && value >= 0 && value <= 1, 'INVALID_DEFINITION', 'Opacity must be between 0 and 1');
+  return { opacity: value };
 }
 
 export function normalizeStrokePath(from: unknown, segments: unknown): StrokePath {
@@ -54,19 +83,176 @@ export function normalizeStrokePath(from: unknown, segments: unknown): StrokePat
   };
 }
 
+function shapeStroke(value: Record<string, unknown>): ShapeStroke {
+  const { dash, dashOffset, alignment, cap, join, miterLimit } = value;
+  check(alignment === undefined || alignment === 'center' || alignment === 'inside' || alignment === 'outside',
+    'INVALID_DEFINITION', 'Invalid stroke alignment');
+  check(cap === undefined || cap === 'butt' || cap === 'round' || cap === 'square', 'INVALID_DEFINITION', 'Invalid stroke cap');
+  check(join === undefined || join === 'miter' || join === 'round' || join === 'bevel', 'INVALID_DEFINITION', 'Invalid stroke join');
+  check(miterLimit === undefined || (typeof miterLimit === 'number' && miterLimit >= 1 && miterLimit <= 32),
+    'INVALID_DEFINITION', 'Invalid stroke miter limit');
+  const stroke: ShapeStroke = { color: color(value.color), width: positive(value.width, 'shape stroke width'),
+    ...(alignment === undefined ? {} : { alignment }), ...(cap === undefined ? {} : { cap }),
+    ...(join === undefined ? {} : { join }), ...(miterLimit === undefined ? {} : { miterLimit }) };
+  if (dash === undefined) {
+    check(dashOffset === undefined, 'INVALID_DEFINITION', 'A dash offset needs dash intervals');
+    return Object.freeze(stroke);
+  }
+  check(Array.isArray(dash) && dash.length > 0 && dash.length <= 32, 'INVALID_DEFINITION', 'A dash needs 1–32 intervals');
+  check(dashOffset === undefined || (typeof dashOffset === 'number' && Math.abs(dashOffset) <= 1_000_000),
+    'INVALID_DEFINITION', 'Invalid dash offset');
+  const intervals = dash.map((interval: unknown) => {
+    const length = positive(interval, 'dash interval');
+    check(length >= 0.01, 'INVALID_DEFINITION', 'Dash intervals must be at least 0.01');
+    return length;
+  });
+  return Object.freeze({ ...stroke, dash: Object.freeze(intervals), ...(dashOffset === undefined ? {} : { dashOffset }) });
+}
+
+function imagePaint(value: unknown): ImagePaint {
+  check(isObject(value), 'INVALID_DEFINITION', 'Invalid image paint');
+  const { assetId, fit, crop, placeholder } = value;
+  id(assetId, 'draw asset ID');
+  check(fit === undefined || fit === 'stretch' || fit === 'contain' || fit === 'cover', 'INVALID_DEFINITION', 'Invalid image fit');
+  const region = crop === undefined ? undefined : rectangle(crop);
+  check(!region || (region[0] >= 0 && region[1] >= 0 && region[2] > 0 && region[3] > 0
+    && region[0] + region[2] <= 1 && region[1] + region[3] <= 1), 'INVALID_DEFINITION', 'Image crop must fit the normalized source');
+  return Object.freeze({ assetId, ...(fit === undefined ? {} : { fit }), ...(region ? { crop: region } : {}),
+    ...(placeholder === undefined ? {} : { placeholder: color(placeholder) }) });
+}
+
+function shapeContours(contours: unknown): readonly ShapeContour[] {
+  check(Array.isArray(contours) && contours.length > 0 && contours.length <= 16,
+    'INVALID_DEFINITION', 'A shape must have 1–16 contours');
+  let remaining = 512;
+  return Object.freeze(contours.map((contour: unknown) => {
+    check(isObject(contour) && (contour.closed === undefined || typeof contour.closed === 'boolean'),
+      'INVALID_DEFINITION', 'Invalid shape contour');
+    const path = normalizeStrokePath(contour.from, contour.segments);
+    remaining -= path.segments.length;
+    check(remaining >= 0, 'INVALID_DEFINITION', 'A shape supports at most 512 segments');
+    return Object.freeze({ ...path, ...(contour.closed === undefined ? {} : { closed: contour.closed }) });
+  }));
+}
+
+function shapeGradient(value: unknown): ShapeGradient {
+  check(isObject(value) && Array.isArray(value.stops) && value.stops.length >= 2 && value.stops.length <= 16,
+    'INVALID_DEFINITION', 'A gradient needs 2–16 stops');
+  let previous = -1;
+  const stops = Object.freeze(value.stops.map((stop: unknown) => {
+    check(isObject(stop) && typeof stop.offset === 'number' && stop.offset >= 0 && stop.offset <= 1 && stop.offset > previous,
+      'INVALID_DEFINITION', 'Gradient offsets must increase from 0 to 1');
+    previous = stop.offset;
+    return Object.freeze({ offset: stop.offset, color: color(stop.color) });
+  }));
+  const paint = { stops, ...(value.matrix === undefined ? {} : { matrix: transform({ matrix: value.matrix }).matrix }) };
+  if (value.kind === 'radial') return Object.freeze({ kind: 'radial', center: point(value.center), radius: positive(value.radius, 'gradient radius'), ...paint });
+  check(value.kind === 'linear', 'INVALID_DEFINITION', 'Invalid gradient type');
+  const from = point(value.from), to = point(value.to);
+  check(from[0] !== to[0] || from[1] !== to[1], 'INVALID_DEFINITION', 'Gradient endpoints must be distinct');
+  return Object.freeze({ kind: 'linear', from, to, ...paint });
+}
+
+function shapeMask(value: unknown): ShapeMask {
+  check(isObject(value), 'INVALID_DEFINITION', 'Invalid vector mask');
+  const { fillRule = 'nonzero' } = value;
+  check(fillRule === 'nonzero' || fillRule === 'evenodd', 'INVALID_DEFINITION', 'Invalid mask fill rule');
+  const contours = shapeContours(value.contours);
+  check(contours.every((contour) => contour.closed), 'INVALID_DEFINITION', 'Vector mask contours must be closed');
+  return Object.freeze({ contours, fillRule });
+}
+
+function shapeEffects(value: unknown): ShapeEffects {
+  check(isObject(value), 'INVALID_DEFINITION', 'Invalid shape effects');
+  const { blur, shadow, filter, blend } = value;
+  check(blur === undefined || (typeof blur === 'number' && blur > 0 && blur <= 36), 'INVALID_DEFINITION', 'Invalid shape blur');
+  check(filter === undefined || filter === 'grayscale' || filter === 'invert', 'INVALID_DEFINITION', 'Invalid color filter');
+  check(blend === undefined || blend === 'multiply' || blend === 'screen', 'INVALID_DEFINITION', 'Invalid shape blend mode');
+  let normalizedShadow: ShapeEffects['shadow'];
+  if (shadow !== undefined) {
+    check(isObject(shadow) && typeof shadow.sigma === 'number' && shadow.sigma >= 0 && shadow.sigma <= 36,
+      'INVALID_DEFINITION', 'Invalid shadow blur');
+    const offset = point(shadow.offset, 'shadow offset');
+    check(Math.max(Math.abs(offset[0]), Math.abs(offset[1])) <= 256, 'INVALID_DEFINITION', 'Shadow offset exceeds the supported range');
+    normalizedShadow = Object.freeze({ sigma: shadow.sigma, offset, color: color(shadow.color) });
+  }
+  return Object.freeze({ ...(blur === undefined ? {} : { blur }), ...(normalizedShadow ? { shadow: normalizedShadow } : {}),
+    ...(filter === undefined ? {} : { filter }), ...(blend === undefined ? {} : { blend }) });
+}
+
+function normalizeShape({ contours, fill, gradientFill, imageFill, stroke, mask, effects, fillRule = 'nonzero' }: Record<string, unknown>): ShapeDraw {
+  check(fillRule === 'nonzero' || fillRule === 'evenodd', 'INVALID_DEFINITION', 'Invalid fill rule');
+  check(fill !== undefined || gradientFill !== undefined || imageFill !== undefined || stroke !== undefined,
+    'INVALID_DEFINITION', 'A shape needs a fill or stroke');
+  check(gradientFill === undefined || (fill === undefined && imageFill === undefined), 'INVALID_DEFINITION', 'A gradient requires its own fill slot');
+  check(imageFill === undefined || (mask === undefined && effects === undefined), 'INVALID_DEFINITION', 'Mask and effects require vector paint');
+  check(stroke === undefined || isObject(stroke), 'INVALID_DEFINITION', 'Invalid shape stroke');
+  const paths = shapeContours(contours);
+  const normalizedStroke = stroke && shapeStroke(stroke);
+  check(!normalizedStroke?.alignment || normalizedStroke.alignment === 'center' || paths.every((contour) => contour.closed),
+    'INVALID_DEFINITION', 'Inside and outside strokes need closed contours');
+  const shape: ShapeDraw = { kind: 'shape', contours: paths, fillRule,
+    ...(fill === undefined ? {} : { fill: color(fill) }),
+    ...(gradientFill === undefined ? {} : { gradientFill: shapeGradient(gradientFill) }),
+    ...(imageFill === undefined ? {} : { imageFill: imagePaint(imageFill) }),
+    ...(normalizedStroke ? { stroke: normalizedStroke } : {}),
+    ...(mask === undefined ? {} : { mask: shapeMask(mask) }),
+    ...(effects === undefined ? {} : { effects: shapeEffects(effects) }),
+  };
+  if (shape.effects) {
+    const [, , width, height] = shapeLayerBounds(shape);
+    check(width <= 4096 && height <= 4096 && width * height <= 4_194_304, 'INVALID_DEFINITION', 'Shape exceeds the local effect layer budget');
+  }
+  return Object.freeze(shape);
+}
+
+function normalizeParagraph(value: unknown): TextParagraph {
+  check(isObject(value), 'INVALID_DEFINITION', 'Expected a text paragraph');
+  const { lineHeight, align, direction, maxLines } = value;
+  const fontFamilies = normalizeFontFamilies(value.fontFamilies, 'Invalid paragraph font families');
+  const fontWeight = normalizeFontWeight(value.fontWeight, 'Invalid paragraph font weight');
+  check(align === undefined || align === 'left' || align === 'center' || align === 'right' || align === 'start' || align === 'end',
+    'INVALID_DEFINITION', 'Invalid paragraph alignment');
+  check(direction === undefined || direction === 'ltr' || direction === 'rtl', 'INVALID_DEFINITION', 'Invalid paragraph direction');
+  check(maxLines === undefined || (typeof maxLines === 'number' && Number.isInteger(maxLines) && maxLines >= 1 && maxLines <= 128),
+    'INVALID_DEFINITION', 'Invalid paragraph line limit');
+  const width = positive(value.width, 'paragraph width');
+  const height = positive(value.height, 'paragraph height');
+  check(width >= 1 && height >= 1, 'INVALID_DEFINITION', 'Paragraph dimensions must be at least one canvas unit');
+  check(lineHeight === undefined || (typeof lineHeight === 'number' && lineHeight >= 1 && lineHeight <= 4096),
+    'INVALID_DEFINITION', 'Invalid paragraph line height');
+  return Object.freeze({ width, height,
+    ...(fontFamilies === undefined ? {} : { fontFamilies }),
+    ...(fontWeight === undefined ? {} : { fontWeight }),
+    ...(lineHeight === undefined ? {} : { lineHeight }),
+    ...(align === undefined ? {} : { align }),
+    ...(direction === undefined ? {} : { direction }),
+    ...(maxLines === undefined ? {} : { maxLines }),
+  });
+}
+
 function normalizeDraw(value: JsonValue): DrawInstruction {
   check(isJsonObject(value), 'INVALID_DEFINITION', 'Expected a draw instruction');
   switch (value.kind) {
     case 'rect':
       return Object.freeze({ kind: 'rect', rect: rectangle(value.rect), fill: color(value.fill) });
-    case 'text':
+    case 'text': {
+      check(value.maxWidth === undefined || value.paragraph === undefined, 'INVALID_DEFINITION', 'Paragraphs have their own text width');
+      const size = positive(value.size, 'font size');
+      const paragraph = value.paragraph === undefined ? undefined : normalizeParagraph(value.paragraph);
+      check(paragraph === undefined || (size >= 1 && size <= 1024), 'INVALID_DEFINITION', 'Invalid paragraph font size');
+      const text = smallText(value.text);
+      const spans = normalizeTextSpans(value.spans, text);
+      check(!spans.length || paragraph, 'INVALID_DEFINITION', 'Styled text requires a paragraph');
       return Object.freeze({
-        kind: 'text', at: point(value.at), text: smallText(value.text), color: color(value.color), size: positive(value.size, 'font size'),
+        kind: 'text', at: point(value.at), text, color: color(value.color), size,
         ...(value.maxWidth === undefined ? {} : { maxWidth: positive(value.maxWidth, 'text width') }),
+        ...(paragraph === undefined ? {} : { paragraph }),
+        ...(spans.length ? { spans } : {}),
       });
+    }
     case 'image':
-      id(value.assetId, 'draw asset ID');
-      return Object.freeze({ kind: 'image', rect: rectangle(value.rect), assetId: value.assetId });
+      return Object.freeze({ kind: 'image', rect: rectangle(value.rect), ...imagePaint(value) });
     case 'line':
       return Object.freeze({
         kind: 'line', from: point(value.from), to: point(value.to), color: color(value.color), width: positive(value.width, 'line width'),
@@ -76,9 +262,44 @@ function normalizeDraw(value: JsonValue): DrawInstruction {
         kind: 'path', ...normalizeStrokePath(value.from, value.segments),
         color: color(value.color), width: positive(value.width, 'stroke width'),
       });
+    case 'shape': {
+      const shape = normalizeShape(value);
+      const pattern = shape.stroke?.dash;
+      if (!pattern) return shape;
+      const intervals = pattern.length % 2 === 0 ? pattern : [...pattern, ...pattern];
+      const strokeContours = dashContours(shape.contours, intervals, shape.stroke?.dashOffset ?? 0);
+      return Object.freeze({ ...shape, strokeContours });
+    }
     default:
       throw new CanvasError('INVALID_DEFINITION', 'Unsupported draw instruction');
   }
+}
+
+function normalizeSemantics(value: JsonValue): ElementSemantics {
+  check(isJsonObject(value), 'INVALID_DEFINITION', 'Invalid semantics descriptor');
+  const { role, state, actions, readingOrder, relatedIds } = value;
+  check(role === undefined || role === 'button' || role === 'image' || role === 'text' || role === 'header',
+    'INVALID_DEFINITION', 'Invalid semantic role');
+  check(state === undefined || isJsonObject(state), 'INVALID_DEFINITION', 'Invalid semantic state');
+  const { disabled, checked, expanded } = state ?? {};
+  check((disabled === undefined || typeof disabled === 'boolean') && (expanded === undefined || typeof expanded === 'boolean')
+    && (checked === undefined || typeof checked === 'boolean' || checked === 'mixed'), 'INVALID_DEFINITION', 'Invalid semantic state');
+  check(actions === undefined || (Array.isArray(actions) && actions.length <= 2 && actions.every((action) => action === 'select' || action === 'edit')
+    && new Set(actions).size === actions.length), 'INVALID_DEFINITION', 'Invalid semantic actions');
+  check(readingOrder === undefined || (typeof readingOrder === 'number' && Number.isSafeInteger(readingOrder)),
+    'INVALID_DEFINITION', 'Invalid semantic reading order');
+  check(relatedIds === undefined || (Array.isArray(relatedIds) && relatedIds.length <= 16 && new Set(relatedIds).size === relatedIds.length),
+    'INVALID_DEFINITION', 'Invalid semantic relationships');
+  const related = Array.isArray(relatedIds) ? relatedIds.map((relatedId) => {
+    id(relatedId, 'related element ID');
+    return relatedId;
+  }) : undefined;
+  return Object.freeze({ label: smallText(value.label), ...(role === undefined ? {} : { role }),
+    ...(state === undefined ? {} : { state: Object.freeze({ disabled, checked, expanded }) }),
+    ...(actions === undefined ? {} : { actions: Object.freeze([...actions]) }),
+    ...(readingOrder === undefined ? {} : { readingOrder }),
+    ...(related === undefined ? {} : { relatedIds: Object.freeze(related) }),
+  });
 }
 
 function normalizePrepared(result: PreparedElement): PreparedElement {
@@ -105,37 +326,93 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
         ...(vector && norm !== undefined ? { normal: point([vector[0] / norm, vector[1] / norm]) } : {}) }));
     }
   }
-  let semantics: PreparedElement['semantics'];
-  if (value.semantics !== undefined) {
-    check(isJsonObject(value.semantics), 'INVALID_DEFINITION', 'Invalid semantics descriptor');
-    semantics = Object.freeze({ label: smallText(value.semantics.label) });
+  const semantics = value.semantics === undefined ? undefined : normalizeSemantics(value.semantics);
+  let media: PreparedElement['media'];
+  if (value.media !== undefined) {
+    check(isJsonObject(value.media) && (value.media.kind === 'video' || value.media.kind === 'audio'),
+      'INVALID_DEFINITION', 'Expected an audio or video source');
+    id(value.media.assetId, 'video asset ID');
+    media = value.media.kind === 'video' ? Object.freeze({ kind: 'video', assetId: value.media.assetId })
+      : Object.freeze({ kind: 'audio', assetId: value.media.assetId, waveformColor: color(value.media.waveformColor) });
   }
+  const clipShape = value.clipShape === undefined ? undefined : shapeMask(value.clipShape);
+  check(!clipShape || value.clip === undefined, 'INVALID_DEFINITION', 'Provide one clip geometry');
+  const clip = clipShape ? rectangle(contourBounds(clipShape.contours))
+    : value.clip === undefined ? undefined : rectangle(value.clip);
+  check(!clip || (clip[2] > 0 && clip[3] > 0), 'INVALID_DEFINITION', 'A clip needs positive dimensions');
+  const draw = (value.draw as readonly JsonValue[]).map(normalizeDraw);
+  check(draw.length === 1 || !draw.some((item) => item.kind === 'shape' && item.effects?.blend),
+    'INVALID_DEFINITION', 'Blend needs a single shape on the element');
   return Object.freeze({
     bounds: value.bounds === null ? null : rectangle(value.bounds),
-    draw: Object.freeze((value.draw as readonly JsonValue[]).map(normalizeDraw)),
+    draw: Object.freeze(draw),
     ports: Object.freeze(ports),
     semantics,
+    ...(media ? { media } : {}),
+    ...(clip ? { clip } : {}),
+    ...(clipShape ? { clipShape } : {}),
+    ...opacityField(value.opacity),
   });
 }
 
-export function prepareDefinition<P extends JsonValue>(definition: ElementDefinition<P>): Definition {
-  const { type, version, schema, prepare, migrate, textProperty } = definition;
+export function prepareDefinition<P extends JsonValue>(definition: ElementDefinition<P> | CompositeElementDefinition<P>,
+  installRuntime = false): Definition {
+  const { type, version, schema, migrate, textProperty, textSpansProperty } = definition;
   id(type, 'element type');
   integer(version, 1, 'element schema version');
-  check(typeof schema === 'function' && typeof prepare === 'function' && (migrate === undefined || typeof migrate === 'function'),
+  if (textSpansProperty !== undefined) {
+    id(textSpansProperty, 'text spans property');
+    check(textProperty && textSpansProperty !== textProperty, 'INVALID_DEFINITION', 'Text spans require an editable text property');
+  }
+  const runtimeHit = definition.runtimeHit === undefined ? undefined : normalizeRuntimeHit(definition.runtimeHit);
+  const nativeInput = definition.nativeInput === undefined ? undefined : normalizeNativeInput(definition.nativeInput);
+  check(!nativeInput || nativeInput.inputKind === 'panel' || textProperty !== undefined,
+    'INVALID_NATIVE_INPUT', 'Screen input requires an editable text property');
+  const composite = 'compose' in definition;
+  const pathControls = definition.pathControls === undefined ? undefined : normalizePathControls(definition.pathControls);
+  check(!pathControls || !composite, 'INVALID_PATH_CONTROLS', 'Path controls require a Draw definition');
+  check(typeof schema === 'function'
+    && (composite ? typeof definition.compose === 'function' && typeof definition.geometry === 'function' && !('prepare' in definition)
+      : typeof definition.prepare === 'function')
+    && (migrate === undefined || typeof migrate === 'function'),
     'INVALID_DEFINITION', 'Invalid callbacks for ' + type);
   const validate = (props: JsonValue): P => {
     try {
-      if (schema(props) === true) return props;
+      if (schema(props) === true) {
+        if (textSpansProperty !== undefined && textProperty !== undefined && isJsonObject(props) && props[textSpansProperty] !== undefined) {
+          normalizeTextSpans(props[textSpansProperty], smallText(props[textProperty]));
+        }
+        return props;
+      }
     } catch (error) {
       throw new CanvasError('INVALID_PROPS', type + ': ' + String(error));
     }
     throw new CanvasError('INVALID_PROPS', 'Invalid props for ' + type);
   };
-  const runPrepare = (props: JsonValue, context: PreparationContext) => {
+  const runPrepare = (props: JsonValue, context: PreparationContext): Prepared => {
     const values = validate(props);
     try {
-      return normalizePrepared(prepare(values, context));
+      if (!composite) {
+        const prepared = normalizePrepared(definition.prepare(values, context));
+        if (!pathControls) return prepared;
+        validatePathControlBindings(prepared, values, pathControls);
+        return Object.freeze({ ...prepared, pathControls });
+      }
+      const geometry = definition.geometry(values, context);
+      check(isObject(geometry), 'INVALID_COMPOSITE', 'Expected composite geometry');
+      const { draw, visualKeys, hits } = flattenCanvasVisuals(definition.compose(values, context));
+      check(hits.length <= 64, 'COMPOSITE_LIMIT', 'Canvas JSX hit region limit exceeded');
+      const visualHits = hits.map(({ visualKey, hit }) => {
+        const value = copyJson(hit);
+        check(isJsonObject(value) && (value.action === 'select' || (value.action === 'edit' && textProperty !== undefined)),
+          'INVALID_COMPOSITE', 'Invalid action for visual region ' + visualKey);
+        const bounds = rectangle(value.bounds);
+        check(bounds[2] > 0 && bounds[3] > 0, 'INVALID_COMPOSITE', 'Empty visual region ' + visualKey);
+        return Object.freeze({ visualKey, bounds, action: value.action });
+      });
+      const prepared = normalizePrepared({ ...geometry, draw });
+      return Object.freeze({ ...prepared, visualKeys: Object.freeze(visualKeys),
+        ...(visualHits.length ? { visualHits: Object.freeze(visualHits) } : {}) });
     } catch (error) {
       throw new CanvasError('PREPARE_FAILED', type + ': ' + String(error));
     }
@@ -147,8 +424,11 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
     check(isJsonObject(defaults) && typeof defaults[textProperty] === 'string',
       'INVALID_DEFINITION', 'Editable text property must be a string');
   }
+  if (composite || pathControls) runPrepare(defaults, Object.freeze({}));
   return {
-    version, defaults, prepare: runPrepare, textProperty,
+    version, defaults, prepare: runPrepare, textProperty, textSpansProperty,
+    ...(installRuntime && runtimeHit ? { runtimeHit } : {}),
+    ...(nativeInput ? { nativeInput } : {}),
     migrate: migrate && ((old, from) => {
       try {
         return validate(copyJson(migrate(old, from)));
@@ -174,12 +454,15 @@ export function endpoint(value: unknown): Endpoint {
 type ConnectorProps = JsonObject & { source: Endpoint; target: Endpoint; route: ConnectorRoute };
 
 export function connectorProps(props: JsonValue): {
-  source: Endpoint; target: Endpoint; route: ConnectorRoute; style: ConnectorStyle; label?: string;
+  source: Endpoint; target: Endpoint; route: ConnectorRoute; style: ConnectorStyle; label?: string; routeControls?: readonly Point[];
 } {
   check(isJsonObject(props), 'INVALID_CONNECTION', 'Expected connector props');
   const { route, style, label } = props;
-  check(route === 'straight' || route === 'bezier' || route === 'step' || route === 'smoothstep',
+  const custom = isCustomConnectorRouteKey(route);
+  check(route === 'straight' || route === 'bezier' || route === 'step' || route === 'smoothstep' || route === 'group-boundary' || custom,
     'INVALID_CONNECTION', 'Unsupported connector route');
+  check(props.routeControls === undefined || custom, 'INVALID_ROUTE_CONTROLS', 'Controls require a custom connector route');
+  const routeControls = props.routeControls === undefined ? undefined : normalizeConnectorControls(props.routeControls);
   check(style === undefined || isJsonObject(style), 'INVALID_CONNECTION', 'Invalid connector style');
   check(label === undefined || (typeof label === 'string' && label.length <= 4096),
     'INVALID_CONNECTION', 'Invalid connector label');
@@ -197,42 +480,225 @@ export function connectorProps(props: JsonValue): {
     ...(style?.arrowSize === undefined ? {} : { arrowSize: positive(style.arrowSize, 'connector arrow size') }),
   });
   return { source: endpoint(props.source), target: endpoint(props.target), route, style: stroke,
+    ...(routeControls ? { routeControls } : {}),
     ...(label === undefined ? {} : { label }) };
 }
 
 type SizeProps = JsonObject & { width: number; height: number };
-type RectProps = SizeProps & { fill: string };
-type TextProps = SizeProps & { label: string; color: string; size: number };
+type TextProps = SizeProps & { label: string; color: string; size: number; spans?: readonly TextSpan[] };
 type ImageProps = SizeProps & { assetId: string };
+type VideoProps = SizeProps & { assetId: string; posterAssetId?: string; label?: string };
+type AudioProps = SizeProps & { assetId: string; label?: string };
 const hasSize = (value: JsonValue): value is SizeProps => isJsonObject(value)
   && typeof value.width === 'number' && typeof value.height === 'number' && value.width > 0 && value.height > 0;
 const bounds = ({ width, height }: SizeProps): Rect => [0, 0, width, height];
 const noDraw: PreparedElement = Object.freeze({ bounds: null, draw: Object.freeze([]) });
 
+function containerDefinition(type: 'frame' | 'box', clipsByDefault: boolean): Definition {
+  return prepareDefinition<SizeProps>({
+    type, version: 1, defaults: { width: 320, height: 200, fill: '#33475f' },
+    schema: (props): props is SizeProps => hasSize(props)
+      && (props.clipsChildren === undefined || typeof props.clipsChildren === 'boolean'),
+    prepare: (props) => {
+      const rect = bounds(props);
+      const clipShape = props.clipPath === undefined ? undefined : shapeMask(props.clipPath);
+      const clip = props.clipsChildren ?? (clipShape !== undefined || clipsByDefault);
+      const draw: DrawInstruction[] = props.fill === undefined ? [] : [{ kind: 'rect', rect, fill: color(props.fill) }];
+      const clipping = clipShape && clip ? { clipShape } : clip ? { clip: rect } : {};
+      return { bounds: rect, draw, ...clipping, ...opacityField(props.opacity) };
+    },
+  });
+}
+
+const defaultFill = '#5371fe';
+const defaultStroke: JsonObject = { color: '#5371fe', width: 2 };
+
+function cornerRadii(value: unknown): readonly [number, number, number, number] {
+  if (value === undefined) return [0, 0, 0, 0];
+  const radius = (input: unknown) => {
+    check(typeof input === 'number' && input >= 0 && input <= 1_000_000, 'INVALID_DEFINITION', 'Invalid corner radius');
+    return input;
+  };
+  if (typeof value === 'number') {
+    const r = radius(value);
+    return [r, r, r, r];
+  }
+  check(Array.isArray(value) && value.length === 4, 'INVALID_DEFINITION', 'Expected four corner radii');
+  return [radius(value[0]), radius(value[1]), radius(value[2]), radius(value[3])];
+}
+
+function shapeDefinition(type: string, defaults: JsonObject, defaultPaint: JsonObject,
+  contours: (props: JsonObject) => unknown): Definition {
+  return prepareDefinition<JsonObject>({
+    type, version: 1, defaults, schema: isJsonObject,
+    prepare: (props) => {
+      const paint = props.fill === undefined && props.gradientFill === undefined && props.stroke === undefined
+        && props.imageFill === undefined ? defaultPaint : props;
+      const draw = normalizeShape({ contours: contours(props), fill: paint.fill, gradientFill: paint.gradientFill, imageFill: paint.imageFill,
+        stroke: paint.stroke, fillRule: props.fillRule, mask: props.mask, effects: props.effects });
+      return { bounds: shapeBounds(draw), draw: [draw], ...opacityField(props.opacity) };
+    },
+  });
+}
+
+function ellipticalContour(props: JsonObject, arc: boolean) {
+  const width = positive(props.width, 'ellipse width');
+  const height = positive(props.height, 'ellipse height');
+  if (!arc) return ellipseContour(width, height, 0, 360, 'chord');
+  const { startAngle = 0, sweepAngle, closure = 'open' } = props;
+  check(typeof startAngle === 'number' && Math.abs(startAngle) <= 1_000_000
+    && typeof sweepAngle === 'number' && Math.abs(sweepAngle) > 0 && Math.abs(sweepAngle) <= 360,
+  'INVALID_DEFINITION', 'Invalid arc angles in degrees');
+  check(closure === 'open' || closure === 'chord' || closure === 'pie', 'INVALID_DEFINITION', 'Invalid arc closure');
+  return ellipseContour(width, height, startAngle, sweepAngle, closure);
+}
+
+function polygonContour(points: readonly unknown[]) {
+  return { from: points[0], segments: points.slice(1).map((to) => ({ kind: 'line', to })), closed: true };
+}
+
+function starContour(props: JsonObject) {
+  const width = positive(props.width, 'star width');
+  const height = positive(props.height, 'star height');
+  const { tips = 5, innerRatio = 0.45, rotation = -90 } = props;
+  check(typeof tips === 'number' && Number.isInteger(tips) && tips >= 3 && tips <= 32,
+    'INVALID_DEFINITION', 'A star needs 3–32 tips');
+  check(typeof innerRatio === 'number' && innerRatio > 0 && innerRatio < 1, 'INVALID_DEFINITION', 'Invalid star inner ratio');
+  check(typeof rotation === 'number' && Math.abs(rotation) <= 1_000_000, 'INVALID_DEFINITION', 'Invalid star rotation');
+  return polygonContour(Array.from({ length: tips * 2 }, (_, index) => {
+    const angle = rotation * Math.PI / 180 + index * Math.PI / tips;
+    const radius = index % 2 ? innerRatio : 1;
+    return [width * (1 + Math.cos(angle) * radius) / 2, height * (1 + Math.sin(angle) * radius) / 2];
+  }));
+}
+
+function arrowContour(props: JsonObject) {
+  const from = point(props.from), to = point(props.to);
+  const { heads = 'target', shaftWidth = 8, headLength = 22, headWidth = 22 } = props;
+  check(heads === 'none' || heads === 'source' || heads === 'target' || heads === 'both',
+    'INVALID_DEFINITION', 'Invalid arrow heads');
+  const shaft = positive(shaftWidth, 'arrow shaft width') / 2;
+  const head = positive(headWidth, 'arrow head width') / 2;
+  check(head >= shaft, 'INVALID_DEFINITION', 'Arrow head must be at least as wide as the shaft');
+  const dx = to[0] - from[0], dy = to[1] - from[1];
+  const length = Math.hypot(dx, dy);
+  check(length > 0, 'INVALID_DEFINITION', 'Arrow endpoints must be distinct');
+  const unitX = dx / length, unitY = dy / length;
+  const inset = Math.min(positive(headLength, 'arrow head length'), length * (heads === 'both' ? 0.45 : 0.9));
+  const at = (distance: number, side: number): Point => [from[0] + unitX * distance - unitY * side, from[1] + unitY * distance + unitX * side];
+  const source = heads === 'source' || heads === 'both', target = heads === 'target' || heads === 'both';
+  const start = source ? inset : 0, finish = target ? length - inset : length;
+  return polygonContour([
+    at(start, -shaft), at(finish, -shaft), ...(target ? [at(finish, -head), to, at(finish, head)] : []),
+    at(finish, shaft), at(start, shaft), ...(source ? [at(start, head), from, at(start, -head)] : []),
+  ]);
+}
+
 export function builtInDefinitions(): Map<string, Definition> {
   return new Map([
     ['group', prepareDefinition<JsonObject>({
-      type: 'group', version: 1, defaults: {}, schema: isJsonObject, prepare: () => noDraw,
+      type: 'group', version: 1, defaults: {}, schema: isJsonObject,
+      prepare: (props) => props.opacity === undefined ? noDraw : { ...noDraw, ...opacityField(props.opacity) },
     })],
-    ['rect', prepareDefinition<RectProps>({
+    ['frame', containerDefinition('frame', true)],
+    ['box', containerDefinition('box', false)],
+    ['rect', prepareDefinition<SizeProps>({
       type: 'rect', version: 1, defaults: { width: 80, height: 60, fill: '#5371fe' },
-      schema: (props): props is RectProps => hasSize(props) && typeof props.fill === 'string',
-      prepare: (props) => ({ bounds: bounds(props), draw: [{ kind: 'rect', rect: bounds(props), fill: props.fill }] }),
+      schema: (props): props is SizeProps => hasSize(props)
+        && (typeof props.fill === 'string' || props.gradientFill !== undefined || props.stroke !== undefined || props.imageFill !== undefined),
+      prepare: (props) => {
+        const opacity = opacityField(props.opacity);
+        const rect = bounds(props);
+        if (props.cornerRadii === undefined && props.stroke === undefined && props.imageFill === undefined
+          && props.gradientFill === undefined && props.mask === undefined && props.effects === undefined) {
+          return { bounds: rect, draw: [{ kind: 'rect', rect, fill: color(props.fill) }], ...opacity };
+        }
+        const contour = roundedRectContour(rect[2], rect[3], cornerRadii(props.cornerRadii));
+        const draw = normalizeShape({ contours: [contour], fill: props.fill, gradientFill: props.gradientFill, imageFill: props.imageFill,
+          stroke: props.stroke, mask: props.mask, effects: props.effects });
+        return { bounds: shapeBounds(draw), draw: [draw], ...opacity };
+      },
     })],
+    ['ellipse', shapeDefinition('ellipse', { width: 80, height: 60 }, { fill: defaultFill },
+      (props) => [ellipticalContour(props, false)])],
+    ['arc', shapeDefinition('arc', { width: 80, height: 60, sweepAngle: 120 }, { stroke: defaultStroke },
+      (props) => [ellipticalContour(props, true)])],
+    ['line', shapeDefinition('line', { from: [0, 0], to: [80, 0] }, { stroke: defaultStroke },
+      ({ from, to, fill, gradientFill, imageFill }) => {
+        check(fill === undefined && gradientFill === undefined && imageFill === undefined, 'INVALID_DEFINITION', 'A line supports stroke paint');
+        return [{ from, segments: [{ kind: 'line', to }] }];
+      })],
+    ['path', shapeDefinition('path', { contours: [{ from: [0, 30], segments: [{ kind: 'quad', control: [40, -30], to: [80, 30] }] }] },
+      { stroke: defaultStroke }, ({ contours }) => contours)],
+    ['polygon', shapeDefinition('polygon', { points: [[0, 60], [40, 0], [80, 60]] }, { fill: defaultFill },
+      ({ points }) => {
+        check(Array.isArray(points) && points.length >= 3 && points.length <= 129,
+          'INVALID_DEFINITION', 'A polygon needs 3–129 points');
+        return [polygonContour(points)];
+      })],
+    ['star', shapeDefinition('star', { width: 96, height: 96 }, { fill: defaultFill }, (props) => [starContour(props)])],
+    ['pen', shapeDefinition('pen', { points: [[0, 0], [24, 12]] }, { stroke: defaultStroke }, ({ points, fill, gradientFill, imageFill }) => {
+      check(fill === undefined && gradientFill === undefined && imageFill === undefined, 'INVALID_DEFINITION', 'A pen supports stroke paint');
+      check(Array.isArray(points) && points.length >= 2 && points.length <= MAX_PEN_POINTS,
+        'INVALID_DEFINITION', 'A pen needs 2–128 points');
+      const path = penStroke(points.map((value: unknown) => point(value, 'pen point')));
+      check(path, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
+      return [path];
+    })],
+    ['arrow', shapeDefinition('arrow', { from: [0, 0], to: [80, 0] }, { fill: defaultFill }, (props) => [arrowContour(props)])],
     ['text', prepareDefinition<TextProps>({
       type: 'text', version: 1, defaults: { width: 120, height: 24, label: '', color: '#111111', size: 16 },
       textProperty: 'label',
+      textSpansProperty: 'spans',
       schema: (props): props is TextProps => hasSize(props) && typeof props.label === 'string'
         && typeof props.color === 'string' && typeof props.size === 'number',
-      prepare: (props) => ({
-        bounds: bounds(props), draw: [{ kind: 'text', at: [0, props.size], text: props.label, color: props.color, size: props.size }],
-        semantics: { label: props.label },
-      }),
+      prepare: (props) => {
+        const { paragraph, width, height, label, color, size, spans } = props;
+        check(paragraph === undefined || isJsonObject(paragraph), 'INVALID_DEFINITION', 'Expected paragraph styles');
+        return {
+          bounds: bounds(props), draw: [{ kind: 'text', text: label, color, size,
+            ...(paragraph === undefined && spans === undefined ? { at: [0, size] }
+              : { at: [0, 0], paragraph: normalizeParagraph({ ...paragraph, width, height }) }),
+            ...(spans?.length ? { spans } : {}) }],
+          semantics: { label }, ...opacityField(props.opacity),
+        };
+      },
     })],
     ['image', prepareDefinition<ImageProps>({
       type: 'image', version: 1, defaults: { width: 96, height: 96, assetId: 'unassigned' },
       schema: (props): props is ImageProps => hasSize(props) && typeof props.assetId === 'string',
-      prepare: (props) => ({ bounds: bounds(props), draw: [{ kind: 'image', rect: bounds(props), assetId: props.assetId }] }),
+      prepare: (props) => ({ bounds: bounds(props), draw: [{ kind: 'image', rect: bounds(props), ...imagePaint(props) }],
+        ...opacityField(props.opacity) }),
+    })],
+    ['video', prepareDefinition<VideoProps>({
+      type: 'video', version: 1, defaults: { width: 160, height: 90, assetId: 'unassigned', label: 'Video' },
+      schema: (props): props is VideoProps => hasSize(props) && typeof props.assetId === 'string'
+        && (props.posterAssetId === undefined || typeof props.posterAssetId === 'string')
+        && (props.label === undefined || typeof props.label === 'string'),
+      prepare: (props) => {
+        const rect = bounds(props);
+        const placeholder = color(props.placeholder ?? '#233247');
+        return {
+          bounds: rect,
+          draw: props.posterAssetId === undefined ? [{ kind: 'rect', rect, fill: placeholder }]
+            : [{ kind: 'image', rect, assetId: props.posterAssetId, fit: 'contain', placeholder }],
+          media: { kind: 'video', assetId: props.assetId },
+          semantics: { role: 'image', label: props.label ?? 'Video', actions: ['select'] },
+          ...opacityField(props.opacity),
+        };
+      },
+    })],
+    ['audio', prepareDefinition<AudioProps>({
+      type: 'audio', version: 1, defaults: { width: 160, height: 64, assetId: 'unassigned', label: 'Audio' },
+      schema: (props): props is AudioProps => hasSize(props) && typeof props.assetId === 'string'
+        && (props.label === undefined || typeof props.label === 'string'),
+      prepare: (props) => ({
+        bounds: bounds(props),
+        draw: [{ kind: 'rect', rect: bounds(props), fill: color(props.placeholder ?? '#233247') }],
+        media: { kind: 'audio', assetId: props.assetId, waveformColor: color(props.waveformColor ?? '#65e2b5') },
+        semantics: { label: props.label ?? 'Audio', actions: ['select'] },
+        ...opacityField(props.opacity),
+      }),
     })],
     ['connector', prepareDefinition<ConnectorProps>({
       type: 'connector', version: 1, defaults: { source: { point: [0, 0] }, target: { point: [1, 1] }, route: 'straight' },

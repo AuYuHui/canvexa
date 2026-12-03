@@ -1,0 +1,11 @@
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"zoom-in","pose":{"x":-47.428571428571445,"y":-31.125,"zoom":0.7410714285714286},"documentRevision":1}}
+{"processId":3261,"tag":"Canvexa native screen","payload":{"event":"open","routeEpoch":1,"elementId":"source","documentGeneration":2,"elementGeneration":7,"componentKey":"example.card.label-editor","adapterKey":"example.card.label-input","regionKey":"card-label"}}
+{"processId":3261,"tag":"Canvexa native screen","payload":{"event":"layout","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}}
+{"processId":3261,"tag":"Canvexa native screen","payload":{"event":"cancel","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}}
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"zoom-out","pose":{"x":0,"y":1.4210854715202004e-14,"zoom":0.5928571428571429},"documentRevision":1}}
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"fit-selection","pose":{"x":-170.92857142857144,"y":-244.09821428571428,"zoom":2.6517857142857144},"documentRevision":1}}
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"fit-all","pose":{"x":-39.584827888278,"y":-8.267803687279098,"zoom":0.7099882550121877},"documentRevision":4}}
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"fit-all","pose":{"x":-39.584827888278,"y":-8.267803687279098,"zoom":0.7099882550121877},"documentRevision":4}}
+{"processId":3261,"tag":"Canvexa widgets","payload":{"action":"fit-selection","pose":{"x":-202.54761859348844,"y":-264.65067018781394,"zoom":2.6517857142857144},"documentRevision":4}}
+{"processId":3261,"tag":"Canvexa UI hit","payload":{"event":"stall-start","now":1796239361125}}
+{"processId":3261,"tag":"Canvexa UI hit","payload":{"event":"stall-end","now":1796239368125}}

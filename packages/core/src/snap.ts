@@ -1,0 +1,202 @@
+import type { Point, Rect } from './types.js';
+
+export interface SnapEdges {
+  readonly x: readonly number[];
+  readonly y: readonly number[];
+}
+
+export interface CanvasSnap {
+  readonly edges: SnapEdges;
+  readonly gridSpacing?: number;
+  readonly smart?: readonly [SmartSnapAxis, SmartSnapAxis];
+}
+
+export interface SnapMatch {
+  readonly position: number;
+  readonly correction: number;
+}
+
+interface SnapTargets {
+  readonly positions: readonly number[];
+  readonly bounds: readonly Rect[];
+}
+
+interface SmartSnapAxis {
+  readonly starts: SnapTargets;
+  readonly centers: SnapTargets;
+  readonly ends: SnapTargets;
+}
+
+export interface SnapGuideSegment {
+  readonly kind: 'alignment' | 'spacing';
+  readonly start: Point;
+  readonly end: Point;
+}
+
+export const SNAP_TOLERANCE_DP = 6;
+
+/** Index the two outer edges on each axis once, before sampling a gesture. */
+export function createSnapEdges(bounds: readonly Rect[]): SnapEdges {
+  'worklet';
+  const x = new Set<number>();
+  const y = new Set<number>();
+  for (const [left, top, width, height] of bounds) {
+    x.add(left);
+    x.add(left + width);
+    y.add(top);
+    y.add(top + height);
+  }
+  return { x: [...x].sort((a, b) => a - b), y: [...y].sort((a, b) => a - b) };
+}
+
+function lowerBound(sorted: readonly number[], value: number, includeEqual = false): number {
+  'worklet';
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (sorted[middle] < value || (includeEqual && sorted[middle] === value)) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function indexTargets(bounds: readonly Rect[], axis: 0 | 1, anchor: number): SnapTargets {
+  'worklet';
+  const sorted = bounds.map((box) => ({ box, position: box[axis] + box[axis + 2] * anchor }));
+  const cross = axis === 0 ? 1 : 0;
+  sorted.sort((a, b) => a.position - b.position || a.box[cross] - b.box[cross]);
+  return { positions: sorted.map(({ position }) => position), bounds: sorted.map(({ box }) => box) };
+}
+
+export function createSmartSnap(bounds: readonly Rect[], gridSpacing?: number): CanvasSnap {
+  'worklet';
+  const x = { starts: indexTargets(bounds, 0, 0), centers: indexTargets(bounds, 0, 0.5), ends: indexTargets(bounds, 0, 1) };
+  const y = { starts: indexTargets(bounds, 1, 0), centers: indexTargets(bounds, 1, 0.5), ends: indexTargets(bounds, 1, 1) };
+  return { edges: createSnapEdges(bounds), gridSpacing, smart: [x, y] };
+}
+
+/** Find the smallest correction within the screen-space tolerance. Edges win grid ties. */
+export function snapAxis(
+  positions: readonly number[], sortedEdges: readonly number[], zoom: number, gridSpacing?: number,
+): SnapMatch | null {
+  'worklet';
+  if (!Number.isFinite(zoom) || zoom <= 0) return null;
+  const tolerance = SNAP_TOLERANCE_DP / zoom;
+  const useGrid = gridSpacing !== undefined && Number.isFinite(gridSpacing) && gridSpacing > 0;
+  let best: SnapMatch | null = null;
+  let bestDistance = tolerance;
+  let bestIsEdge = false;
+  for (const raw of positions) {
+    if (!Number.isFinite(raw)) continue;
+    const index = lowerBound(sortedEdges, raw);
+    const grid = useGrid ? Math.round(raw / gridSpacing) * gridSpacing : undefined;
+    const candidates = [sortedEdges[index - 1], sortedEdges[index], grid];
+    for (let i = 0; i < candidates.length; i += 1) {
+      const position = candidates[i];
+      if (position === undefined || !Number.isFinite(position)) continue;
+      const correction = position - raw;
+      const distance = Math.abs(correction);
+      const isEdge = i < 2;
+      if (distance > bestDistance) continue;
+      if (best && distance === bestDistance && (bestIsEdge !== isEdge ? bestIsEdge : best.position <= position)) continue;
+      best = { position, correction };
+      bestDistance = distance;
+      bestIsEdge = isEdge;
+    }
+  }
+  return best;
+}
+
+interface SmartMatch extends SnapMatch {
+  readonly reference?: Rect;
+  readonly pair?: readonly [Rect, Rect];
+}
+
+function targetAt(targets: SnapTargets, position: number): Rect | undefined {
+  'worklet';
+  const index = lowerBound(targets.positions, position);
+  return targets.positions[index] === position ? targets.bounds[index] : undefined;
+}
+
+const neighborLimit = 12;
+
+function nearestSpacingPeer(targets: SnapTargets, boundary: number, direction: -1 | 1, cross: 0 | 1, box: Rect): Rect | undefined {
+  'worklet';
+  const first = lowerBound(targets.positions, boundary, direction < 0) + (direction < 0 ? -1 : 0);
+  for (let tried = 0; tried < neighborLimit; tried += 1) {
+    const peer = targets.bounds[first + tried * direction];
+    if (!peer) break;
+    if (peer[cross] < box[cross] + box[cross + 2] && box[cross] < peer[cross] + peer[cross + 2]) return peer;
+  }
+  return undefined;
+}
+
+function smarterAxis(box: Rect, axis: 0 | 1, zoom: number, snap: CanvasSnap, targets: SmartSnapAxis): SmartMatch | null {
+  'worklet';
+  const cross = axis === 0 ? 1 : 0;
+  const start = box[axis], size = box[axis + 2], end = start + size;
+  const edge = snapAxis([start, end], axis === 0 ? snap.edges.x : snap.edges.y, zoom, snap.gridSpacing);
+  let best: SmartMatch | null = edge && { ...edge, reference: targetAt(targets.starts, edge.position) ?? targetAt(targets.ends, edge.position) };
+  const center = snapAxis([start + size / 2], targets.centers.positions, zoom);
+  if (center && (!best || Math.abs(center.correction) < Math.abs(best.correction))) {
+    best = { ...center, reference: targetAt(targets.centers, center.position) };
+  }
+  const tolerance = SNAP_TOLERANCE_DP / zoom;
+  const before = nearestSpacingPeer(targets.ends, start + tolerance, -1, cross, box);
+  const after = nearestSpacingPeer(targets.starts, end - tolerance, 1, cross, box);
+  if (!before || !after || before === after || size <= 0) return best;
+  const lower = before[axis] + before[axis + 2];
+  const gap = (after[axis] - lower - size) / 2;
+  const position = lower + gap;
+  const correction = position - start;
+  const sharedLane = Math.max(box[cross], before[cross], after[cross]) <
+    Math.min(box[cross] + box[cross + 2], before[cross] + before[cross + 2], after[cross] + after[cross + 2]);
+  if (gap > 0 && sharedLane && Math.abs(correction) <= tolerance && (!best || Math.abs(correction) < Math.abs(best.correction))) {
+    return { position, correction, pair: [before, after] };
+  }
+  return best;
+}
+
+function smartSegments(match: SmartMatch, axis: 0 | 1, box: Rect): readonly SnapGuideSegment[] {
+  'worklet';
+  const cross = axis === 0 ? 1 : 0;
+  if (match.reference) {
+    const start = Math.min(box[cross], match.reference[cross]);
+    const end = Math.max(box[cross] + box[cross + 2], match.reference[cross] + match.reference[cross + 2]);
+    return [{ kind: 'alignment', start: axis === 0 ? [match.position, start] : [start, match.position],
+      end: axis === 0 ? [match.position, end] : [end, match.position] }];
+  }
+  if (!match.pair) return [];
+  const [before, after] = match.pair;
+  const laneStart = Math.max(box[cross], before[cross], after[cross]);
+  const laneEnd = Math.min(box[cross] + box[cross + 2], before[cross] + before[cross + 2], after[cross] + after[cross + 2]);
+  const coordinate = laneStart + (laneEnd - laneStart) * 2 / 3;
+  const start = before[axis] + before[axis + 2];
+  const near = box[axis], far = box[axis] + box[axis + 2], end = after[axis];
+  return axis === 0
+    ? [{ kind: 'spacing', start: [start, coordinate], end: [near, coordinate] },
+      { kind: 'spacing', start: [far, coordinate], end: [end, coordinate] }]
+    : [{ kind: 'spacing', start: [coordinate, start], end: [coordinate, near] },
+      { kind: 'spacing', start: [coordinate, far], end: [coordinate, end] }];
+}
+
+/** Find alignment and a centered gap using indexed peers from the same gesture baseline. */
+export function solveSmartSnap(box: Rect, zoom: number, snap: CanvasSnap): {
+  readonly correction: Point;
+  readonly guides?: readonly [number | null, number | null];
+  readonly guideSegments?: readonly SnapGuideSegment[];
+} {
+  'worklet';
+  if (!snap.smart || !Number.isFinite(zoom) || zoom <= 0) return { correction: [0, 0] };
+  const x = smarterAxis(box, 0, zoom, snap, snap.smart[0]);
+  const y = smarterAxis(box, 1, zoom, snap, snap.smart[1]);
+  const correction: Point = [x?.correction ?? 0, y?.correction ?? 0];
+  const moved: Rect = [box[0] + correction[0], box[1] + correction[1], box[2], box[3]];
+  const xSegments = x ? smartSegments(x, 0, moved) : [];
+  const ySegments = y ? smartSegments(y, 1, moved) : [];
+  const gridX = xSegments.length ? null : x?.position ?? null;
+  const gridY = ySegments.length ? null : y?.position ?? null;
+  return { correction, ...(gridX !== null || gridY !== null ? { guides: [gridX, gridY] } : {}),
+    ...(xSegments.length || ySegments.length ? { guideSegments: [...xSegments, ...ySegments] } : {}) };
+}

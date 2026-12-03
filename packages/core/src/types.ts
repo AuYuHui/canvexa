@@ -12,6 +12,33 @@ export interface TransformData {
   readonly pivot?: Point;
 }
 
+export interface LayoutAxis {
+  readonly anchor: 'absolute' | 'start' | 'center' | 'end';
+  readonly offset?: number;
+}
+
+export type LayoutAlignment = 'start' | 'center' | 'end';
+
+export type ContainerFlow = {
+  readonly padding?: number | readonly [top: number, right: number, bottom: number, left: number];
+  readonly gap?: number | Point;
+  readonly autoSize?: 'width' | 'height' | 'both';
+  readonly align?: LayoutAlignment;
+  readonly drag?: 'offset' | 'fixed';
+} & (
+  | { readonly mode: 'flex' | 'wrap'; readonly direction?: 'row' | 'column';
+      readonly justify?: LayoutAlignment | 'space-between' }
+  | { readonly mode: 'grid'; readonly columns: number }
+);
+
+/** Item placement and an optional flow for its children are both author rules. */
+export interface ElementLayout {
+  readonly x?: LayoutAxis;
+  readonly y?: LayoutAxis;
+  readonly placement?: 'absolute';
+  readonly flow?: ContainerFlow;
+}
+
 export interface ElementRecord {
   readonly id: string;
   readonly type: string;
@@ -19,6 +46,10 @@ export interface ElementRecord {
   readonly parentId: string | null;
   readonly order: string;
   readonly transform: TransformData;
+  readonly layout?: ElementLayout;
+  readonly animation?: import('./transform-timeline.js').TransformTimeline;
+  readonly locked?: true;
+  readonly collapsed?: true;
   readonly props: JsonValue;
 }
 
@@ -26,7 +57,9 @@ export interface AssetRecord {
   readonly id: string;
   readonly contentId: string;
   readonly uri: string;
+  readonly thumbnailUri?: string;
   readonly version: number;
+  readonly audioWaveform?: readonly import('./audio-waveform.js').CanvasAudioPeak[];
 }
 
 export interface CanvasDocument {
@@ -37,9 +70,14 @@ export interface CanvasDocument {
   readonly assets: Readonly<Record<string, AssetRecord>>;
 }
 
+export interface CanvasDocumentSnapshot {
+  readonly document: CanvasDocument;
+  readonly documentGeneration: number;
+}
+
 export type Rect = readonly [x: number, y: number, width: number, height: number];
 
-export type ConnectorRoute = 'straight' | 'bezier' | 'step' | 'smoothstep';
+export type ConnectorRoute = import('./connector-route.js').BuiltinConnectorRoute | import('./connector-route.js').CustomConnectorRouteKey;
 
 export interface ConnectorAnchor {
   readonly position: Point;
@@ -56,6 +94,7 @@ export type ConnectorStyle = {
 
 export interface ConnectorOptions {
   readonly route?: ConnectorRoute;
+  readonly routeControls?: readonly Point[];
   readonly style?: Partial<ConnectorStyle>;
   readonly label?: string;
 }
@@ -74,12 +113,57 @@ export interface ShapeContour extends StrokePath {
   readonly closed?: boolean;
 }
 
+export interface ShapeStroke {
+  readonly color: string;
+  readonly width: number;
+  readonly alignment?: 'center' | 'inside' | 'outside';
+  readonly cap?: 'butt' | 'round' | 'square';
+  readonly join?: 'miter' | 'round' | 'bevel';
+  readonly miterLimit?: number;
+  readonly dash?: readonly number[];
+  readonly dashOffset?: number;
+}
+
+export interface ImagePaint {
+  readonly assetId: string;
+  readonly fit?: 'stretch' | 'contain' | 'cover';
+  readonly crop?: Rect;
+  readonly placeholder?: string;
+}
+
+export interface ShapeGradientStop {
+  readonly offset: number;
+  readonly color: string;
+}
+
+export type ShapeGradient = { readonly stops: readonly ShapeGradientStop[]; readonly matrix?: Matrix2D } & (
+  | { readonly kind: 'linear'; readonly from: Point; readonly to: Point }
+  | { readonly kind: 'radial'; readonly center: Point; readonly radius: number }
+);
+
+export interface ShapeMask {
+  readonly contours: readonly ShapeContour[];
+  readonly fillRule: 'nonzero' | 'evenodd';
+}
+
+export interface ShapeEffects {
+  readonly blur?: number;
+  readonly shadow?: { readonly offset: Point; readonly sigma: number; readonly color: string };
+  readonly filter?: 'grayscale' | 'invert';
+  readonly blend?: 'multiply' | 'screen';
+}
+
 export interface ShapeDraw {
   readonly kind: 'shape';
   readonly contours: readonly ShapeContour[];
   readonly fillRule: 'nonzero' | 'evenodd';
   readonly fill?: string;
-  readonly stroke?: { readonly color: string; readonly width: number };
+  readonly gradientFill?: ShapeGradient;
+  readonly imageFill?: ImagePaint;
+  readonly stroke?: ShapeStroke;
+  readonly strokeContours?: readonly ShapeContour[];
+  readonly mask?: ShapeMask;
+  readonly effects?: ShapeEffects;
 }
 
 export type Arrowhead = readonly [left: Point, tip: Point, right: Point];
@@ -89,11 +173,41 @@ export interface ConnectorDecorations {
   readonly arrows: readonly Arrowhead[];
 }
 
+export interface TextParagraphStyle {
+  readonly fontFamilies?: readonly string[];
+  readonly fontWeight?: number;
+  readonly lineHeight?: number;
+  readonly align?: 'left' | 'center' | 'right' | 'start' | 'end';
+  readonly direction?: 'ltr' | 'rtl';
+  readonly maxLines?: number;
+}
+
+export interface TextParagraph extends TextParagraphStyle {
+  readonly width: number;
+  readonly height: number;
+}
+
+export type TextSpanStyle = {
+  readonly color?: string;
+  readonly size?: number;
+  readonly fontFamilies?: readonly string[];
+  readonly fontWeight?: number;
+  readonly fontSlant?: 'normal' | 'italic';
+  readonly decoration?: 'none' | 'underline' | 'line-through';
+};
+
+/** Half-open UTF-16 offsets in the element's text. */
+export type TextSpan = {
+  readonly start: number;
+  readonly end: number;
+  readonly style: TextSpanStyle;
+};
+
 export type DrawInstruction =
   | { readonly kind: 'rect'; readonly rect: Rect; readonly fill: string }
   | { readonly kind: 'text'; readonly at: Point; readonly text: string; readonly color: string;
-    readonly size: number; readonly maxWidth?: number }
-  | { readonly kind: 'image'; readonly rect: Rect; readonly assetId: string }
+    readonly size: number; readonly maxWidth?: number; readonly paragraph?: TextParagraph; readonly spans?: readonly TextSpan[] }
+  | ({ readonly kind: 'image'; readonly rect: Rect } & ImagePaint)
   | { readonly kind: 'line'; readonly from: Point; readonly to: Point; readonly color: string; readonly width: number }
   | ({ readonly kind: 'path'; readonly color: string; readonly width: number } & StrokePath)
   | ShapeDraw;
@@ -106,11 +220,37 @@ export interface PortDefinition extends ConnectorAnchor {
 
 export type Endpoint = { readonly elementId: string; readonly portId: string } | { readonly point: Point };
 
+export type CanvasSemanticAction = 'select' | 'edit';
+export type CanvasSemanticRole = 'button' | 'image' | 'text' | 'header';
+
+export interface ElementSemantics {
+  readonly label: string;
+  readonly role?: CanvasSemanticRole;
+  readonly state?: { readonly disabled?: boolean; readonly checked?: boolean | 'mixed'; readonly expanded?: boolean };
+  readonly actions?: readonly CanvasSemanticAction[];
+  readonly readingOrder?: number;
+  readonly relatedIds?: readonly string[];
+}
+
+export interface CompositeHit {
+  readonly bounds: Rect;
+  readonly action: 'select' | 'edit';
+}
+
+export interface CompositeHitRegion extends CompositeHit {
+  readonly visualKey: string;
+}
+
 export interface PreparedElement {
   readonly bounds: Rect | null;
   readonly draw: readonly DrawInstruction[];
+  readonly clip?: Rect;
+  readonly clipShape?: ShapeMask;
+  readonly opacity?: number;
   readonly ports?: readonly PortDefinition[];
-  readonly semantics?: { readonly label: string };
+  readonly semantics?: ElementSemantics;
+  readonly media?: { readonly kind: 'video'; readonly assetId: string }
+    | { readonly kind: 'audio'; readonly assetId: string; readonly waveformColor: string };
 }
 
 export interface ElementDefinition<P extends JsonValue> {
@@ -121,6 +261,16 @@ export interface ElementDefinition<P extends JsonValue> {
   readonly prepare: (props: P, context: PreparationContext) => PreparedElement;
   readonly migrate?: (props: JsonValue, fromVersion: number) => P;
   readonly textProperty?: string;
+  readonly textSpansProperty?: string;
+  readonly runtimeHit?: import('./definition-install.js').RuntimeHitDescriptor;
+  readonly nativeInput?: import('./native-input.js').NativeInputDescriptor;
+  readonly pathControls?: readonly import('./path-edit.js').PathControlDefinition[];
+}
+
+export interface CompositeElementDefinition<P extends JsonValue> extends Omit<ElementDefinition<P>, 'prepare'> {
+  readonly pathControls?: never;
+  readonly geometry: (props: P, context: PreparationContext) => Omit<PreparedElement, 'draw'>;
+  readonly compose: (props: P, context: PreparationContext) => import('./jsx-runtime.js').CanvasChild;
 }
 
 export type ElementMeasurement = readonly [width: number, height: number];
@@ -141,10 +291,14 @@ export interface SceneStamp {
 export interface SceneElement extends PreparedElement {
   readonly id: string;
   readonly parentId: string | null;
+  readonly runtimeHit?: import('./definition-install.js').RuntimeHitDescriptor;
+  readonly nativeInput?: import('./native-input.js').NativeInputDescriptor;
+  readonly pathControls?: readonly import('./path-edit.js').PathControlDefinition[];
   readonly connection?: {
     readonly source: Endpoint;
     readonly target: Endpoint;
     readonly route: ConnectorRoute;
+    readonly routePlan?: import('./connector-route.js').ConnectorRoutePlan;
     readonly style: ConnectorStyle;
     readonly label?: string;
     readonly decorations?: ConnectorDecorations;
@@ -152,7 +306,18 @@ export interface SceneElement extends PreparedElement {
   };
   readonly elementGeneration: number;
   readonly worldMatrix: Matrix2D;
+  readonly layoutMatrix?: Matrix2D;
+  readonly layoutDragDisabled?: true;
   readonly worldBounds: Rect | null;
+  readonly visualKeys?: readonly string[];
+  readonly visualHits?: readonly CompositeHitRegion[];
+  readonly worldClipBounds?: Rect;
+  readonly clipChain?: readonly string[];
+  readonly effectiveOpacity?: number;
+  readonly collapsed?: true;
+  readonly hiddenByCollapse?: true;
+  readonly locked?: true;
+  readonly hasLockedDescendant?: true;
   readonly ports: readonly PortDefinition[];
   readonly textEditable: boolean;
   readonly status: 'ready' | 'unknown' | 'waiting-for-port';
@@ -162,6 +327,8 @@ export interface SceneSnapshot {
   readonly stamp: SceneStamp;
   readonly elements: Readonly<Record<string, SceneElement>>;
   readonly order: readonly string[];
+  readonly imageAssetIds?: readonly string[];
+  readonly runtimeHits?: readonly import('./definition-install.js').RuntimeHitDescriptor[];
 }
 
 export interface CameraPose {
@@ -176,15 +343,41 @@ export interface ElementInput {
   readonly parentId?: string | null;
   readonly order?: string;
   readonly transform?: TransformData;
+  readonly layout?: ElementLayout;
+  readonly animation?: import('./transform-timeline.js').TransformTimeline;
+  readonly locked?: boolean;
+  readonly collapsed?: boolean;
   readonly props?: JsonValue;
+}
+
+export interface DuplicateResult {
+  readonly roots: readonly string[];
+  readonly ids: Readonly<Record<string, string>>;
 }
 
 export interface Transaction {
   create(element: ElementInput): void;
   setProps(id: string, props: JsonValue): void;
   setTransform(id: string, transform: TransformData): void;
+  setLayout(id: string, layout?: ElementLayout): void;
+  setAnimation(id: string, animation?: import('./transform-timeline.js').TransformTimeline): void;
+  /** Hide or reveal a Frame, Box or Group's descendants and their attached connectors. */
+  setCollapsed(id: string, collapsed: boolean): void;
+  /** Bake the current item placement and any direct flow managed by this element. */
+  applyLayout(id: string): void;
+  /** Applies one world-space affine operation around an optional common pivot. */
+  transformSelection(elementIds: readonly string[], matrix: Matrix2D, pivot?: Point): void;
+  setLocked(elementIds: string | readonly string[], locked: boolean): void;
   reparent(id: string, parentId: string | null, order?: string): void;
+  /** Inserts an identity Group at the frontmost selected sibling's position. */
+  group(id: string, elementIds: readonly string[]): void;
+  /** Removes a plain Group and returns its children in stacking order. */
+  ungroup(id: string): readonly string[];
+  /** Duplicates selected subtrees and their internal connectors, with an optional world-space offset. */
+  duplicate(elementIds: readonly string[], worldOffset?: Point): DuplicateResult;
   remove(id: string): void;
+  /** Removes the selected subtrees and connectors attached to their deleted elements. */
+  removeMany(elementIds: readonly string[]): void;
   connect(id: string, source: Endpoint, target: Endpoint, order?: string, options?: ConnectorOptions): void;
   reconnect(id: string, side: 'source' | 'target', next: Endpoint): void;
   putAsset(asset: AssetRecord): void;
@@ -222,6 +415,23 @@ export interface TransformCommand {
 
 export type ConnectorSide = 'source' | 'target';
 
+export interface ConnectPort {
+  readonly endpoint: Extract<Endpoint, { readonly elementId: string }>;
+  readonly elementGeneration: number;
+}
+
+export interface ConnectCommand {
+  readonly originId: string;
+  readonly sequence: number;
+  readonly base: SceneStamp;
+  readonly connectorId: string;
+  readonly source: ConnectPort;
+  readonly target: ConnectPort;
+}
+
+export type ConnectConstraint = (source: ConnectPort['endpoint'], target: ConnectPort['endpoint'],
+  document: CanvasDocument) => boolean;
+
 export interface ReconnectCommand {
   readonly originId: string;
   readonly sequence: number;
@@ -243,6 +453,12 @@ export type TransformReceipt = CommandIdentity & { readonly commandId: string } 
   | { readonly status: 'rejected'; readonly reason: string }
 );
 
+export type ConnectReceipt = CommandIdentity & { readonly kind: 'connect'; readonly commandId: string } & (
+  | { readonly status: 'accepted'; readonly stamp: SceneStamp; readonly connectorId: string;
+    readonly elementGeneration: number; readonly source: ConnectPort['endpoint']; readonly target: ConnectPort['endpoint'] }
+  | { readonly status: 'rejected'; readonly reason: string }
+);
+
 export type ReconnectReceipt = CommandIdentity & { readonly kind: 'reconnect'; readonly commandId: string } & (
   | { readonly status: 'accepted'; readonly stamp: SceneStamp; readonly connectorId: string;
     readonly elementGeneration: number; readonly side: ConnectorSide; readonly endpoint: Endpoint }
@@ -253,6 +469,10 @@ export interface ScenePublication {
   readonly scene: SceneSnapshot;
   readonly coverage: readonly {
     readonly receipt: Extract<TransformReceipt, { status: 'accepted' | 'rebased' }>;
+    readonly disposition: 'incorporated' | 'superseded';
+  }[];
+  readonly connectCoverage?: readonly {
+    readonly receipt: Extract<ConnectReceipt, { status: 'accepted' }>;
     readonly disposition: 'incorporated' | 'superseded';
   }[];
   readonly reconnectCoverage?: readonly {

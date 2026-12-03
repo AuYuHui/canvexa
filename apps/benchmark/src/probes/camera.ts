@@ -26,6 +26,7 @@ export interface Frame {
   measuring: boolean;
   ink: SkPath;
   inkRevision: number;
+  grid?: { readonly worldSpacing: number; readonly pixelRatio: number };
   sdkContent?: SdkRenderFrame;
 }
 

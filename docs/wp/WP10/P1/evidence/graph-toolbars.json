@@ -1,0 +1,563 @@
+{
+  "scope": "WP09.P1 / WP10.P1 contextual node and edge toolbars on independent packed-SDK Release apps",
+  "checks": {
+    "tests": 239,
+    "testFiles": 45,
+    "sdkTypecheck": true,
+    "consumerTypecheck": true,
+    "lint": true
+  },
+  "archives": [
+    {
+      "file": "canvexa-core-0.0.0.tgz",
+      "bytes": 106547,
+      "sha256": "0da5e91584f31df3e1b9ec18c7421bc0985bc191ea0faa245dfb49276779a656"
+    },
+    {
+      "file": "canvexa-example-card-0.0.0.tgz",
+      "bytes": 4623,
+      "sha256": "cecfd99c8b2012809bc3045f2fe40238e83616f066a3a3bd97025ed3bd31f823"
+    },
+    {
+      "file": "canvexa-react-native-0.0.0.tgz",
+      "bytes": 51407,
+      "sha256": "219be20d5999dc1555b3ff532877e0172dcf60f9cb2c65a072c779cf9eaeeb22"
+    }
+  ],
+  "consumerSource": [
+    {
+      "file": "consumer-app.tsx",
+      "bytes": 12355,
+      "sha256": "1810d0ef434d5a2bb9e80b1bc6760e51da90097c390c74faeb491660d851de5c"
+    },
+    {
+      "file": "use-consumer-canvas.ts",
+      "bytes": 54826,
+      "sha256": "1a9e61231911674b6750dcfb1797e5877e657fd966aa95acfb8015f28da71c9f"
+    }
+  ],
+  "profile": {
+    "viewportWorld": [
+      640,
+      420
+    ],
+    "rectUnit": {
+      "ios": "dp",
+      "android": "physical px"
+    },
+    "screenshotClock": "device wall clock"
+  },
+  "platform": {
+    "ios": {
+      "runtime": "iPhone 18 Pro Max simulator, iOS 27.0",
+      "build": {
+        "file": "main.jsbundle",
+        "bytes": 4174803,
+        "sha256": "69ed9431da3d9367113d370b9e1a5404f5c3ff07cd037a9cbafd345fe78dbf7c"
+      },
+      "events": {
+        "file": "ios-graph-toolbar-events.jsonl",
+        "bytes": 3968,
+        "sha256": "0589c9a462b88c29cb2344c47eeb118f0f846bcc5faae2b4d2906bba3a7bf871"
+      },
+      "observedUi": {
+        "nodeStage": {
+          "y": 504.3333435058594,
+          "x": 16,
+          "width": 408,
+          "height": 267.6666564941406
+        },
+        "initial": "Revision 1 \u00b7 Registry 4 \u00b7 ready",
+        "nodeInitialRect": {
+          "y": 523.7333431243896,
+          "x": 24,
+          "width": 284.6666564941406,
+          "height": 44
+        },
+        "nodeInitialButton": {
+          "y": 523.7333431243896,
+          "x": 24,
+          "width": 44,
+          "height": 44
+        },
+        "previewCapturedAt": 1796255420675,
+        "nodePreviewRect": {
+          "y": 539.7333450317383,
+          "x": 24,
+          "width": 284.6666564941406,
+          "height": 44
+        },
+        "nodeDragRevision": "Revision 2 \u00b7 Registry 4 \u00b7 ready",
+        "nodeCommittedRect": {
+          "y": 539.7333450317383,
+          "x": 24,
+          "width": 284.6666564941406,
+          "height": 44
+        },
+        "nodeUndo": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "offscreenRevision": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeReturnedRect": {
+          "y": 523.7333431243896,
+          "x": 24,
+          "width": 284.6666564941406,
+          "height": 44
+        },
+        "labelCancel": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeFitRevision": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeFitRect": {
+          "y": 720.0833435058594,
+          "x": 77.66667175292969,
+          "width": 284.6666564941406,
+          "height": 44
+        },
+        "nodeFitButton": {
+          "y": 720.0833435058594,
+          "x": 77.66667175292969,
+          "width": 44,
+          "height": 44
+        },
+        "nodeDuplicated": "Revision 4 \u00b7 Registry 4 \u00b7 ready",
+        "nodeDeleted": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeStage": {
+          "y": 504.3333435058594,
+          "x": 16,
+          "width": 408,
+          "height": 267.6666564941406
+        },
+        "edgeStraightRect": {
+          "y": 584.2958450317383,
+          "x": 86.6500015258789,
+          "width": 231,
+          "height": 44
+        },
+        "edgeStraightButton": {
+          "y": 584.2958450317383,
+          "x": 86.6500015258789,
+          "width": 44,
+          "height": 44
+        },
+        "edgeCustom": "Revision 2 \u00b7 Registry 4 \u00b7 ready",
+        "edgeCustomRect": {
+          "y": 545.1003189086914,
+          "x": 114.6027603149414,
+          "width": 231,
+          "height": 44
+        },
+        "edgePointMoved": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "edgeEditedRect": {
+          "y": 555.6716728210449,
+          "x": 116.1367416381836,
+          "width": 231,
+          "height": 44
+        },
+        "edgeDeleted": "Revision 4 \u00b7 Registry 4 \u00b7 ready",
+        "edgeUndo": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeRestoredRect": {
+          "y": 555.6716728210449,
+          "x": 116.1367416381836,
+          "width": 231,
+          "height": 44
+        },
+        "edgeFit": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeFitButton": {
+          "y": 572.1059799194336,
+          "x": 180.83538818359375,
+          "width": 44,
+          "height": 44
+        }
+      },
+      "measurements": {
+        "densityForRects": 1,
+        "buttonSizeInDp": [
+          44.0,
+          44.0
+        ],
+        "nodeDragYChange": 16.000001907348633,
+        "edgeStraightToCustomYChange": -39.195526123046875
+      },
+      "cameraFits": [
+        {
+          "channel": "widgets",
+          "action": "fit-selection",
+          "pose": {
+            "x": -187,
+            "y": -265.75,
+            "zoom": 2.875
+          },
+          "documentRevision": 3
+        },
+        {
+          "channel": "widgets",
+          "action": "fit-selection",
+          "pose": {
+            "x": -277.90579710144925,
+            "y": -207.75,
+            "zoom": 1.6503623188405796
+          },
+          "documentRevision": 5
+        }
+      ],
+      "routeControlCommit": {
+        "channel": "route",
+        "event": "control-committed",
+        "index": 0,
+        "world": [
+          317.5466666666667,
+          154.63294117647058
+        ],
+        "controls": [
+          [
+            0.4537489812550938,
+            -0.2504180449685987
+          ],
+          [
+            0.72,
+            -0.33
+          ]
+        ],
+        "documentRevision": 3,
+        "at": 1796255474010
+      },
+      "captures": {
+        "node-initial": {
+          "file": "ios-graph-toolbar-node-initial.png",
+          "bytes": 35932,
+          "sha256": "50156331dc1c7f5834523b9a186d39feeb90ced5fd7229cff21eba2377692f7b"
+        },
+        "node-preview": {
+          "file": "ios-graph-toolbar-node-preview.png",
+          "bytes": 34265,
+          "sha256": "503a3bf129a1ebdd06eca1c84aec554d2f8ff14cd64cb8e5b2b575df4c51ce0c"
+        },
+        "node-committed": {
+          "file": "ios-graph-toolbar-node-committed.png",
+          "bytes": 34265,
+          "sha256": "503a3bf129a1ebdd06eca1c84aec554d2f8ff14cd64cb8e5b2b575df4c51ce0c"
+        },
+        "node-undo": {
+          "file": "ios-graph-toolbar-node-undo.png",
+          "bytes": 35932,
+          "sha256": "50156331dc1c7f5834523b9a186d39feeb90ced5fd7229cff21eba2377692f7b"
+        },
+        "node-offscreen": {
+          "file": "ios-graph-toolbar-node-offscreen.png",
+          "bytes": 6279,
+          "sha256": "263d7545f9e891ada78985a5145cf08152ce0b43110b3ee23f000c1f198594ec"
+        },
+        "node-fit": {
+          "file": "ios-graph-toolbar-node-fit.png",
+          "bytes": 36672,
+          "sha256": "4ea3f2acec9024241d9b57a34f585c6d785d438360c12d2f803052a2a324da4e"
+        },
+        "node-duplicate": {
+          "file": "ios-graph-toolbar-node-duplicate.png",
+          "bytes": 46238,
+          "sha256": "1bbe6054ff8b5bb8d8c0177f4bbd889f57513862d959768120ad769dffd8634b"
+        },
+        "node-deleted": {
+          "file": "ios-graph-toolbar-node-deleted.png",
+          "bytes": 28056,
+          "sha256": "5851c485bae91c23e2069e3ab7b11702588a44ab02e641e53c6d5ed6033bca91"
+        },
+        "edge-straight": {
+          "file": "ios-graph-toolbar-edge-straight.png",
+          "bytes": 35091,
+          "sha256": "71a2b722b7d733f25c36149da2c97b28dc86cb42565dbc0e49fea228ba060b49"
+        },
+        "edge-custom": {
+          "file": "ios-graph-toolbar-edge-custom.png",
+          "bytes": 31794,
+          "sha256": "a794aab4cfa533ef314282149d17cf2ead944bdd63ab10c17902734338cc16f6"
+        },
+        "edge-edited": {
+          "file": "ios-graph-toolbar-edge-edited.png",
+          "bytes": 28491,
+          "sha256": "f5df5ef8a497f4de82a17402df46333b839b666731910bd6ecffc22edb5bfb64"
+        },
+        "edge-deleted": {
+          "file": "ios-graph-toolbar-edge-deleted.png",
+          "bytes": 21198,
+          "sha256": "99bbfddbe7a78f91a735e4f373eb86b64e491e2c1477cb5900faec615a3e10d8"
+        },
+        "edge-restored": {
+          "file": "ios-graph-toolbar-edge-restored.png",
+          "bytes": 28491,
+          "sha256": "f5df5ef8a497f4de82a17402df46333b839b666731910bd6ecffc22edb5bfb64"
+        },
+        "edge-fit": {
+          "file": "ios-graph-toolbar-edge-fit.png",
+          "bytes": 23716,
+          "sha256": "86ff0fcde63aec45bad27aca361f091e5d135d4e7d946f2ca4280064a9492a96"
+        }
+      },
+      "changedPixels": {
+        "nodePreviewVsCommit": 0,
+        "nodeUndoVsInitial": 0,
+        "nodePreviewVsInitial": 127885,
+        "nodeOffscreenVsInitial": 184622,
+        "nodeDuplicateVsDeleted": 296308,
+        "edgeEditedVsRestored": 0,
+        "edgeStraightVsCustom": 158313,
+        "edgeEditedVsDeleted": 86536
+      },
+      "appExecutable": {
+        "file": "CanvexaConsumer",
+        "bytes": 30413392,
+        "sha256": "66f2cc479ee0aa61b4ca9e8a2583997293710732155d2f1dfa96563702895057"
+      }
+    },
+    "android": {
+      "runtime": "RN_SDK58_API36_ARM64 emulator, Android API 36",
+      "build": {
+        "file": "app-release.apk",
+        "bytes": 57027459,
+        "sha256": "ff9d1ba587a0a0f90cb964259a9c7d62c484e178a23059c3724afb6c0aa3b91e"
+      },
+      "events": {
+        "file": "android-graph-toolbar-events.jsonl",
+        "bytes": 4347,
+        "sha256": "c9fca941a041c24e9d15efb530b8d102fa314df79877f44b48610633ef677b06"
+      },
+      "observedUi": {
+        "nodeStage": {
+          "x": 42,
+          "y": 1433,
+          "width": 996,
+          "height": 654
+        },
+        "initial": "Revision 1 \u00b7 Registry 4 \u00b7 ready",
+        "nodeInitialRect": {
+          "x": 63,
+          "y": 1470,
+          "width": 730,
+          "height": 116
+        },
+        "nodeInitialButton": {
+          "x": 63,
+          "y": 1470,
+          "width": 116,
+          "height": 116
+        },
+        "previewCapturedAt": 1796255402126,
+        "nodePreviewRect": {
+          "x": 63,
+          "y": 1509,
+          "width": 730,
+          "height": 116
+        },
+        "nodeDragRevision": "Revision 2 \u00b7 Registry 4 \u00b7 ready",
+        "nodeCommittedRect": {
+          "x": 63,
+          "y": 1509,
+          "width": 730,
+          "height": 116
+        },
+        "nodeUndo": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "offscreenRevision": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeReturnedRect": {
+          "x": 63,
+          "y": 1470,
+          "width": 730,
+          "height": 116
+        },
+        "labelCancel": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeFitRevision": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "nodeFitRect": {
+          "x": 175,
+          "y": 1950,
+          "width": 730,
+          "height": 116
+        },
+        "nodeFitButton": {
+          "x": 175,
+          "y": 1950,
+          "width": 116,
+          "height": 116
+        },
+        "nodeDuplicated": "Revision 4 \u00b7 Registry 4 \u00b7 ready",
+        "nodeDeleted": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeStage": {
+          "x": 42,
+          "y": 1433,
+          "width": 996,
+          "height": 654
+        },
+        "edgeStraightRect": {
+          "x": 198,
+          "y": 1618,
+          "width": 596,
+          "height": 116
+        },
+        "edgeStraightButton": {
+          "x": 198,
+          "y": 1618,
+          "width": 116,
+          "height": 116
+        },
+        "edgeCustom": "Revision 2 \u00b7 Registry 4 \u00b7 ready",
+        "edgeCustomRect": {
+          "x": 267,
+          "y": 1522,
+          "width": 596,
+          "height": 116
+        },
+        "edgePointMoved": "Revision 3 \u00b7 Registry 4 \u00b7 ready",
+        "edgeEditedRect": {
+          "x": 270,
+          "y": 1549,
+          "width": 596,
+          "height": 116
+        },
+        "edgeDeleted": "Revision 4 \u00b7 Registry 4 \u00b7 ready",
+        "edgeUndo": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeRestoredRect": {
+          "x": 270,
+          "y": 1549,
+          "width": 596,
+          "height": 116
+        },
+        "edgeFit": "Revision 5 \u00b7 Registry 4 \u00b7 ready",
+        "edgeFitButton": {
+          "x": 421,
+          "y": 1604,
+          "width": 116,
+          "height": 116
+        }
+      },
+      "measurements": {
+        "densityForRects": 2.625,
+        "buttonSizeInDp": [
+          44.19047619047619,
+          44.19047619047619
+        ],
+        "nodeDragYChange": 39,
+        "edgeStraightToCustomYChange": -96
+      },
+      "cameraFits": [
+        {
+          "channel": "widgets",
+          "action": "fit-selection",
+          "pose": {
+            "x": -170.92857142857144,
+            "y": -244.09821428571428,
+            "zoom": 2.6517857142857144
+          },
+          "documentRevision": 3
+        },
+        {
+          "channel": "widgets",
+          "action": "fit-selection",
+          "pose": {
+            "x": -252.51759834368534,
+            "y": -189,
+            "zoom": 1.5144927536231885
+          },
+          "documentRevision": 5
+        }
+      ],
+      "routeControlCommit": {
+        "channel": "route",
+        "event": "control-committed",
+        "index": 0,
+        "world": [
+          317.8679518072289,
+          155.33221189935523
+        ],
+        "controls": [
+          [
+            0.4566947576184755,
+            -0.24879497356933392
+          ],
+          [
+            0.72,
+            -0.33
+          ]
+        ],
+        "documentRevision": 3,
+        "at": 1796255454629
+      },
+      "captures": {
+        "node-initial": {
+          "file": "android-graph-toolbar-node-initial.png",
+          "bytes": 26553,
+          "sha256": "f16b8ca22ce481fe2204981d33568fa7c432acb1a777412065d2e693fde61131"
+        },
+        "node-preview": {
+          "file": "android-graph-toolbar-node-preview.png",
+          "bytes": 25219,
+          "sha256": "1b6b45658b26a794b542bdb38d40ccab2fef5ebe4a07462a083cd48353bd7c42"
+        },
+        "node-committed": {
+          "file": "android-graph-toolbar-node-committed.png",
+          "bytes": 25219,
+          "sha256": "1b6b45658b26a794b542bdb38d40ccab2fef5ebe4a07462a083cd48353bd7c42"
+        },
+        "node-undo": {
+          "file": "android-graph-toolbar-node-undo.png",
+          "bytes": 26553,
+          "sha256": "f16b8ca22ce481fe2204981d33568fa7c432acb1a777412065d2e693fde61131"
+        },
+        "node-offscreen": {
+          "file": "android-graph-toolbar-node-offscreen.png",
+          "bytes": 4766,
+          "sha256": "9763aa419c1ab4e96170c05716a2bc051d5abeaf4a9dd30b9124dd2266e9246d"
+        },
+        "node-fit": {
+          "file": "android-graph-toolbar-node-fit.png",
+          "bytes": 27611,
+          "sha256": "2b58caf1d7596caf718d189759b10f41eb46ccd47865549847d3c4033d0f7a46"
+        },
+        "node-duplicate": {
+          "file": "android-graph-toolbar-node-duplicate.png",
+          "bytes": 35250,
+          "sha256": "a784d88b36f0d7fe20357a24faef682cbf1cba7f4d4c5f2835b80133997017e5"
+        },
+        "node-deleted": {
+          "file": "android-graph-toolbar-node-deleted.png",
+          "bytes": 21555,
+          "sha256": "568e0b4e2693406d8f162863c2e6f0a42a4916ea6380002f221c7925e96fe70b"
+        },
+        "edge-straight": {
+          "file": "android-graph-toolbar-edge-straight.png",
+          "bytes": 25054,
+          "sha256": "656cb56a1477eaf5704c30ce3ce085e60170609d871d76f593ea3939b231f3e0"
+        },
+        "edge-custom": {
+          "file": "android-graph-toolbar-edge-custom.png",
+          "bytes": 23219,
+          "sha256": "af80237b4598f2a2e27f60d6210a1a318e0c89e4c7641d90c213f49c2a47cf7d"
+        },
+        "edge-edited": {
+          "file": "android-graph-toolbar-edge-edited.png",
+          "bytes": 20896,
+          "sha256": "4b626f9cdc28c277bcb52deb939c0ad302d03ce843d235fc8004322c1c34cba9"
+        },
+        "edge-deleted": {
+          "file": "android-graph-toolbar-edge-deleted.png",
+          "bytes": 15868,
+          "sha256": "8ff2574413d34a8fb0215a9ddff6d1f896bf722e05233fb417d006f2ba98fd51"
+        },
+        "edge-restored": {
+          "file": "android-graph-toolbar-edge-restored.png",
+          "bytes": 20896,
+          "sha256": "4b626f9cdc28c277bcb52deb939c0ad302d03ce843d235fc8004322c1c34cba9"
+        },
+        "edge-fit": {
+          "file": "android-graph-toolbar-edge-fit.png",
+          "bytes": 17064,
+          "sha256": "dbdc704fb9a71f188141f103f98438403a63f7b258091b6946627598982db280"
+        }
+      },
+      "changedPixels": {
+        "nodePreviewVsCommit": 0,
+        "nodeUndoVsInitial": 0,
+        "nodePreviewVsInitial": 89298,
+        "nodeOffscreenVsInitial": 130901,
+        "nodeDuplicateVsDeleted": 207835,
+        "edgeEditedVsRestored": 0,
+        "edgeStraightVsCustom": 115063,
+        "edgeEditedVsDeleted": 66141
+      }
+    }
+  }
+}

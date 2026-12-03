@@ -1,0 +1,22 @@
+{"channel":"touch","event":"capture","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":2370540726.499333,"viewport":[84,87.66665649414062],"screen":[100,592],"world":[131.76470588235296,137.51632391237746],"local":[59.764705882352956,25.51632391237746],"path":["cards","source"]}
+{"channel":"touch","event":"tap","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":2370540783.625875,"duration":57.12654209136963}
+{"channel":"UI hit","event":"stall-start","now":1796255418024}
+{"channel":"UI hit","event":"stall-end","now":1796255425024}
+{"channel":"touch","event":"capture","sessionId":2,"documentRevision":1,"pointerId":0,"timestamp":2370550367.092541,"viewport":[84,87.66665649414062],"screen":[100,592],"world":[131.76470588235296,137.51632391237746],"local":[59.764705882352956,25.51632391237746],"path":["cards","source"]}
+{"channel":"touch","event":"release","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":2370551000.225083,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"channel":"touch","event":"capture","sessionId":3,"documentRevision":3,"pointerId":0,"timestamp":2370561267.118541,"viewport":[386,233.66665649414062],"screen":[402,738],"world":[605.4901960784314,366.53593175551475],"local":null,"path":[]}
+{"channel":"touch","event":"release","sessionId":3,"documentRevision":3,"pointerId":0,"timestamp":2370561900.433791,"pose":{"x":0,"y":-216,"zoom":0.6375}}
+{"channel":"touch","event":"capture","sessionId":4,"documentRevision":3,"pointerId":0,"timestamp":2370566283.729541,"viewport":[386,17.666656494140625],"screen":[402,522],"world":[605.4901960784314,366.53593175551475],"local":null,"path":[]}
+{"channel":"touch","event":"release","sessionId":4,"documentRevision":3,"pointerId":0,"timestamp":2370566917.181291,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"channel":"native screen","event":"open","routeEpoch":1,"elementId":"source","documentGeneration":2,"elementGeneration":7,"componentKey":"example.card.label-editor","adapterKey":"example.card.label-input","regionKey":"card-label"}
+{"channel":"native screen","event":"layout","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}
+{"channel":"native screen","event":"cancel","routeEpoch":1,"documentGeneration":2,"elementGeneration":7}
+{"channel":"widgets","action":"fit-selection","pose":{"x":-187,"y":-265.75,"zoom":2.875},"documentRevision":3}
+{"channel":"touch","event":"capture","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":2370595476.4705,"viewport":[186,131.66665649414062],"screen":[202,636],"world":[291.764705882353,206.53593175551472],"local":[291.764705882353,206.53593175551472],"path":["wire"]}
+{"channel":"touch","event":"tap","sessionId":1,"documentRevision":1,"pointerId":0,"timestamp":2370595533.607125,"duration":57.136624813079834}
+{"channel":"touch","event":"capture","sessionId":2,"documentRevision":2,"pointerId":0,"timestamp":2370604333.940708,"viewport":[186,71.66665649414062],"screen":[202,576],"world":[291.764705882353,112.41828469669119],"local":[291.764705882353,112.41828469669119],"path":["wire"]}
+{"channel":"route","event":"control-committed","index":0,"world":[317.5466666666667,154.63294117647058],"controls":[[0.4537489812550938,-0.2504180449685987],[0.72,-0.33]],"documentRevision":3,"at":1796255474010}
+{"channel":"touch","event":"release","sessionId":2,"documentRevision":3,"pointerId":0,"timestamp":2370604967.239791,"pose":{"x":0,"y":0,"zoom":0.6375}}
+{"channel":"touch","event":"capture","sessionId":3,"documentRevision":5,"pointerId":0,"timestamp":2370614250.406125,"viewport":[222,105.66665649414062],"screen":[238,610],"world":[348.2352941176471,165.75161803002453],"local":[348.2352941176471,165.75161803002453],"path":["wire"]}
+{"channel":"touch","event":"tap","sessionId":3,"documentRevision":5,"pointerId":0,"timestamp":2370614316.996,"duration":66.58987474441528}
+{"channel":"widgets","action":"fit-selection","pose":{"x":-277.90579710144925,"y":-207.75,"zoom":1.6503623188405796},"documentRevision":5}

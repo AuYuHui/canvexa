@@ -1,0 +1,4 @@
+{"localTimestamp": "12-03 02:56:08.194", "event": "applied", "commandId": "consumer-tap:1", "originId": "consumer-tap", "status": "accepted", "documentGeneration": 2, "documentRevision": 2}
+{"localTimestamp": "12-03 02:56:19.676", "event": "applied", "commandId": "consumer-toolbar:1", "originId": "consumer-toolbar", "status": "accepted", "documentGeneration": 2, "documentRevision": 5}
+{"localTimestamp": "12-03 02:56:22.392", "event": "applied", "commandId": "consumer-tap:2", "originId": "consumer-tap", "status": "accepted", "documentGeneration": 2, "documentRevision": 6}
+{"localTimestamp": "12-03 02:56:31.227", "event": "applied", "commandId": "consumer-tap:1", "originId": "consumer-tap", "status": "accepted", "documentGeneration": 3, "documentRevision": 7}

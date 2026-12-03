@@ -36,14 +36,16 @@ export function useSdkStall() {
     setArmed(false);
   }, []);
 
-  const onSubmit = useCallback(({ dragActive, delta }: SdkRenderFrame) => {
+  const onSubmit = useCallback(({ dragActive, delta, affine, penPreview, pathControls, cropControls }: SdkRenderFrame) => {
     'worklet';
-    if (!dragActive) return;
+    const controlPreview = pathControls?.preview ?? cropControls?.preview;
+    if (!dragActive && !affine && !penPreview && !controlPreview) return;
     const current = stallWindow.get();
     if (!current) return;
     const now = Date.now();
-    const offset = Math.hypot(delta[0], delta[1]);
-    if (now < current.started || now > current.deadline || offset === 0) return;
+    const displacement = penPreview ? penPreview.path.segments[penPreview.path.segments.length - 1].to : delta;
+    const offset = controlPreview?.offset ?? (affine ? Math.hypot(affine.matrix[4], affine.matrix[5]) : Math.hypot(displacement[0], displacement[1]));
+    if (now < current.started || now > current.deadline || (!affine && offset === 0)) return;
     const last = samples.get();
     samples.set({
       first: last?.first ?? now, last: now, frames: (last?.frames ?? 0) + 1,

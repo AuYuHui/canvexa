@@ -1,5 +1,6 @@
 import type { CanvasEngine } from './engine.js';
-import type { Commit } from './types.js';
+import { normalizeTextSpans, updateTextSpans } from './text-spans.js';
+import type { Commit, JsonValue, TextSpan } from './types.js';
 import { check, integer, isJsonObject } from './validation.js';
 
 interface EditRoute {
@@ -20,6 +21,7 @@ export interface TextInputUpdate {
 
 export interface TextEditSnapshot extends EditRoute {
   readonly draft: string;
+  readonly spans?: readonly TextSpan[];
   readonly draftRevision: number;
   readonly sequence: number;
   readonly selection: TextInputUpdate['selection'];
@@ -32,14 +34,22 @@ export class TextEditSession {
   readonly #engine: CanvasEngine;
   readonly #property: string;
   readonly #base: string;
+  readonly #spanSource?: { readonly key: string; readonly authored: JsonValue | undefined;
+    readonly baseline: string; readonly initial: readonly TextSpan[] };
 
-  constructor(engine: CanvasEngine, route: EditRoute, property: string, text: string) {
+  constructor(engine: CanvasEngine, route: EditRoute, property: string, text: string,
+    formatting?: { readonly key: string; readonly authored: JsonValue | undefined }) {
     this.#engine = engine;
     this.#property = property;
     this.#base = text;
+    if (formatting) {
+      this.#spanSource = { ...formatting, baseline: JSON.stringify(formatting.authored ?? []),
+        initial: normalizeTextSpans(formatting.authored, text) };
+    }
     this.#input = Object.freeze<TextEditSnapshot>({
       ...route, draft: text, draftRevision: 0, sequence: 0, selection: Object.freeze([text.length, text.length]),
       composing: 'inactive', state: 'editing',
+      ...(formatting?.authored === undefined ? {} : { spans: this.#spanSource?.initial }),
     });
   }
 
@@ -59,9 +69,12 @@ export class TextEditSession {
     check(start <= end && end <= update.text.length, 'INVALID_TEXT', 'Invalid selection range');
     check(update.composing === 'active' || update.composing === 'inactive' || update.composing === 'unknown',
       'INVALID_TEXT', 'Invalid composition state');
+    const spans = snapshot.spans && (update.text === this.#base ? this.#spanSource?.initial
+      : updateTextSpans(snapshot.draft, update.text, snapshot.spans, snapshot.selection));
     this.#input = Object.freeze<TextEditSnapshot>({
       ...snapshot, sequence: update.sequence, draftRevision: snapshot.draftRevision + 1, draft: update.text,
       selection: Object.freeze([start, end]), composing: update.composing,
+      ...(spans ? { spans } : {}),
     });
     return true;
   }
@@ -72,8 +85,10 @@ export class TextEditSession {
     check(snapshot.composing === 'inactive', 'EDIT_COMPOSING', 'A final input update is required before commit');
     const props = this.#engine.document.elements[snapshot.elementId].props;
     check(isJsonObject(props), 'INVALID_PROPS', 'Editable props are unavailable');
+    const spans = this.#spanSource && snapshot.spans && snapshot.draft !== this.#base
+      ? { [this.#spanSource.key]: snapshot.spans } : {};
     const result = this.#engine.transaction('Edit text', (tx) => tx.setProps(snapshot.elementId, {
-      ...props, [this.#property]: snapshot.draft,
+      ...props, [this.#property]: snapshot.draft, ...spans,
     }));
     this.#setState('committed');
     return result;
@@ -97,7 +112,14 @@ export class TextEditSession {
       return;
     }
     const props = this.#engine.document.elements[input.elementId].props;
-    if (!isJsonObject(props) || props[this.#property] !== this.#base) this.#setState('conflicted');
+    if (!isJsonObject(props) || props[this.#property] !== this.#base) {
+      this.#setState('conflicted');
+      return;
+    }
+    const source = this.#spanSource;
+    if (source && props[source.key] !== source.authored && JSON.stringify(props[source.key] ?? []) !== source.baseline) {
+      this.#setState('conflicted');
+    }
   }
 
   #setState(state: TextEditSnapshot['state']) {

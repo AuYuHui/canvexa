@@ -1,0 +1,5 @@
+{"event":"js-stall-start","started":1796252114768,"durationMs":8000}
+{"event":"js-stall-end","ended":1796252122769}
+{"event":"committed","documentRevision":2,"matrix":[1,0,0.5228758169934645,1,0,0],"pivot":[280,182],"targets":[{"id":"source","worldMatrix":[1,0,0.5228758169934645,1,175.03267973856205,96]}]}
+{"event":"js-stall-preview","started":1796252114768,"ended":1796252122769,"sample":{"first":1796252115669,"last":1796252116169,"frames":24,"maxOffset":95.16339869281055}}
+{"event":"committed","documentRevision":3,"matrix":[1,-0.1774960380348648,0,1,0,0],"pivot":[340,139],"targets":[{"id":"source","worldMatrix":[1,-0.1774960380348648,0.5228758169934645,0.907191614099417,175.03267973856205,125.2810457516339]}]}

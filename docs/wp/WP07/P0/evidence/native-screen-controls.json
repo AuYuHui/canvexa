@@ -1,0 +1,362 @@
+{
+  "recordedAt": "2026-12-03T03:41:22+08:00",
+  "scope": [
+    "WP07.P0",
+    "WP16.P0",
+    "P0-NATIVE-02",
+    "FUNC-06 screen-mode candidate",
+    "REV-11 simulator cases"
+  ],
+  "candidate": {
+    "head": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+    "workspaceWithUncommittedChanges": true,
+    "workspaceLockSha256": "6d7210090fe7e935391a5cce90d26079c6653d5fa9d03fdbe2d8fb49a52cdc0d",
+    "consumerLockSha256": "5b10d91c5d6e400807d02eb0b0ebc0d50dfa8261dda3736f2144f20667dd1c40",
+    "consumerSourcesSha256": {
+      "consumer-app.tsx": "7f9ee335f5735e781849bc7e96ecfa21ec9c6642fb485957d0b2f6c87e0eb937",
+      "native-controls.tsx": "d25364b8755b1a3f2db0ba5418e32c1d151ceffb09f552abe50f325748325044",
+      "use-consumer-canvas.ts": "99793ec65b0113631a5f7072c054fce84bbb055ea63aa0fc67039a5f53448cdd"
+    },
+    "archivesSha256": {
+      "core": "767dac39cf7212737b492432f1526098e862d583d17f7e80961805e989d5b846",
+      "example-card": "f25d49051d358dffba0859e302354b34f5d2d122d49ed5503c52080204431e76",
+      "react-native": "85c2786b74cbc86511ad26f5c558f05f78ac62c1f5eaea5553feabfd12f24bf4"
+    },
+    "slider": {
+      "package": "@react-native-community/slider",
+      "version": "5.2.1",
+      "license": "MIT",
+      "tarballSha256": "851c351c00a81e5d84d571b3c8d55fe02aee2eba18ff00f83e2085fdb35c520f"
+    }
+  },
+  "checks": {
+    "workspaceTests": 152,
+    "lint": "pass",
+    "workspaceTypecheck": "pass",
+    "externalTypecheck": "pass",
+    "benchmarkBundles": [
+      "ios",
+      "android"
+    ]
+  },
+  "remaining": [
+    "physical device input and recognizer matrix",
+    "sequential second-contact entry and broader app lifecycle cases",
+    "in-place presentation per component and signed P0 release acceptance"
+  ],
+  "ios": {
+    "build": {
+      "target": "iPhone 18 Pro Max Simulator (iOS 27.0)",
+      "executableSha256": "1272ea7c72fd962fb6b2795a43aaa83ed93280114b5b0c07ab30edcef8b9bc4b",
+      "bundleSha256": "eb7d299064ec4b3ff008bf8b22da7ac64ab55635dcb1e5b852e1d43e6bd42a7f"
+    },
+    "events": "ios-native-controls-events.jsonl",
+    "canvasCropPx": [
+      48,
+      1513,
+      1272,
+      2316
+    ],
+    "panelCropPx": [
+      72,
+      379,
+      1248,
+      991
+    ],
+    "testObservations": {
+      "first": {
+        "stage": {
+          "x": 16,
+          "y": 504.3333435058594,
+          "width": 408,
+          "height": 267.6666564941406
+        },
+        "initial": "Revision 1 · Registry 4 · ready",
+        "inactive": true,
+        "opened": "Draft level 25%",
+        "drag": {
+          "slider": {
+            "x": 42,
+            "y": 243.33333587646484,
+            "width": 356,
+            "height": 40
+          },
+          "start": {
+            "x": 142,
+            "y": 263
+          },
+          "end": {
+            "x": 320,
+            "y": 263
+          },
+          "draft": "Draft level 85%"
+        },
+        "scroll": {
+          "x": 24,
+          "y": 126.33333587646484,
+          "width": 392,
+          "height": 204
+        },
+        "applyEnabled": true,
+        "cancelled": "Revision 1 · Registry 4 · ready"
+      },
+      "commit": {
+        "stage": {
+          "x": 16,
+          "y": 504.3333435058594,
+          "width": 408,
+          "height": 267.6666564941406
+        },
+        "draft": {
+          "slider": {
+            "x": 42,
+            "y": 243.33333587646484,
+            "width": 356,
+            "height": 40
+          },
+          "start": {
+            "x": 142,
+            "y": 263
+          },
+          "end": {
+            "x": 320,
+            "y": 263
+          },
+          "draft": "Draft level 90%"
+        },
+        "scroll": {
+          "x": 24,
+          "y": 126.33333587646484,
+          "width": 392,
+          "height": 204
+        },
+        "edit": {
+          "x": 43,
+          "y": 213.66666984558105,
+          "width": 354,
+          "height": 44
+        },
+        "apply": {
+          "x": 42,
+          "y": 274.6666793823242,
+          "width": 356,
+          "height": 37.66666793823242
+        },
+        "accent": "Alternate accent 90%",
+        "completed": "Revision 2 · Registry 4 · ready",
+        "undone": {
+          "state": "Revision 3 · Registry 4 · ready",
+          "accent": "Alternate accent 25%"
+        },
+        "redone": {
+          "state": "Revision 4 · Registry 4 · ready",
+          "accent": "Alternate accent 90%"
+        },
+        "reloaded": {
+          "state": "Revision 4 · Registry 4 · ready",
+          "accent": "Alternate accent 90%"
+        },
+        "initialLabel": "Alternate card",
+        "editedLabel": "Accent panel"
+      },
+      "reload": {
+        "resumed": "Draft level 90%",
+        "saved": "Accent panel",
+        "stateBeforeDrag": "Revision 4 · Registry 4 · ready",
+        "dragged": "Revision 5 · Registry 4 · ready"
+      },
+      "interruption": {
+        "initial": "Draft level 90%",
+        "changed": "Draft level 25%",
+        "multiPoints": [
+          {
+            "x": 302,
+            "y": 263
+          },
+          {
+            "x": 359,
+            "y": 263
+          }
+        ],
+        "twoContactsSent": true,
+        "moveOut": [
+          {
+            "x": 220,
+            "y": 294
+          },
+          {
+            "x": 220,
+            "y": 196
+          }
+        ],
+        "afterCancel": "Revision 5 · Registry 4 · ready"
+      }
+    },
+    "canvasPixelComparisons": {
+      "cancel": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "applied": {
+        "count": 3178,
+        "boundsPx": [
+          855,
+          159,
+          1027,
+          215
+        ]
+      },
+      "undo": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "redo": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "reload": {
+        "count": 0,
+        "boundsPx": null
+      }
+    }
+  },
+  "android": {
+    "build": {
+      "target": "Android API 36 arm64 (emulator-5554)",
+      "apkSha256": "6209e96387b0bc66232bace64d19ffb2935a5cf006db624e6adeb93cf6a01cc8",
+      "bundleSha256": "99f63f7bcf50fac6b49e8462d3c7edd405c95cf4b1c6784270e00b1cb6abf5ce"
+    },
+    "events": "android-native-controls-events.jsonl",
+    "canvasCropPx": [
+      42,
+      1433,
+      1038,
+      2087
+    ],
+    "panelCropPx": [
+      63,
+      341,
+      1017,
+      876
+    ],
+    "testObservations": {
+      "first": {
+        "stage": {
+          "x": 42,
+          "y": 1433,
+          "width": 996,
+          "height": 654
+        },
+        "initial": "Revision 1 · Registry 4 · ready",
+        "inactive": true,
+        "opened": "Draft level 25%",
+        "drag": {
+          "slider": {
+            "x": 110,
+            "y": 691,
+            "width": 860,
+            "height": 47
+          },
+          "start": {
+            "x": 351,
+            "y": 715
+          },
+          "end": {
+            "x": 781,
+            "y": 715
+          },
+          "draft": "Draft level 80%"
+        },
+        "scroll": {
+          "x": 63,
+          "y": 341,
+          "width": 954,
+          "height": 535
+        },
+        "applyEnabled": true,
+        "cancelled": "Revision 1 · Registry 4 · ready"
+      },
+      "commit": {
+        "stage": {
+          "x": 42,
+          "y": 1433,
+          "width": 996,
+          "height": 654
+        },
+        "accent": "Alternate accent 85%",
+        "completed": "Revision 2 · Registry 4 · ready",
+        "undone": {
+          "state": "Revision 3 · Registry 4 · ready",
+          "accent": "Alternate accent 25%"
+        },
+        "redone": {
+          "state": "Revision 4 · Registry 4 · ready",
+          "accent": "Alternate accent 85%"
+        },
+        "reloaded": {
+          "state": "Revision 4 · Registry 4 · ready",
+          "accent": "Alternate accent 85%"
+        }
+      },
+      "reload": {
+        "resumed": "Draft level 85%",
+        "saved": "Accent panel",
+        "stateBeforeDrag": "Revision 4 · Registry 4 · ready",
+        "dragged": "Revision 5 · Registry 4 · ready"
+      },
+      "interruption": {
+        "initial": "Draft level 85%",
+        "changed": "Draft level 35%",
+        "multiPoints": [
+          {
+            "x": 738,
+            "y": 715
+          },
+          {
+            "x": 875,
+            "y": 715
+          }
+        ],
+        "twoContactsSent": true,
+        "moveOut": [
+          {
+            "x": 540,
+            "y": 783
+          },
+          {
+            "x": 540,
+            "y": 523
+          }
+        ],
+        "afterCancel": "Revision 5 · Registry 4 · ready"
+      }
+    },
+    "canvasPixelComparisons": {
+      "cancel": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "applied": {
+        "count": 2207,
+        "boundsPx": [
+          695,
+          134,
+          833,
+          175
+        ]
+      },
+      "undo": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "redo": {
+        "count": 0,
+        "boundsPx": null
+      },
+      "reload": {
+        "count": 0,
+        "boundsPx": null
+      }
+    }
+  }
+}

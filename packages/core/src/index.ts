@@ -1,7 +1,52 @@
 export { CanvasEngine } from './engine.js';
+export { getCanvasVideoTarget, getCanvasAudioTarget, type CanvasMediaTarget, type CanvasVideoTarget, type CanvasAudioTarget } from './media.js';
+export { prepareCanvasAudioWaveform, MAX_CANVAS_AUDIO_PEAKS, type CanvasAudioPeak } from './audio-waveform.js';
+export { CanvasAutosave, type CanvasAutosaveOptions, type CanvasAutosaveStatus } from './autosave.js';
+export { CANVAS_JOURNAL_LIMITS, replayCanvasJournal, type CanvasJournalEntry, type CanvasJournalStore,
+  type CanvasJournalWrite } from './document-journal.js';
+export { CanvasFileJournal, type CanvasJournalFiles } from './file-journal.js';
+export { captureCanvasFragment, type CanvasFragment } from './canvas-fragment.js';
+export { CANVAS_PACKAGE_LIMITS, encodeCanvasPackage, importCanvasPackage, type CanvasAssetVariant, type CanvasPackageBlob,
+  type CanvasPackageImport, type CanvasPackageImportOptions, type CanvasPackageSource, type CanvasPackageStorage, type CanvasResourceLease } from './canvas-package.js';
+export type { ActiveCanvasTool, CanvasInputRouteDefinition, CanvasToolDefinition, CanvasToolGesture, CanvasToolTap, ExtensionCommandContext,
+  ExtensionCommandDefinition, ExtensionCommandReceipt, ExtensionCommandRequest } from './extensions.js';
+export { PREPARED_DEFINITION_ABI, normalizeRuntimeHit, sameRuntimeHit, type RuntimeHitDescriptor, type DefinitionInstallManifest,
+  type DefinitionInstallReceipt, type PreparedDefinitionUpdate } from './definition-install.js';
+export { CanvasExporter, EXPORT_LIMITS, type ExportOptions, type ExportSnapshot, type ExportSignal,
+  type ExportRenderer, type ExportResult, type ExportJob } from './export.js';
 export type { TextEditSession, TextEditSnapshot, TextInputUpdate } from './text-edit.js';
+export { matchesNativeInput, type NativeInputAdapterManifest, type NativeInputDescriptor } from './native-input.js';
 export { TransformSessions, type TransformPreview } from './transform-sessions.js';
-export { connectorBounds, connectorDecorations, connectorPath, hitConnector, hitLine, hitPath, pathBounds, sameEndpoint } from './connector.js';
-export { hitAffineRect, hitTest, panCamera, screenToWorld, zoomCameraAt } from './view.js';
+export { connectorBounds, connectorDecorations, connectorPath, connectorPathMidpoint, hitConnector, hitLine, hitPath, pathBounds,
+  sameEndpoint } from './connector.js';
+export { commitCanvasConnectorControl, connectorControlHandles, solveConnectorControl,
+  type ConnectorControlCommand, type ConnectorControlGeometry, type ConnectorControlHandle, type ConnectorControlPreview } from './connector-control-edit.js';
+export type { BuiltinConnectorRoute, ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRouteDefinition,
+  ConnectorRoutePlan, CustomConnectorRouteKey } from './connector-route.js';
+export { shapeBounds, shapeLayerBounds } from './shape.js';
+export { commitCanvasImageCrop, getEditableCanvasImageCrop, imageCropGripWorld, imageCropHandles, imageCropRect, solveImageCrop,
+  type CanvasImageCrop, type ImageCropCommand, type ImageCropGesture, type ImageCropGrip, type ImageCropPreview } from './image-crop.js';
+export { commitCanvasPathControl, getEditableCanvasPath, pathControlHandles, solvePathControl,
+  type PathControlAddress, type PathControlCommand, type PathControlDefinition, type PathControlHandle, type PathControlPreview } from './path-edit.js';
+export { appendPenSample, beginPenDraft, MAX_PEN_POINTS, penStroke, type PenDraft } from './pen.js';
+export { aroundPoint, canProjectAffine, multiply as multiplyMatrix2D } from './math.js';
+export { CAMERA_TRANSITION_MS, beginCameraInertia, boundCamera, cameraPinch, interpolateCamera, sampleCameraInertia,
+  type CameraInertia } from './camera-motion.js';
+export { CAMERA_RULER_MAX_TICKS, cameraOverviewCenter, cameraOverviewMap, cameraOverviewViewport, cameraRulerTicks,
+  cameraScrollCenter, cameraScrollRange, centerCameraAt, prepareCameraOverview,
+  type CameraCenter, type CameraOverview, type CameraScrollRange } from './camera-projection.js';
+export { prepareCameraTimeline, sampleCameraTimeline, type CameraCue, type PreparedCameraTimeline } from './camera-timeline.js';
+export { SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selection-arrangement.js';
+export { sampleTransformTransition, type TransformTransition } from './transform-motion.js';
+export { prepareTransformTimeline, sampleTransformTimeline, type PreparedTransformTimeline, type TransformTimeline,
+  type TimelineEasing } from './transform-timeline.js';
+export { getCanvasSemanticNode, isCanvasDescendant, locateCanvasSemanticCursor, projectCanvasSemantics,
+  type CanvasSemanticCursor, type CanvasSemanticIdentity, type CanvasSemanticNode } from './semantics.js';
+export { createSnapEdges, createSmartSnap, snapAxis, solveSmartSnap, SNAP_TOLERANCE_DP,
+  type CanvasSnap, type SnapEdges, type SnapGuideSegment, type SnapMatch } from './snap.js';
+export {
+  CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM, fitCameraToBounds, getElementDrawBounds, getSceneBounds,
+  hitAffineClip, hitAffineRect, hitAffineShape, hitCompositeRegion, hitTest, isScenePointVisible, localPoint, panCamera, screenToWorld, singleShape, zoomCameraAt,
+} from './view.js';
 export { CanvasError, isJsonObject } from './validation.js';
 export type * from './types.js';

@@ -1,0 +1,366 @@
+{
+  "ios": {
+    "build": {
+      "artifact": "main.jsbundle",
+      "sha256": "a91a6fe2b56e06e6439b07bee3dcd26c8ddd5fe7f733ca7ee468dbb9bf45e541"
+    },
+    "observed": {
+      "deadline": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+      "cancel": "EXPORT_CANCELLED · Export cancelled",
+      "replacedWhileWaiting": "Exporting Revision 1",
+      "frozen": "Saved PNG · Revision 1 · 568 × 440",
+      "newPhoto": "Saved PNG · Revision 2 · 568 × 440",
+      "deletedWhileWaiting": "Exporting Revision 3",
+      "repeat": "Saved PNG · Revision 3 · 568 × 440",
+      "jpeg": "Saved JPEG · Revision 5 · 230 × 152",
+      "placeholder": "Saved PNG · Revision 5 · 160 × 61 · Placeholder broken"
+    },
+    "events": [
+      {
+        "event": "failed",
+        "kind": "deadline",
+        "code": "EXPORT_ASSET_TIMEOUT",
+        "documentRevision": 1
+      },
+      {
+        "event": "failed",
+        "kind": "region",
+        "code": "EXPORT_CANCELLED",
+        "documentRevision": 1
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 1,
+        "sceneRevision": 1,
+        "byteLength": 26249,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 2,
+        "sceneRevision": 2,
+        "byteLength": 26230,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 2
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 3,
+        "sceneRevision": 3,
+        "byteLength": 26249,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "element",
+        "fileName": "canvexa-export-element.jpg",
+        "format": "jpeg",
+        "width": 230,
+        "height": 152,
+        "documentRevision": 5,
+        "sceneRevision": 5,
+        "byteLength": 7064,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "placeholder",
+        "fileName": "canvexa-export-placeholder.png",
+        "format": "png",
+        "width": 160,
+        "height": 61,
+        "documentRevision": 5,
+        "sceneRevision": 5,
+        "byteLength": 259,
+        "assets": [
+          {
+            "id": "broken",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": [
+          "broken"
+        ]
+      }
+    ],
+    "files": {
+      "frozen.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 26249,
+        "sha256": "aab8a57c89e0c320767b329410805f47d342509687fd08c5facfa86c55234ceb"
+      },
+      "new.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 26230,
+        "sha256": "07f8c88769e9db2cd302da0b6f6268ccb1ea41cdc547e27b5360d50a2f0b6381"
+      },
+      "repeat.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 26249,
+        "sha256": "aab8a57c89e0c320767b329410805f47d342509687fd08c5facfa86c55234ceb"
+      },
+      "element.jpg": {
+        "format": "JPEG",
+        "size": [
+          230,
+          152
+        ],
+        "byteLength": 7064,
+        "sha256": "cdc4cb179af48b59489520995a4435a9a62d7388e61cfa04c47323560635cf00"
+      },
+      "placeholder.png": {
+        "format": "PNG",
+        "size": [
+          160,
+          61
+        ],
+        "byteLength": 259,
+        "sha256": "165d66c9ecadc1d960fe149a758f6b54e99beecf0d8fe33c24d20f090452f88c"
+      }
+    },
+    "replacedAssetChangedPixels": 32476,
+    "replacedAssetDifferenceBox": [
+      126,
+      106,
+      352,
+      250
+    ],
+    "liveFrameColor": [
+      48,
+      73,
+      101
+    ]
+  },
+  "android": {
+    "build": {
+      "artifact": "app-release.apk",
+      "sha256": "25826954995cb6200cec87cd225a24ace72274bd816aba7988ea1ce41f58f702"
+    },
+    "observed": {
+      "deadline": "EXPORT_ASSET_TIMEOUT · Timed out loading images: photo",
+      "cancel": "EXPORT_CANCELLED · Export cancelled",
+      "replacedWhileWaiting": "Exporting Revision 1",
+      "frozen": "Saved PNG · Revision 1 · 568 × 440",
+      "newPhoto": "Saved PNG · Revision 2 · 568 × 440",
+      "deletedWhileWaiting": "Exporting Revision 3",
+      "repeat": "Saved PNG · Revision 3 · 568 × 440",
+      "jpeg": "Saved JPEG · Revision 5 · 230 × 152",
+      "placeholder": "Saved PNG · Revision 5 · 160 × 61 · Placeholder broken"
+    },
+    "events": [
+      {
+        "event": "failed",
+        "kind": "deadline",
+        "code": "EXPORT_ASSET_TIMEOUT",
+        "documentRevision": 1
+      },
+      {
+        "event": "failed",
+        "kind": "region",
+        "code": "EXPORT_CANCELLED",
+        "documentRevision": 1
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 1,
+        "sceneRevision": 1,
+        "byteLength": 25826,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 2,
+        "sceneRevision": 2,
+        "byteLength": 25814,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 2
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "region",
+        "fileName": "canvexa-export-region.png",
+        "format": "png",
+        "width": 568,
+        "height": 440,
+        "documentRevision": 3,
+        "sceneRevision": 3,
+        "byteLength": 25826,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "element",
+        "fileName": "canvexa-export-element.jpg",
+        "format": "jpeg",
+        "width": 230,
+        "height": 152,
+        "documentRevision": 5,
+        "sceneRevision": 5,
+        "byteLength": 7064,
+        "assets": [
+          {
+            "id": "photo",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": []
+      },
+      {
+        "event": "saved",
+        "kind": "placeholder",
+        "fileName": "canvexa-export-placeholder.png",
+        "format": "png",
+        "width": 160,
+        "height": 61,
+        "documentRevision": 5,
+        "sceneRevision": 5,
+        "byteLength": 259,
+        "assets": [
+          {
+            "id": "broken",
+            "version": 1
+          }
+        ],
+        "placeholderAssetIds": [
+          "broken"
+        ]
+      }
+    ],
+    "files": {
+      "frozen.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 25826,
+        "sha256": "4dc1d375024a594ad0e6362be3e50156140afedab348e897fe56360a012fc81b"
+      },
+      "new.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 25814,
+        "sha256": "53fc2e92bfd5d17aa0e7761a4b061619f2668c378228be81780e416e824104fe"
+      },
+      "repeat.png": {
+        "format": "PNG",
+        "size": [
+          568,
+          440
+        ],
+        "byteLength": 25826,
+        "sha256": "4dc1d375024a594ad0e6362be3e50156140afedab348e897fe56360a012fc81b"
+      },
+      "element.jpg": {
+        "format": "JPEG",
+        "size": [
+          230,
+          152
+        ],
+        "byteLength": 7064,
+        "sha256": "cdc4cb179af48b59489520995a4435a9a62d7388e61cfa04c47323560635cf00"
+      },
+      "placeholder.png": {
+        "format": "PNG",
+        "size": [
+          160,
+          61
+        ],
+        "byteLength": 259,
+        "sha256": "165d66c9ecadc1d960fe149a758f6b54e99beecf0d8fe33c24d20f090452f88c"
+      }
+    },
+    "replacedAssetChangedPixels": 32476,
+    "replacedAssetDifferenceBox": [
+      126,
+      106,
+      352,
+      250
+    ],
+    "liveFrameColor": [
+      48,
+      73,
+      101
+    ]
+  }
+}

@@ -1,0 +1,279 @@
+{
+  "recordedAt": "2026-12-03",
+  "feature": "P0-EXTENSION-01",
+  "coverage": [
+    "FUNC-14 independent React Native Release consumer slice",
+    "REV-18 public API integration slice"
+  ],
+  "candidate": {
+    "baseCommit": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+    "worktree": "working tree with SDK, Benchmark and consumer changes",
+    "consumerFixtureSha256": "158b6281f3c646c07c2f05130ceeb71b422f0911db9ae7ef298aa1a4404fc9c4",
+    "workspaceLockSha256": "dffecf0bfff3a0716b3f5f87fb49c04aefc4a8acd6bc2baa4ed15131aef592a4",
+    "consumerLockSha256": "32d690e7cc500a785cdf29c0f1c1b2c46301873229e98773ab25d385e10857b1",
+    "freshInstallLockSha256": "e3d7200be7b49c21638c472080cbe59fdbd917e2a255c94fa312f26ee2b743ca",
+    "freshInstallVerification": "Reproduced archive hashes, importer resolutions, package snapshots and TypeScript check. pnpm's own package-manager metadata differs."
+  },
+  "installs": {
+    "node": "24.14.0",
+    "pnpm": "12.21.0",
+    "expo": "58.1.0",
+    "expoAgentCli": "1.0.38",
+    "reactNative": "0.88.1",
+    "skia": "upstream 3.13.1",
+    "appId": "dev.canvexa.consumer",
+    "packageRealpaths": "Each is installed in the standalone app's node_modules/.pnpm from its vendor tarball. The three Canvexa packages resolve one physical Core instance.",
+    "archivesSha256": {
+      "@canvexa/core": "b18e9d37f79e887a9c862a5047b98cd934f2735d8fe8a297d17645a50e6f96f8",
+      "@canvexa/example-card": "040fa97a7315bcbb5b25d38534fe46f2814b405f284274be385399b20d3daa55",
+      "@canvexa/react-native": "2d9c64092b34954d444ad24836fd3c217405731b630a73523694c525dcbfec67"
+    }
+  },
+  "controlsCaptionFields": [
+    "document and registry versions, source presentation state",
+    "label, Schema version, world coordinates",
+    "operation status"
+  ],
+  "pixelMethod": {
+    "space": "RGB pixels of the Graphite stage from native screenshots at rest",
+    "boundsOrder": "left, top, right exclusive, bottom exclusive",
+    "connectorRegionWorld": [
+      313,
+      156,
+      375,
+      257
+    ],
+    "comparison": "Number of pixel positions with any differing RGB channel. Before and after references use the same selection. Initial and selected frames are used to prove visibility and establish separate reference states.",
+    "rawClips": "frames/<platform>-<step>.png"
+  },
+  "ios": {
+    "runtime": "iOS 27.0, iPhone 18 Pro Max simulator",
+    "hostGpu": "Apple M3 Max",
+    "config": "arm64 Simulator Release, Xcode 27.1 (27A9275), CocoaPods 1.17.0",
+    "executableSha256": "90a96a2b7fb7fbcae06a6c51f6ef6bf6bce2dcec86bc08d47a237a52f82eecdf",
+    "embeddedHermesSha256": "c3cde62a2a3a01258110f60e6274c4348bc119c20c555d54ea2d0913ef22973a",
+    "canvasBounds": [
+      48,
+      601,
+      1272,
+      1404
+    ],
+    "initialCardFillPixels": 46312,
+    "pixelDifferences": {
+      "drag": 49905,
+      "undoDrag": 0,
+      "redoDrag": 0,
+      "cancelLabel": 0,
+      "editLabel": 5495,
+      "jsonReload": 0,
+      "unknownFallback": 54626,
+      "repeatedFallback": 0,
+      "registerFirst": 0,
+      "registerSecond": 0,
+      "removeSource": 30015,
+      "restoreSource": 0,
+      "migrateV1": 5632,
+      "dragWithinConnectorRegion": 1238
+    },
+    "controls": {
+      "selected": [
+        "Revision 1 · Registry 2 · ready",
+        "Source card · v2 · 72, 112",
+        "Ready"
+      ],
+      "drag": [
+        "Revision 2 · Registry 2 · ready",
+        "Source card · v2 · 152, 143",
+        "Drag committed"
+      ],
+      "undo-drag": [
+        "Revision 3 · Registry 2 · ready",
+        "Source card · v2 · 72, 112",
+        "Undone"
+      ],
+      "redo-drag": [
+        "Revision 4 · Registry 2 · ready",
+        "Source card · v2 · 152, 143",
+        "Redone"
+      ],
+      "cancel": [
+        "Revision 4 · Registry 2 · ready",
+        "Source card · v2 · 152, 143",
+        "Edit cancelled"
+      ],
+      "edited": [
+        "Revision 5 · Registry 2 · ready",
+        "Consumer card · v2 · 152, 143",
+        "Label committed"
+      ],
+      "reload": [
+        "Revision 5 · Registry 2 · ready",
+        "Consumer card · v2 · 152, 143",
+        "JSON round trip verified"
+      ],
+      "unloaded-1": [
+        "Revision 5 · Registry 3 · unknown",
+        "Consumer card · v2 · 152, 143",
+        "Extension unloaded"
+      ],
+      "registered-1": [
+        "Revision 5 · Registry 4 · ready",
+        "Consumer card · v2 · 152, 143",
+        "Extension registered"
+      ],
+      "unloaded-2": [
+        "Revision 5 · Registry 5 · unknown",
+        "Consumer card · v2 · 152, 143",
+        "Extension unloaded"
+      ],
+      "registered-2": [
+        "Revision 5 · Registry 6 · ready",
+        "Consumer card · v2 · 152, 143",
+        "Extension registered"
+      ],
+      "removed": [
+        "Revision 6 · Registry 6 · removed",
+        "Source removed",
+        "Source and bound wire removed"
+      ],
+      "restored": [
+        "Revision 7 · Registry 6 · ready",
+        "Consumer card · v2 · 152, 143",
+        "Undone"
+      ],
+      "legacy": [
+        "Revision 7 · Registry 6 · ready",
+        "Legacy card · v2 · 152, 143",
+        "Legacy document loaded"
+      ]
+    },
+    "processRelaunch": [
+      "Revision 1 · Registry 2 · ready",
+      "Source card · v2 · 72, 112",
+      "Ready"
+    ]
+  },
+  "android": {
+    "runtime": "Android API 36, arm64 emulator",
+    "hostGpu": "Apple M3 Max, Android Emulator OpenGL ES Translator",
+    "config": "arm64-v8a Release with R8, Gradle 9.4.1, JDK 17.0.21.0.2",
+    "apkSha256": "adac0eff5336799408ed08ea32e7846318aa3e773837bc3fb5e9eab4393d446a",
+    "embeddedHermesSha256": "fdff7453826653d67eedd9171fa0fcb7b14409b6eee9e3bad70252cf6405fba2",
+    "canvasBounds": [
+      42,
+      504,
+      1038,
+      1158
+    ],
+    "initialCardFillPixels": 30553,
+    "pixelDifferences": {
+      "drag": 35884,
+      "undoDrag": 0,
+      "redoDrag": 0,
+      "cancelLabel": 0,
+      "editLabel": 3765,
+      "jsonReload": 0,
+      "unknownFallback": 36411,
+      "repeatedFallback": 0,
+      "registerFirst": 0,
+      "registerSecond": 0,
+      "removeSource": 20178,
+      "restoreSource": 0,
+      "migrateV1": 3799,
+      "dragWithinConnectorRegion": 897
+    },
+    "controls": {
+      "selected": [
+        "Revision 1 · Registry 2 · ready",
+        "Source card · v2 · 72, 112",
+        "Ready"
+      ],
+      "drag": [
+        "Revision 2 · Registry 2 · ready",
+        "Source card · v2 · 167, 147",
+        "Drag committed"
+      ],
+      "undo-drag": [
+        "Revision 3 · Registry 2 · ready",
+        "Source card · v2 · 72, 112",
+        "Undone"
+      ],
+      "redo-drag": [
+        "Revision 4 · Registry 2 · ready",
+        "Source card · v2 · 167, 147",
+        "Redone"
+      ],
+      "cancel": [
+        "Revision 4 · Registry 2 · ready",
+        "Source card · v2 · 167, 147",
+        "Edit cancelled"
+      ],
+      "edited": [
+        "Revision 5 · Registry 2 · ready",
+        "Consumer card · v2 · 167, 147",
+        "Label committed"
+      ],
+      "reload": [
+        "Revision 5 · Registry 2 · ready",
+        "Consumer card · v2 · 167, 147",
+        "JSON round trip verified"
+      ],
+      "unloaded-1": [
+        "Revision 5 · Registry 3 · unknown",
+        "Consumer card · v2 · 167, 147",
+        "Extension unloaded"
+      ],
+      "registered-1": [
+        "Revision 5 · Registry 4 · ready",
+        "Consumer card · v2 · 167, 147",
+        "Extension registered"
+      ],
+      "unloaded-2": [
+        "Revision 5 · Registry 5 · unknown",
+        "Consumer card · v2 · 167, 147",
+        "Extension unloaded"
+      ],
+      "registered-2": [
+        "Revision 5 · Registry 6 · ready",
+        "Consumer card · v2 · 167, 147",
+        "Extension registered"
+      ],
+      "removed": [
+        "Revision 6 · Registry 6 · removed",
+        "Source removed",
+        "Source and bound wire removed"
+      ],
+      "restored": [
+        "Revision 7 · Registry 6 · ready",
+        "Consumer card · v2 · 167, 147",
+        "Undone"
+      ],
+      "legacy": [
+        "Revision 7 · Registry 6 · ready",
+        "Legacy card · v2 · 167, 147",
+        "Legacy document loaded"
+      ]
+    },
+    "processRelaunch": [
+      "Revision 1 · Registry 2 · ready",
+      "Source card · v2 · 72, 112",
+      "Ready"
+    ]
+  },
+  "benchmark": {
+    "bundles": [
+      "ios",
+      "android"
+    ],
+    "androidReleaseApkSha256": "2248bd3e3a89850fb17a14e1403aee9d43ea9de0c60d9c9d470e27ff77af0a61",
+    "viewport": "M1 SDK · GraphiteView",
+    "controls": "Revision 1 · Source 76, 156",
+    "initialCardFillPixels": 47141
+  },
+  "limitations": [
+    "Simulator and emulator evidence only",
+    "No frame-time, refresh-rate, or presentation-continuity measurement",
+    "The JSON round trip uses an in-memory payload",
+    "Live definition replacement, Tool/Command/Route plug-ins and executable Worklet/Native adapters are outside this recorded run"
+  ]
+}

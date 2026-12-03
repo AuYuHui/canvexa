@@ -1,0 +1,143 @@
+{
+  "recordedAt": "2026-12-03",
+  "fixture": "M1 SDK, external example.card",
+  "feature": "P0-CUSTOM-01",
+  "tests": [
+    "FUNC-03",
+    "FUNC-14"
+  ],
+  "standaloneTypeScriptConsumer": {
+    "typeScript": "6.0.3",
+    "entries": [
+      "@canvexa/core",
+      "@canvexa/core/jsx-runtime",
+      "@canvexa/core/jsx-dev-runtime",
+      "@canvexa/example-card"
+    ],
+    "compilerModes": [
+      "react-jsx",
+      "react-jsxdev"
+    ],
+    "records": [
+      "card",
+      "tile"
+    ],
+    "keys": [
+      [
+        "card/surface",
+        "card/caption/label"
+      ],
+      [
+        "tile/background"
+      ]
+    ],
+    "localTarballs": {
+      "coreSha256": "f572b7160979fb38dc6393b423182b309969889c36fd9251e493823faceb8efa",
+      "exampleCardSha256": "ebed0988433048474fec2f53cbbb8e431f97378c4b9a433fa314e7619d57d735"
+    }
+  },
+  "ios": {
+    "runtime": "iOS 27.0, iPhone 18 Pro Max simulator",
+    "canvasPixels": [
+      1224,
+      1071
+    ],
+    "testedPointerActions": {
+      "surface": "select",
+      "caption": "edit"
+    },
+    "editRevisions": [
+      1,
+      2,
+      3,
+      4,
+      4
+    ],
+    "dragRevisions": [
+      4,
+      5,
+      6
+    ],
+    "pictureCache": {
+      "initial": {
+        "visualPictureBuilds": 6,
+        "visualPicturesReused": 0
+      },
+      "titleEdit": {
+        "visualPictureBuilds": 1,
+        "visualPicturesReused": 5
+      },
+      "dragCommit": {
+        "visualPictureBuilds": 0,
+        "visualPicturesReused": 6
+      }
+    },
+    "canvasDifferencePixels": {
+      "titleChange": 207,
+      "undoVsBefore": 0,
+      "redoVsEdit": 0,
+      "reloadVsEdit": 0,
+      "stallPreviewVsFinal": 0,
+      "dragUndoVsReload": 0
+    },
+    "jsStall": {
+      "wallDurationMs": 8001,
+      "previewSubmissions": 30,
+      "wireRegionDifferencePixels": 8662,
+      "dragReceipt": "accepted"
+    },
+    "releaseBundleSha256": "4fb9cb18a3ef7edd1f5bcd64c5d81cb305e73004034863f29c815910d5d272ea"
+  },
+  "android": {
+    "runtime": "Android API 36, arm64 emulator",
+    "canvasPixels": [
+      996,
+      872
+    ],
+    "testedPointerActions": {
+      "surface": "select",
+      "caption": "edit"
+    },
+    "editRevisions": [
+      1,
+      2,
+      3,
+      4,
+      4
+    ],
+    "dragRevisions": [
+      4,
+      5,
+      6
+    ],
+    "pictureCache": {
+      "initial": {
+        "visualPictureBuilds": 6,
+        "visualPicturesReused": 0
+      },
+      "titleEdit": {
+        "visualPictureBuilds": 1,
+        "visualPicturesReused": 5
+      },
+      "dragCommit": {
+        "visualPictureBuilds": 0,
+        "visualPicturesReused": 6
+      }
+    },
+    "canvasDifferencePixels": {
+      "titleChange": 137,
+      "undoVsBefore": 0,
+      "redoVsEdit": 0,
+      "reloadVsEdit": 0,
+      "stallPreviewVsFinal": 0,
+      "dragUndoVsReload": 0
+    },
+    "jsStall": {
+      "wallDurationMs": 8001,
+      "previewSubmissions": 33,
+      "wireRegionDifferencePixels": 5855,
+      "dragReceipt": "accepted"
+    },
+    "releaseApkSha256": "fdda5b90d185f5df173031dc1d78adda31be35935c7b8140612f0a6b83be748a"
+  }
+}

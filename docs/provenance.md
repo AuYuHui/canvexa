@@ -10,6 +10,18 @@
 | noto-sans-sc-fixture.ttf | `ofl/notosanssc/NotoSansSC[wght].ttf`，wght=400，固定实验汉字子集 | `cbba7700a7428787392416b0060d0223df4a031ef0c8e525abd0396122b5d38f` |
 | fixture-tile.png | Canvexa 生成的 24×24 RGB 色块，无外部图像输入 | `de9bfb5c162a88a2c656d03fca85a98f4c904589c76a575f548d6989c06f76cc` |
 
+## B11 P1 复杂脚本文字资源
+
+三个子集随 Benchmark 分发。它们使用 Canvexa B11 字体名称并附带各自的 OFL 1.1 许可与版权声明。阿拉伯文和天城文字体保留 GSUB 与 GPOS 布局特性，Emoji 字体保留 GSUB、COLRv1 与 CPAL 色板。
+
+| 资源与许可 | 上游源文件 | 子集 SHA-256 |
+|---|---|---|
+| `b11-arabic.ttf` · [OFL](../apps/benchmark/assets/licenses/b11-arabic-OFL.txt) | Google Fonts 固定提交的 `ofl/notosansarabic/NotoSansArabic[wdth,wght].ttf` | `248232f746bdf937bfec6036c7704c5644aa7058d08b25bf3ad076a14b5f12c3` |
+| `b11-devanagari.ttf` · [OFL](../apps/benchmark/assets/licenses/b11-devanagari-OFL.txt) | Google Fonts 固定提交的 `ofl/notosansdevanagari/NotoSansDevanagari[wdth,wght].ttf` | `37f86ff5f91454e61ca0eec863cad15791f258f36735c9ca25dd7b451c10d445` |
+| `b11-emoji.ttf` · [OFL](../apps/benchmark/assets/licenses/b11-emoji-OFL.txt) | `fonts/Noto-COLRv1.ttf`，提交 `8998f5dd683424a73e2314a8c1f1e359c19e8742` [Noto Emoji v2.051](https://github.com/googlefonts/noto-emoji/releases/tag/v2.051) | `398103ad6fd2fe568c636a2023b00ce891a8410daf531d7a3d1c2a4a70b264ce` |
+
+将上游文件保存为 `arabic.ttf`、`devanagari.ttf`、`emoji.ttf` 后，用 FontTools 4.61.1 运行 `python apps/benchmark/tools/build-b11-fonts.py <输入目录> <输出目录>`。脚本核验上游 SHA-256，并按固定 [文本样本](../apps/benchmark/src/fixtures/b11-rich-text.json) 生成子集。重新执行后已比对三个输出的字节。
+
 ## 参考实现
 
 M0 没有引入 Leafer 或 xyflow 源文件。下面是后续算法审计的固定入口。复制源文件前逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。

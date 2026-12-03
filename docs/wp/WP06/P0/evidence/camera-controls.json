@@ -1,0 +1,53 @@
+{
+  "ios": {
+    "rect": {
+      "y": 262,
+      "height": 357,
+      "width": 408,
+      "x": 16
+    },
+    "before": 1,
+    "selection": 6.06,
+    "source": 4.71,
+    "all": 1.25,
+    "currentRevision": "Revision 1 · Source 76, 156",
+    "canvasPixels": [
+      1224,
+      1071
+    ],
+    "gridChangedPixels": 19840,
+    "gridPitchPixels": [
+      122,
+      123
+    ],
+    "gridOffChangedPixels": 0,
+    "fitAllDisabledWhileEditing": true,
+    "editorCancelled": true,
+    "initialEditorFocusTimeout": true
+  },
+  "android": {
+    "rect": {
+      "x": 42,
+      "y": 657,
+      "width": 996,
+      "height": 872
+    },
+    "before": 1,
+    "selection": 5.99,
+    "source": 4.68,
+    "all": 1.24,
+    "currentRevision": "Revision 1 · Source 76, 156",
+    "canvasPixels": [
+      996,
+      872
+    ],
+    "gridChangedPixels": 16135,
+    "gridPitchPixels": [
+      99,
+      100
+    ],
+    "gridOffChangedPixels": 0,
+    "fitAllDisabledWhileEditing": true,
+    "editorCancelled": true
+  }
+}

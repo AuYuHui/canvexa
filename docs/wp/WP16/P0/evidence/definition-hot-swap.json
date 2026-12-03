@@ -1,0 +1,309 @@
+{
+  "recordedAt": "2026-12-03",
+  "covers": [
+    "ARC-09 prepared definition scene and UI acknowledgement",
+    "FUNC-14 independent Release hot replacement",
+    "REV-05 prepared card and failed ABI slice"
+  ],
+  "candidate": {
+    "head": "541d35746b24383e4aa5f1f9dc525efb1225954e",
+    "workingTree": "Uncommitted candidate",
+    "workspaceLockSha256": "dffecf0bfff3a0716b3f5f87fb49c04aefc4a8acd6bc2baa4ed15131aef592a4",
+    "consumerFixtureSha256": "1d4857cfce55fbb0e7608e771f523f584b3b634f6ced2bb7cf5109e5bcaaff90",
+    "consumerLockSha256": "b84746d902614b37aabf2e8e1721be7f7d20b64149b598574b5e9e8cf78ec71a"
+  },
+  "installedTarballsSha256": {
+    "@canvexa/core": "b18e9d37f79e887a9c862a5047b98cd934f2735d8fe8a297d17645a50e6f96f8",
+    "@canvexa/example-card": "baed0dd3cabfa9cdd07246434403c9320c4bf68cf95510fc6d2c6a4fba2d5c82",
+    "@canvexa/react-native": "24c938c541396a309350a9a298fdb6c44ade0e8101d5b29f5fa8c5439f4dbf74"
+  },
+  "fixture": {
+    "source": "example.card v2",
+    "hitPointWorld": [
+      225,
+      136
+    ],
+    "hitBefore": "no selection",
+    "hitAfter": "Selected source",
+    "hitAfterRestoringOriginal": "no selection",
+    "documentRevision": 1,
+    "viewportWidthWorld": 640,
+    "skia": "upstream 3.13.1",
+    "stageComparison": "Count pixels whose RGB values differ, with no active selection"
+  },
+  "ios": {
+    "device": "iPhone 18 Pro Max Simulator, iOS 27.0, Apple M3 Max host",
+    "build": "Xcode 27.1, Release arm64 Simulator",
+    "executableSha256": "2d66e8b8fdf17a156121254da7b52d3c6949933b5b60592290cb4292aa887ccc",
+    "embeddedHermesSha256": "c2825eb491c92f221cf7b78c6b45d92d8ca02fac28717c78540330c6068d059b",
+    "viewportPixels": [
+      48,
+      751,
+      1272,
+      1554
+    ],
+    "connectorSampleWorld": [
+      269,
+      135,
+      380,
+      266
+    ],
+    "pixelDifferences": {
+      "wrongAbiBefore": 0,
+      "activateWider": 73622,
+      "wrongAbiAfter": 0,
+      "restoreOriginal": 0,
+      "reloadWider": 0,
+      "reregisterWider": 0,
+      "connectorRegion": 2593
+    },
+    "controls": {
+      "initial": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Ready"
+      },
+      "reject-before": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Definition rejected · UI ABI mismatch"
+      },
+      "wide": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Definition activated"
+      },
+      "reject-after": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Definition rejected · UI ABI mismatch"
+      },
+      "restored": {
+        "state": "Revision 1 · Registry 4 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Definition activated"
+      },
+      "wide-reloaded": {
+        "state": "Revision 1 · Registry 5 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "JSON round trip verified"
+      },
+      "wide-reregistered": {
+        "state": "Revision 1 · Registry 7 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Extension registered"
+      }
+    },
+    "undefinedRegistrationState": "Revision 1 · Registry 6 · unknown",
+    "events": "ios-definition-events.jsonl"
+  },
+  "android": {
+    "device": "Android API 36 arm64 Emulator, Apple M3 Max host",
+    "build": "Gradle 9.4.1, JDK 17, arm64-v8a Release with R8",
+    "apkSha256": "d92869bba53fd44a9743ed078866e3a612c103a3d949eebd92a0dc64259725ad",
+    "embeddedHermesSha256": "21db0a6a24f5774475acbf82018bd27e2eba31954acd9ba4c8d04b67b1f21276",
+    "viewportPixels": [
+      42,
+      635,
+      1038,
+      1289
+    ],
+    "connectorSampleWorld": [
+      269,
+      135,
+      380,
+      266
+    ],
+    "pixelDifferences": {
+      "wrongAbiBefore": 0,
+      "activateWider": 49233,
+      "wrongAbiAfter": 0,
+      "restoreOriginal": 0,
+      "reloadWider": 0,
+      "reregisterWider": 0,
+      "connectorRegion": 1787
+    },
+    "controls": {
+      "initial": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Ready"
+      },
+      "reject-before": {
+        "state": "Revision 1 · Registry 2 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Definition rejected · UI ABI mismatch"
+      },
+      "wide": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Definition activated"
+      },
+      "reject-after": {
+        "state": "Revision 1 · Registry 3 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Definition rejected · UI ABI mismatch"
+      },
+      "restored": {
+        "state": "Revision 1 · Registry 4 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 200, 139",
+        "status": "Definition activated"
+      },
+      "wide-reloaded": {
+        "state": "Revision 1 · Registry 5 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "JSON round trip verified"
+      },
+      "wide-reregistered": {
+        "state": "Revision 1 · Registry 7 · ready",
+        "source": "Source card · v2 · 72, 112",
+        "port": "Output port 252, 139",
+        "status": "Extension registered"
+      }
+    },
+    "undefinedRegistrationState": "Revision 1 · Registry 6 · unknown",
+    "events": "android-definition-events.jsonl"
+  },
+  "benchmark": {
+    "bundledPlatforms": [
+      "ios",
+      "android"
+    ],
+    "androidReleaseApkSha256": "ca368575365427c39225e6ca7da0a969453757555ca7771f25a991141c2d63e9",
+    "androidEvents": [
+      {
+        "event": "staged",
+        "requestId": 1,
+        "activeRegistryRevision": 2,
+        "installId": 1,
+        "type": "example.card",
+        "schemaVersion": 2,
+        "definitionHash": "67c10bb332ec6d7f4169c4ec0f134e90a725fb4be08de289b6def4082e7860b0",
+        "abiVersion": 2,
+        "registryRevision": 3
+      },
+      {
+        "event": "rejected",
+        "requestId": 1,
+        "reason": "UI ABI mismatch",
+        "registryRevision": 2
+      },
+      {
+        "event": "staged",
+        "requestId": 2,
+        "activeRegistryRevision": 2,
+        "installId": 2,
+        "type": "example.card",
+        "schemaVersion": 2,
+        "definitionHash": "67c10bb332ec6d7f4169c4ec0f134e90a725fb4be08de289b6def4082e7860b0",
+        "abiVersion": 1,
+        "registryRevision": 3
+      },
+      {
+        "event": "acknowledged",
+        "requestId": 2,
+        "installId": 2,
+        "type": "example.card",
+        "schemaVersion": 2,
+        "definitionHash": "67c10bb332ec6d7f4169c4ec0f134e90a725fb4be08de289b6def4082e7860b0",
+        "abiVersion": 1,
+        "registryRevision": 3,
+        "runtime": "ui"
+      },
+      {
+        "event": "published",
+        "requestId": 2,
+        "registryRevision": 3
+      }
+    ]
+  },
+  "postSwapRegression": {
+    "ios": {
+      "drag": [
+        "Revision 2 · Registry 7 · ready",
+        "Source card · v2 · 137, 140",
+        "Output port 317, 167",
+        "Drag committed"
+      ],
+      "undo": [
+        "Revision 3 · Registry 7 · ready",
+        "Source card · v2 · 72, 112",
+        "Output port 252, 139",
+        "Undone"
+      ],
+      "redo": [
+        "Revision 4 · Registry 7 · ready",
+        "Source card · v2 · 137, 140",
+        "Output port 317, 167",
+        "Redone"
+      ],
+      "edited": [
+        "Revision 5 · Registry 7 · ready",
+        "Hot swapped card · v2 · 137, 140",
+        "Output port 317, 167",
+        "Label committed"
+      ],
+      "reloaded": [
+        "Revision 5 · Registry 7 · ready",
+        "Hot swapped card · v2 · 137, 140",
+        "Output port 317, 167",
+        "JSON round trip verified"
+      ]
+    },
+    "android": {
+      "drag": [
+        "Revision 2 · Registry 7 · ready",
+        "Source card · v2 · 149, 145",
+        "Output port 329, 172",
+        "Drag committed"
+      ],
+      "undo": [
+        "Revision 3 · Registry 7 · ready",
+        "Source card · v2 · 72, 112",
+        "Output port 252, 139",
+        "Undone"
+      ],
+      "redo": [
+        "Revision 4 · Registry 7 · ready",
+        "Source card · v2 · 149, 145",
+        "Output port 329, 172",
+        "Redone"
+      ],
+      "edited": [
+        "Revision 5 · Registry 7 · ready",
+        "Hot swapped card · v2 · 149, 145",
+        "Output port 329, 172",
+        "Label committed"
+      ],
+      "reloaded": [
+        "Revision 5 · Registry 7 · ready",
+        "Hot swapped card · v2 · 149, 145",
+        "Output port 329, 172",
+        "JSON round trip verified"
+      ]
+    }
+  },
+  "checks": {
+    "tests": 136,
+    "typecheck": "workspace and outside app",
+    "lint": "pass"
+  },
+  "limits": [
+    "Prepared data only, with an unchanged definition Schema version",
+    "Capture compares steady frames. No presentation-continuity or performance conclusion.",
+    "Physical devices, executable Worklet extensions, Native adapters and other extension types remain open."
+  ]
+}

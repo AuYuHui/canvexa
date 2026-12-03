@@ -24,7 +24,16 @@
         }
       ],
       "react-native-webgpu",
-      "expo-asset"
+      "expo-asset",
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ]
     ]
   }
 }
