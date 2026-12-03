@@ -1,5 +1,6 @@
 import type { SceneStamp } from '@canvexa/core';
-import { drawCanvasRulers, GRAPHITE_PENDING_LIMIT, recordGraphiteFrame, type RecordingStage } from '@canvexa/react-native';
+import { activeGraphiteDevice, describeCanvasContent, drawCanvasPasses, drawCanvasRulers, recordGraphiteFrame, scheduleCanvasFrame,
+  useCanvasGpuGeneration, type CanvasFramePlan, type RecordingStage } from '@canvexa/react-native';
 import { useEffect, useRef } from 'react';
 import { PixelRatio, StyleSheet } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -90,9 +91,15 @@ interface GraphiteHostProps extends Omit<HostProps, 'scene'> {
   rulerFont?: SkFont | null;
   surfaceColor?: SkColor;
   showPorts?: boolean;
+  pendingLimit?: 1 | 2;
 }
 
-export function GraphiteHost({
+export function GraphiteHost(props: GraphiteHostProps) {
+  const gpuGeneration = useCanvasGpuGeneration();
+  return gpuGeneration === null ? null : <GraphiteBenchmarkProducer key={gpuGeneration} {...props} />;
+}
+
+function GraphiteBenchmarkProducer({
   scene,
   frame,
   injectFailure,
@@ -106,24 +113,25 @@ export function GraphiteHost({
   rulerFont,
   surfaceColor = clearColor,
   showPorts = true,
+  pendingLimit,
 }: GraphiteHostProps) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
-  const context = useSharedValue<SkGraphiteContext | null>(null);
+  const context = useSharedValue<{ context: SkGraphiteContext; device: string } | null>(null);
   const failed = useSharedValue(false);
   const unsettledRecording = useSharedValue<SkGraphiteRecording | null>(null);
-  const lastSubmitted = useSharedValue<Frame | null>(null);
+  const lastSubmitted = useSharedValue<CanvasFramePlan | null>(null);
   const lodState = useSharedValue<CanvasLodState | undefined>(undefined);
-  const lastLodRevision = useSharedValue(0);
-  const lastDrewRulers = useSharedValue(false);
+  const lastFont = useSharedValue(rulerFont);
+  const colorKey = surfaceColor.join(',');
   const pixelRatio = PixelRatio.get();
   const lastMarker = useSharedValue<number | null>(null);
-  const lastMarkerResubmission = useSharedValue(0);
   const measuring = useSharedValue(false);
   const stats = useSharedValue(EMPTY_STATS);
 
   useEffect(() => {
     try {
-      context.set(ref.current?.getContext() ?? null);
+      const active = ref.current?.getContext();
+      if (active) context.set({ context: active, device: String(Skia.getNativeDevice()) });
     } catch (error) {
       onFault('getContext', String(error));
     }
@@ -132,10 +140,19 @@ export function GraphiteHost({
     };
   }, [context, onFault]);
 
+  useEffect(() => () => {
+    unsettledRecording.set(null);
+    lastSubmitted.set(null);
+    lodState.set(undefined);
+  }, [lastSubmitted, lodState, unsettledRecording]);
+
   useFrameCallback(({ timestamp }) => {
     'worklet';
-    const ctx = context.get();
-    if (!ctx || ctx.width <= 0 || ctx.height <= 0 || failed.get()) return;
+    const active = context.get();
+    if (!active || failed.get() || activeGraphiteDevice() !== active.device) return;
+    const ctx = active.context;
+    const width = ctx.width, height = ctx.height;
+    if (width <= 0 || height <= 0) return;
 
     const pose = frame.get();
     const beforeLod = lodState.get();
@@ -154,29 +171,27 @@ export function GraphiteHost({
     const stamp = pose.sdkContent?.scene.stamp;
     const bounds = target?.visibleBounds;
     const fullyVisible = !bounds || (pose.x + bounds[0] * pose.scale >= 0 && pose.y + bounds[1] * pose.scale >= 0
-      && pose.x + (bounds[0] + bounds[2]) * pose.scale <= ctx.width && pose.y + (bounds[1] + bounds[3]) * pose.scale <= ctx.height);
+      && pose.x + (bounds[0] + bounds[2]) * pose.scale <= width && pose.y + (bounds[1] + bounds[3]) * pose.scale <= height);
     const marker = target && stamp && (!target.stamp || (
       target.stamp.documentGeneration === stamp.documentGeneration && target.stamp.sceneRevision === stamp.sceneRevision
     )) && fullyVisible && (!target.selectedElement || pose.sdkContent?.selectedElements?.[target.selectedElement] === true) ? target.id : null;
     const resubmission = marker === null ? 0 : target?.resubmission ?? 0;
     const previousMarker = lastMarker.get();
-    if (
-      !injection && lodRevision === lastLodRevision.get() && marker === previousMarker && resubmission === lastMarkerResubmission.get() && lastDrewRulers.get() === !!rulerFont &&
-      last?.x === pose.x && last.y === pose.y &&
-      last.scale === pose.scale && last.connector === pose.connector &&
-      last.grid?.worldSpacing === pose.grid?.worldSpacing && last.grid?.pixelRatio === pose.grid?.pixelRatio &&
-      last.inkRevision === pose.inkRevision && last.sdkContent?.revision === pose.sdkContent?.revision &&
-      last.sdkContent?.imageAtlas?.revision === pose.sdkContent?.imageAtlas?.revision
-    ) {
-      return;
-    }
-
+    const camera = { x: pose.x, y: pose.y, zoom: pose.scale };
+    const plan: CanvasFramePlan = { camera, width, height, pixelRatio,
+      background: [colorKey, pose.grid?.worldSpacing, pose.grid?.pixelRatio],
+      content: [pose.connector, lodRevision],
+      interaction: [pose.inkRevision, marker, resubmission, !!rulerFont, showPorts],
+      source: describeCanvasContent(pose.sdkContent, false) };
     const pending = ctx.pendingFrames;
-    if (producerHoldUntil && performance.now() < producerHoldUntil.get()) {
+    const admission = scheduleCanvasFrame(last, plan, pending, !!producerHoldUntil && performance.now() < producerHoldUntil.get(),
+      !!injection || lastFont.get() !== rulerFont, pendingLimit);
+    if (admission === 'idle') return;
+    if (admission === 'held') {
       if (onSdkFrameSample && pose.sdkContent) onSdkFrameSample(pose.sdkContent, { pending, draw: null, producerHeld: true });
       return;
     }
-    if (pending >= GRAPHITE_PENDING_LIMIT) {
+    if (admission === 'backpressure') {
       if (onSdkFrameSample && pose.sdkContent) onSdkFrameSample(pose.sdkContent, { pending, draw: null });
       if (pose.measuring) {
         const sample = stats.get();
@@ -191,42 +206,40 @@ export function GraphiteHost({
 
     if (injection) injectFailure.set(null);
     const start = pose.measuring || onSdkFrameSample ? performance.now() : 0;
-    const result = recordGraphiteFrame(ctx, (canvas) => {
-      let draw: SdkDrawCounts | null = null;
+    const result = recordGraphiteFrame(ctx, (canvas) => drawCanvasPasses(canvas, (canvas) => {
       canvas.clear(surfaceColor);
-      drawGrid(canvas, ctx.width, ctx.height, pose);
-      if (marker !== null || rulerFont) canvas.save();
-      canvas.translate(pose.x, pose.y);
-      canvas.scale(pose.scale, pose.scale);
+      drawGrid(canvas, width, height, pose);
+      canvas.save();
+      canvas.translate(camera.x, camera.y);
+      canvas.scale(camera.zoom, camera.zoom);
+    }, (canvas) => {
       if (pose.sdkContent) {
-        const frame = lod ? { ...pose.sdkContent, lod } : pose.sdkContent;
-        draw = drawSdkScene(canvas, showPorts ? frame : { ...frame, showPorts: false }, !!onSdkFrameSample);
-      } else if (scene) {
+        const sdkFrame = lod ? { ...pose.sdkContent, lod } : pose.sdkContent;
+        return drawSdkScene(canvas, showPorts ? sdkFrame : { ...sdkFrame, showPorts: false }, !!onSdkFrameSample);
+      }
+      if (scene) {
         canvas.drawPicture(scene.content);
         const connector = scene.connectors[pose.connector];
         if (connector) canvas.drawPicture(connector);
         if (scene.inkEnabled) canvas.drawPath(pose.ink, inkPaint);
       }
-
-      if (marker !== null || rulerFont) canvas.restore();
-      if (rulerFont) drawCanvasRulers(canvas, { x: pose.x, y: pose.y, zoom: pose.scale }, [ctx.width, ctx.height], rulerFont, pixelRatio);
+      return null;
+    }, (canvas) => {
+      canvas.restore();
+      if (rulerFont) drawCanvasRulers(canvas, camera, [width, height], rulerFont, pixelRatio);
       if (marker !== null && pose.sdkContent) {
-        drawPresentationMarker(canvas, ctx.width, ctx.height, pose.sdkContent.scene.stamp, marker);
+        drawPresentationMarker(canvas, width, height, pose.sdkContent.scene.stamp, marker);
       }
-
-      return draw;
-    }, injection);
+    }), injection);
     if (!result.ok) {
       failed.set(true);
       unsettledRecording.set(result.unsettledRecording);
       scheduleOnRN(onFault, result.stage, result.message);
       return;
     }
-    lastSubmitted.set(pose);
-    lastLodRevision.set(lodRevision);
-    lastDrewRulers.set(!!rulerFont);
+    lastSubmitted.set(plan);
+    lastFont.set(rulerFont);
     lastMarker.set(marker);
-    lastMarkerResubmission.set(resubmission);
 
     if (pose.sdkContent) {
       const draw = result.value;

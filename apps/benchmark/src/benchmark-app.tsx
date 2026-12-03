@@ -35,7 +35,7 @@ import { LodBenchmark } from './lod-benchmark';
 import { RasterBenchmark } from './raster-benchmark';
 import { AdaptiveImageBenchmark } from './adaptive-image-benchmark';
 import { useBenchmarkCamera } from './probes/camera';
-import { armHostReplay, b05EditorHandoffAtLaunch, b10AtLaunch, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, finishHostReplay, hostReplayAtLaunch } from './probes/presentation-probe';
+import { armHostReplay, b05EditorHandoffAtLaunch, b10AtLaunch, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, finishHostReplay, hostReplayAtLaunch, vectorReplayAtLaunch } from './probes/presentation-probe';
 import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
 import { SdkBenchmark, type SdkMode } from './sdk-benchmark';
 
@@ -385,7 +385,7 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
 
 export function BenchmarkApp() {
   const [screen, setScreen] = useState<'benchmark' | 'media' | BenchmarkDemo | SdkMode>(
-    b10AtLaunch ? 'b10' : b05EditorHandoffAtLaunch ? 'b05' : drawableProbeAtLaunch || editorHandoffProbeAtLaunch ? 'sdk' : 'benchmark',
+    b10AtLaunch ? 'b10' : b05EditorHandoffAtLaunch ? 'b05' : vectorReplayAtLaunch ?? (drawableProbeAtLaunch || editorHandoffProbeAtLaunch ? 'sdk' : 'benchmark'),
   );
   const goBack = () => setScreen('benchmark');
   return (

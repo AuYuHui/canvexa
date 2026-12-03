@@ -14,9 +14,10 @@ function readWorkletSource(file) {
   const filename = fileURLToPath(new URL('../../../packages/react-native/src/' + file, import.meta.url));
   return ts.createSourceFile(filename, readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true);
 }
-const sceneSource = readWorkletSource('sdk-scene.ts');
+const sceneQueries = readWorkletSource('sdk-scene-query.ts');
+const sceneDraw = readWorkletSource('sdk-scene-draw.ts');
 
-function compileWorklet(name, dependencies, source = sceneSource) {
+function compileWorklet(name, dependencies, source = sceneQueries) {
   const included = new Set([name, ...dependencies]);
   const text = source.statements
     .filter((node) => ts.isFunctionDeclaration(node) && included.has(node.name?.text))
@@ -128,16 +129,25 @@ test('paragraph hit testing follows the effective affine pose and revokes stale 
 });
 
 test('the serialized scene worklet resolves live and offscreen paint state after closure initialization', () => {
-  const code = compileWorklet('drawSdkScene', []);
-  const captured = code.match(/drawSdkScene\.__closure\s*=\s*\[([^\]]*)\]/)?.[1];
-  if (!captured) throw Error('Missing paint worklet closure');
-  const names = captured.split(',').map((name) => name.trim());
+  const code = compileWorklet('drawSdkScene', ['drawTopInteraction'], sceneDraw);
+  const captured = [...code.matchAll(/(?:drawTopInteraction|drawSdkScene)\.__closure\s*=\s*\[([^\]]*)\]/g)]
+    .flatMap(([, bindings]) => bindings.split(',').map((name) => name.trim()));
+  expect(captured).toContain('drawTopInteraction');
+  const names = [...new Set(captured)].filter((name) => name !== 'drawTopInteraction');
   const values = names.map((name) => name === 'noClips' ? [] : {});
   const worklet = new Function(...names, code + '\nreturn drawSdkScene;')(...values);
   const native = new Function('return ' + worklet.__initData.code)();
   const frame = { scene: { nodes: [] }, moved: [], movedIndices: [], delta: [0, 0] };
   expect(native.call(worklet, {}, frame, false)).toBeNull();
   expect(native.call(worklet, {}, frame, false, {})).toBeNull();
+});
+
+test('the serialized scheduler resolves the default pending limit inside the worklet', () => {
+  const worklet = loadWorklet('scheduleCanvasFrame', [], { canvasDirtyPasses: () => 1, GRAPHITE_PENDING_LIMIT: 2 },
+    readWorkletSource('render-scheduler.ts'));
+  const native = new Function('return ' + worklet.__initData.code)();
+  expect(native.call(worklet, null, {}, 1)).toBe('record');
+  expect(native.call(worklet, null, {}, 2)).toBe('backpressure');
 });
 
 test('transform handles follow author geometry across fixed clipping and respect clips moving with the selection', () => {

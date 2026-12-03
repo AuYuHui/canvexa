@@ -1,8 +1,8 @@
-import { CanvasControls, CanvasPortal, CanvasSelectionToolbar, CanvasToolbar, GraphiteCanvas, NativeScreenPanel, NativeScreenTextEditor,
+import { CanvasControls, CanvasPortal, CanvasSelectionToolbar, CanvasToolbar, CanvasView, NativeScreenPanel, NativeScreenTextEditor,
   type CanvasToolbarAction } from '@canvexa/react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Skia } from 'react-native-skia';
 import { useConsumerCanvas, worldHeight, worldWidth } from './use-consumer-canvas';
@@ -92,12 +92,8 @@ function Workspace() {
         onPress={() => setShowPortals(!showPortals)} />
     </View>
     {Skia.gpu.isAvailable ?
-      <View testID="consumer-stage" style={[styles.stage, { width: canvasWidth, height: canvasHeight }]}>
-        <GestureDetector gesture={model.gesture}>
-          <View collapsable={false} style={StyleSheet.absoluteFill}>
-            <GraphiteCanvas frame={model.frame} onFault={model.onFault} />
-          </View>
-        </GestureDetector>
+      <CanvasView testID="consumer-stage" style={[styles.stage, { width: canvasWidth, height: canvasHeight }]}
+        frame={model.frame} gesture={model.gesture} onFault={model.onFault}>
         {showPortals && <CanvasPortal space="screen" point={[12, canvasHeight - 56]} testID="consumer-screen-portal">
           <CanvasToolbar actions={[{ id: 'fit-all', label: 'Fit all', testID: 'consumer-portal-fit-all' }]}
             disabled={editing} onAction={model.request} buttonStyle={styles.screenPortal} />
@@ -105,7 +101,7 @@ function Workspace() {
         {showPortals && model.toolbarTarget && !model.routeEditing && <CanvasSelectionToolbar frame={model.frame} target={model.toolbarTarget}
           viewport={[canvasWidth, canvasHeight]} actions={graphActions} onAction={model.request} disabled={editing}
           testID={model.toolbarKind === 'edge' ? 'consumer-edge-toolbar' : 'consumer-world-portal'} buttonStyle={styles.worldPortal} />}
-      </View>
+      </CanvasView>
       : <Text accessibilityRole="alert" style={styles.text}>Graphite unavailable</Text>}
     <ScrollView style={[styles.diagnostics, { width: canvasWidth }]} contentContainerStyle={styles.diagnosticContent}>
       {model.canEditRoutePath && <Button label={model.routeEditing ? 'Done editing path' : 'Edit route path'}

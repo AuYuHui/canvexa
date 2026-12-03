@@ -187,3 +187,28 @@ test('a paused B07 consumer receives full coverage without merging committed his
   engine.undo();
   expect(engine.document.elements['image-07'].transform.matrix[4]).toBe(0);
 });
+
+test('closing a transport retires the active and deferred publications with their timers', () => {
+  vi.useFakeTimers();
+  try {
+    const send = vi.fn();
+    const deferred = vi.fn(() => 2);
+    const query = vi.fn();
+    const handoff = new SceneHandoff(send, undefined, {
+      acknowledgeMs: 10, recoveryMs: 10, query, retry: vi.fn(), stalled: vi.fn(),
+    });
+    handoff.publishLatest(() => 1);
+    handoff.publishLatest(deferred);
+    handoff.close();
+    vi.runAllTimers();
+    expect(handoff.stats).toMatchObject({ awaitingUI: 0, ordered: 0, deferredRefresh: 0 });
+    expect(handoff.consume(1)).toBe(false);
+    expect(handoff.publishOrdered(3)).toBe(false);
+    handoff.publishLatest(deferred);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(query).not.toHaveBeenCalled();
+    expect(deferred).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

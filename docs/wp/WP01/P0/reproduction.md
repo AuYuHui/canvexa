@@ -94,3 +94,18 @@ adb -s "$CANVEXA_ANDROID" shell 'logcat -d --pid "$(pidof dev.canvexa.benchmark)
 ```
 
 Trace Processor 的 `clock_snapshot` 中，按 `REALTIME` 行的 `ts + (日志时间戳 - clock_value)` 转换回放起点，切出第 5 至第 25 秒。以 `actual_frame_timeline_slice` 的应用 `MainActivity` 层 `display_frame_token` 连接到 SurfaceFlinger 的 display slice，取区间内不同 token 的 `ts + dur`。应用窗口层样本与画布真实内容的关联、触摸、冷态仍分开验收。[真机 B01 样本](../../../profiles/b01.md)
+
+## iPhone B02 与 B06 固定回放
+
+安装包含向量回放诊断参数的签名 Release。B02 与 B06 使用各自正常 SDK 入口的固定 25 s 相机路径。采样器自动连接同一 Graphite Surface 并记录 Metal drawable。首 5 s 为预热，随后统计 20 s。B06 在同一设备上交替比较两个待处理阈值。
+
+```sh
+python3 apps/benchmark/tools/record-ios-b01.py --device "$CANVEXA_IPHONE" \
+  --fixture b02 --output "$CANVEXA_B02_OUT"
+python3 apps/benchmark/tools/record-ios-b01.py --device "$CANVEXA_IPHONE" \
+  --fixture b06 --pending-limit 1 --output "$CANVEXA_B06_DEPTH1_OUT"
+python3 apps/benchmark/tools/record-ios-b01.py --device "$CANVEXA_IPHONE" \
+  --fixture b06 --pending-limit 2 --output "$CANVEXA_B06_DEPTH2_OUT"
+```
+
+采集文件包含 drawable 可见时间、探针丢失/溢出、屏幕标称刷新率、热状态及队列阈值。输入序列和有效内容需要另行采样。

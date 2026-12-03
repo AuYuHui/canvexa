@@ -1,0 +1,717 @@
+{
+  "android": "23049RAD8C",
+  "baselineApkSha256": "4be4232db27c87d44a344975b17dba7c4024060c2355a601382f80c685740e8c",
+  "retestApkSha256": "0992fb9db7916634df8e632916f2383bd58781593a7fc2e60236b7856ee2bdc9",
+  "androidHeap": {
+    "baseline": [
+      {
+        "tag": "open-b02-initial",
+        "threads": 53,
+        "nativeHeapKiB": 37160,
+        "graphicsKiB": 68024,
+        "pssKiB": 200392,
+        "rssKiB": 333320
+      },
+      {
+        "tag": "open-b02-1",
+        "threads": 54,
+        "nativeHeapKiB": 153976,
+        "graphicsKiB": 66912,
+        "pssKiB": 373969,
+        "rssKiB": 514264
+      },
+      {
+        "tag": "open-b02-2",
+        "threads": 54,
+        "nativeHeapKiB": 243524,
+        "graphicsKiB": 67088,
+        "pssKiB": 482002,
+        "rssKiB": 622588
+      },
+      {
+        "tag": "open-b02-3",
+        "threads": 54,
+        "nativeHeapKiB": 310392,
+        "graphicsKiB": 81308,
+        "pssKiB": 595734,
+        "rssKiB": 736548
+      },
+      {
+        "tag": "open-b02-4",
+        "threads": 55,
+        "nativeHeapKiB": 343172,
+        "graphicsKiB": 67436,
+        "pssKiB": 625748,
+        "rssKiB": 766912
+      },
+      {
+        "tag": "open-b03-initial",
+        "threads": 53,
+        "nativeHeapKiB": 37088,
+        "graphicsKiB": 68032,
+        "pssKiB": 199733,
+        "rssKiB": 333080
+      },
+      {
+        "tag": "open-b03-1",
+        "threads": 59,
+        "nativeHeapKiB": 159720,
+        "graphicsKiB": 67436,
+        "pssKiB": 367528,
+        "rssKiB": 508972
+      },
+      {
+        "tag": "open-b03-2",
+        "threads": 59,
+        "nativeHeapKiB": 277224,
+        "graphicsKiB": 82324,
+        "pssKiB": 545097,
+        "rssKiB": 686704
+      },
+      {
+        "tag": "open-b03-3",
+        "threads": 59,
+        "nativeHeapKiB": 363304,
+        "graphicsKiB": 67848,
+        "pssKiB": 646200,
+        "rssKiB": 787884
+      },
+      {
+        "tag": "open-b03-4",
+        "threads": 59,
+        "nativeHeapKiB": 476268,
+        "graphicsKiB": 82224,
+        "pssKiB": 814286,
+        "rssKiB": 956032
+      }
+    ],
+    "retest": [
+      {
+        "tag": "open-b02-initial",
+        "threads": 54,
+        "nativeHeapKiB": 37232,
+        "graphicsKiB": 68032,
+        "pssKiB": 201459,
+        "rssKiB": 335840
+      },
+      {
+        "tag": "open-b02-1",
+        "threads": 55,
+        "nativeHeapKiB": 154584,
+        "graphicsKiB": 81080,
+        "pssKiB": 388205,
+        "rssKiB": 529464
+      },
+      {
+        "tag": "open-b02-2",
+        "threads": 55,
+        "nativeHeapKiB": 244440,
+        "graphicsKiB": 81248,
+        "pssKiB": 489557,
+        "rssKiB": 630920
+      },
+      {
+        "tag": "open-b02-3",
+        "threads": 55,
+        "nativeHeapKiB": 299320,
+        "graphicsKiB": 67164,
+        "pssKiB": 553875,
+        "rssKiB": 695296
+      },
+      {
+        "tag": "open-b02-4",
+        "threads": 55,
+        "nativeHeapKiB": 343264,
+        "graphicsKiB": 81392,
+        "pssKiB": 614925,
+        "rssKiB": 756408
+      },
+      {
+        "tag": "open-b03-initial",
+        "threads": 53,
+        "nativeHeapKiB": 36844,
+        "graphicsKiB": 68032,
+        "pssKiB": 199644,
+        "rssKiB": 333072
+      },
+      {
+        "tag": "open-b03-1",
+        "threads": 58,
+        "nativeHeapKiB": 152456,
+        "graphicsKiB": 67292,
+        "pssKiB": 360481,
+        "rssKiB": 501980
+      },
+      {
+        "tag": "open-b03-2",
+        "threads": 59,
+        "nativeHeapKiB": 285460,
+        "graphicsKiB": 82008,
+        "pssKiB": 556562,
+        "rssKiB": 698244
+      },
+      {
+        "tag": "open-b03-3",
+        "threads": 60,
+        "nativeHeapKiB": 362840,
+        "graphicsKiB": 67688,
+        "pssKiB": 640325,
+        "rssKiB": 782072
+      },
+      {
+        "tag": "open-b03-4",
+        "threads": 60,
+        "nativeHeapKiB": 489208,
+        "graphicsKiB": 67832,
+        "pssKiB": 791487,
+        "rssKiB": 933404
+      }
+    ],
+    "interruptedMixed": {
+      "begin": 1796303116827,
+      "samples": [
+        {
+          "tag": "initial",
+          "at": 1796303117042,
+          "pid": "24489",
+          "mem": "Native Heap:    37084                          37884\n            Graphics:    66660                          66664\n           TOTAL PSS:   196255            TOTAL RSS:   328900       TOTAL SWAP PSS:     2502"
+        },
+        {
+          "tag": "round-1",
+          "at": 1796303254887,
+          "pid": "24489",
+          "mem": "Native Heap:   382524                         383344\n            Graphics:    83360                          83364\n           TOTAL PSS:   742106            TOTAL RSS:   883672       TOTAL SWAP PSS:      110"
+        },
+        {
+          "tag": "round-2",
+          "at": 1796303434291,
+          "pid": "24489",
+          "mem": "Native Heap:   467596                         468416\n            Graphics:    83768                          83772\n           TOTAL PSS:   868034            TOTAL RSS:  1009604       TOTAL SWAP PSS:      111"
+        },
+        {
+          "tag": "round-3",
+          "at": 1796303650081,
+          "pid": "24489",
+          "mem": "Native Heap:   670896                         671708\n            Graphics:    70416                          70420\n           TOTAL PSS:  1107793            TOTAL RSS:  1249892       TOTAL SWAP PSS:      112"
+        },
+        {
+          "tag": "round-4",
+          "at": 1796303793286,
+          "pid": "24489",
+          "mem": "Native Heap:   934652                         935464\n            Graphics:    71120                          71124\n           TOTAL PSS:  1411906            TOTAL RSS:  1554328       TOTAL SWAP PSS:      110"
+        }
+      ],
+      "steps": [
+        {
+          "round": 1,
+          "id": "open-b02",
+          "started": 1796303125661,
+          "finished": 1796303157557
+        },
+        {
+          "round": 1,
+          "id": "open-b03",
+          "started": 1796303167759,
+          "finished": 1796303181160,
+          "status": "100 ready · 0 loading · 0 unavailable",
+          "sample": "313 submissions · 275 backpressure skips"
+        },
+        {
+          "round": 1,
+          "id": "open-b06",
+          "started": 1796303188814,
+          "finished": 1796303214397
+        },
+        {
+          "round": 1,
+          "id": "open-raster-pressure",
+          "control": "b07-projection",
+          "started": 1796303226189,
+          "finished": 1796303253741,
+          "sample": {
+            "event": "submitted",
+            "documentRevision": 17,
+            "afterReleaseMs": 2714.328176021576,
+            "producerHolds": 0,
+            "maxNativePending": 1
+          }
+        },
+        {
+          "round": 2,
+          "id": "open-b02",
+          "started": 1796303264271,
+          "finished": 1796303296187
+        },
+        {
+          "round": 2,
+          "id": "open-b03",
+          "started": 1796303308190,
+          "finished": 1796303316580,
+          "status": "100 ready · 0 loading · 0 unavailable",
+          "sample": "310 submissions · 279 backpressure skips"
+        },
+        {
+          "round": 2,
+          "id": "open-b06",
+          "started": 1796303324954,
+          "finished": 1796303350824
+        },
+        {
+          "round": 2,
+          "id": "open-raster-pressure",
+          "control": "b07-expired-delta",
+          "started": 1796303367770,
+          "finished": 1796303433120,
+          "sample": {
+            "event": "submitted",
+            "documentRevision": 17,
+            "afterReleaseMs": 4782.470051050186,
+            "producerHolds": 0,
+            "maxNativePending": 1
+          }
+        },
+        {
+          "round": 3,
+          "id": "open-b02",
+          "started": 1796303449384,
+          "finished": 1796303481264
+        },
+        {
+          "round": 3,
+          "id": "open-b03",
+          "started": 1796303498509,
+          "finished": 1796303506942,
+          "status": "100 ready · 0 loading · 0 unavailable",
+          "sample": "308 submissions · 281 backpressure skips"
+        },
+        {
+          "round": 3,
+          "id": "open-b06",
+          "started": 1796303515692,
+          "finished": 1796303541420
+        },
+        {
+          "round": 3,
+          "id": "open-raster-pressure",
+          "control": "b07-missing-ack",
+          "started": 1796303562072,
+          "finished": 1796303648779,
+          "sample": {
+            "event": "submitted",
+            "documentRevision": 17,
+            "afterReleaseMs": 5666.9936439991,
+            "producerHolds": 0,
+            "maxNativePending": 1
+          }
+        },
+        {
+          "round": 4,
+          "id": "open-b02",
+          "started": 1796303668019,
+          "finished": 1796303700092
+        },
+        {
+          "round": 4,
+          "id": "open-b03",
+          "started": 1796303721119,
+          "finished": 1796303729520,
+          "status": "100 ready · 0 loading · 0 unavailable",
+          "sample": "312 submissions · 277 backpressure skips"
+        },
+        {
+          "round": 4,
+          "id": "open-b06",
+          "started": 1796303738368,
+          "finished": 1796303763901
+        },
+        {
+          "round": 4,
+          "id": "B07",
+          "error": "Error: Timed out waiting for b07-projection"
+        },
+        {
+          "round": 5,
+          "id": "open-b02",
+          "started": 1796303811805,
+          "finished": 1796303843642
+        },
+        {
+          "round": 5,
+          "id": "B03",
+          "error": "Error: Timed out waiting for sdk-stage"
+        }
+      ]
+    }
+  },
+  "b07Recovery": {
+    "expired-delta": [
+      {
+        "event": "prepared",
+        "documentRevision": 2,
+        "nodes": 10000,
+        "prepareMs": 197.87046909332275
+      },
+      {
+        "event": "enqueued",
+        "serial": 1,
+        "documentRevision": 2,
+        "enqueueMs": 0.047186851501464844,
+        "diffMs": 31.249948024749756,
+        "mode": "delta",
+        "changedNodes": 190,
+        "changedCells": 0,
+        "payload": {
+          "estimatedBytes": 291849,
+          "handles": 0,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 35.237915992736816,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 0.0036461353302001953,
+          "maxConsumptionMs": 35.237915992736816
+        }
+      },
+      {
+        "event": "author-burst",
+        "baseline": 1,
+        "documentRevision": 17,
+        "completed": 16,
+        "preparationsBeforeRelease": 1,
+        "elapsedMs": 17436.12468099594,
+        "coalesced": 14,
+        "awaitingUI": 1,
+        "deferredRefresh": 1,
+        "expireDelta": true,
+        "probe": "expired-delta",
+        "timing": {
+          "inFlightMs": 16152.80962896347,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 2.75307297706604,
+          "maxQueueWaitMs": 1100.8688020706177,
+          "maxConsumptionMs": 16152.80962896347
+        }
+      },
+      {
+        "event": "prepared",
+        "documentRevision": 17,
+        "nodes": 10000,
+        "prepareMs": 221.43354105949402
+      },
+      {
+        "event": "snapshot-recovery",
+        "serial": 1,
+        "reason": "expired-delta",
+        "deltaAgeMs": 16141,
+        "documentRevision": 17,
+        "supersededRevision": 2,
+        "payload": {
+          "estimatedBytes": 11421991,
+          "handles": 9810,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 16535.399107933044,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 385.34255194664,
+          "maxQueueWaitMs": 1100.8688020706177,
+          "maxConsumptionMs": 16535.399107933044
+        }
+      },
+      {
+        "event": "ack-query",
+        "serial": 1
+      },
+      {
+        "event": "ui-applied",
+        "documentRevision": 17,
+        "sceneRevision": 17,
+        "sequences": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "final": true,
+        "prepareToApplyMs": 2102,
+        "stillPending": 0,
+        "handoff": {
+          "sent": 1,
+          "coalesced": 14,
+          "awaitingUI": 1,
+          "ordered": 0,
+          "deferredRefresh": 0
+        },
+        "timing": {
+          "inFlightMs": 18495.49186706543,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 1100.8688020706177,
+          "maxConsumptionMs": 18495.49186706543
+        },
+        "via": "direct"
+      },
+      {
+        "event": "submitted",
+        "documentRevision": 17,
+        "afterReleaseMs": 2422.534583091736,
+        "producerHolds": 0,
+        "maxNativePending": 1
+      }
+    ],
+    "missing-ack": [
+      {
+        "event": "prepared",
+        "documentRevision": 2,
+        "nodes": 10000,
+        "prepareMs": 199.4689588546753
+      },
+      {
+        "event": "enqueued",
+        "serial": 1,
+        "documentRevision": 2,
+        "enqueueMs": 0.041406869888305664,
+        "diffMs": 30.885520935058594,
+        "mode": "delta",
+        "changedNodes": 190,
+        "changedCells": 0,
+        "payload": {
+          "estimatedBytes": 291849,
+          "handles": 0,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 35.128021001815796,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 0.0031249523162841797,
+          "maxConsumptionMs": 35.128021001815796
+        }
+      },
+      {
+        "event": "author-burst",
+        "baseline": 1,
+        "documentRevision": 17,
+        "completed": 16,
+        "preparationsBeforeRelease": 1,
+        "elapsedMs": 17566.867231845856,
+        "coalesced": 14,
+        "awaitingUI": 1,
+        "deferredRefresh": 1,
+        "expireDelta": false,
+        "probe": "missing-ack",
+        "timing": {
+          "inFlightMs": 16284.483067035675,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0.08994817733764648,
+          "maxQueueWaitMs": 1105.98197889328,
+          "maxConsumptionMs": 16284.483067035675
+        }
+      },
+      {
+        "event": "prepared",
+        "documentRevision": 17,
+        "nodes": 10000,
+        "prepareMs": 219.10692715644836
+      },
+      {
+        "event": "delta-recovery",
+        "serial": 1,
+        "reason": "expired-delta",
+        "deltaAgeMs": 16264,
+        "documentRevision": 17,
+        "supersededRevision": 2,
+        "payload": {
+          "estimatedBytes": 292961,
+          "handles": 1,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 16551.600514888763,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 267.207396030426,
+          "maxQueueWaitMs": 1105.98197889328,
+          "maxConsumptionMs": 16551.600514888763
+        }
+      },
+      {
+        "event": "ack-dropped",
+        "serial": 1,
+        "documentRevision": 17
+      },
+      {
+        "event": "submitted",
+        "documentRevision": 17,
+        "afterReleaseMs": 388.09807300567627,
+        "producerHolds": 0,
+        "maxNativePending": 1
+      },
+      {
+        "event": "ack-query",
+        "serial": 1
+      },
+      {
+        "event": "ui-applied",
+        "documentRevision": 17,
+        "sceneRevision": 17,
+        "sequences": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "final": true,
+        "prepareToApplyMs": 88,
+        "stillPending": 0,
+        "handoff": {
+          "sent": 1,
+          "coalesced": 14,
+          "awaitingUI": 1,
+          "ordered": 0,
+          "deferredRefresh": 0
+        },
+        "timing": {
+          "inFlightMs": 17003.65087890625,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 1105.98197889328,
+          "maxConsumptionMs": 17003.65087890625
+        },
+        "via": "query"
+      },
+      {
+        "event": "ack-recovered",
+        "serial": 1,
+        "documentRevision": 17,
+        "sceneRevision": 17,
+        "applied": true,
+        "via": "query"
+      }
+    ],
+    "normal": [
+      {
+        "event": "prepared",
+        "documentRevision": 2,
+        "nodes": 10000,
+        "prepareMs": 195.15682291984558
+      },
+      {
+        "event": "enqueued",
+        "serial": 1,
+        "documentRevision": 2,
+        "enqueueMs": 0.0427091121673584,
+        "diffMs": 29.85968804359436,
+        "mode": "delta",
+        "changedNodes": 190,
+        "changedCells": 0,
+        "payload": {
+          "estimatedBytes": 291849,
+          "handles": 0,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 33.90333294868469,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 0.003228902816772461,
+          "maxConsumptionMs": 33.90333294868469
+        }
+      },
+      {
+        "event": "author-burst",
+        "baseline": 1,
+        "documentRevision": 17,
+        "completed": 16,
+        "preparationsBeforeRelease": 1,
+        "elapsedMs": 17337.169680833817,
+        "coalesced": 14,
+        "awaitingUI": 1,
+        "deferredRefresh": 1,
+        "expireDelta": false,
+        "probe": "normal",
+        "timing": {
+          "inFlightMs": 16069.996034860611,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0.07109403610229492,
+          "maxQueueWaitMs": 1090.8005199432373,
+          "maxConsumptionMs": 16069.996034860611
+        }
+      },
+      {
+        "event": "prepared",
+        "documentRevision": 17,
+        "nodes": 10000,
+        "prepareMs": 216.77354097366333
+      },
+      {
+        "event": "delta-recovery",
+        "serial": 1,
+        "reason": "expired-delta",
+        "deltaAgeMs": 16057,
+        "documentRevision": 17,
+        "supersededRevision": 2,
+        "payload": {
+          "estimatedBytes": 292961,
+          "handles": 1,
+          "complete": true
+        },
+        "timing": {
+          "inFlightMs": 16337.142753839493,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 267.21781301498413,
+          "maxQueueWaitMs": 1090.8005199432373,
+          "maxConsumptionMs": 16337.142753839493
+        }
+      },
+      {
+        "event": "ui-applied",
+        "documentRevision": 17,
+        "sceneRevision": 17,
+        "sequences": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "final": true,
+        "prepareToApplyMs": 85,
+        "stillPending": 0,
+        "handoff": {
+          "sent": 1,
+          "coalesced": 14,
+          "awaitingUI": 1,
+          "ordered": 0,
+          "deferredRefresh": 0
+        },
+        "timing": {
+          "inFlightMs": 16389.560513973236,
+          "orderedWaitMs": 0,
+          "refreshWaitMs": 0,
+          "maxQueueWaitMs": 1090.8005199432373,
+          "maxConsumptionMs": 16389.560513973236
+        },
+        "via": "direct"
+      },
+      {
+        "event": "submitted",
+        "documentRevision": 17,
+        "afterReleaseMs": 389.79052114486694,
+        "producerHolds": 0,
+        "maxNativePending": 1
+      }
+    ]
+  }
+}

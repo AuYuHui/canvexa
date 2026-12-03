@@ -16,8 +16,11 @@ const nativeProbe = (Platform.OS === 'android' || Platform.OS === 'ios') ? requi
   probeEditorHandoffAtLaunch?: () => boolean;
   b05EditorHandoffAtLaunch?: () => boolean;
   b10AtLaunch?: () => boolean;
+  b10EffectAtLaunch?: () => boolean;
   b10LaunchElapsedMs?: (presentedTime: number | null) => number | null;
   reportB10?: (report: string) => void;
+  vectorReplayAtLaunch?: () => 'b02' | 'b06' | null;
+  vectorPendingLimit?: () => 1 | 2;
   hostReplayAtLaunch?: () => 'canvas' | 'graphite' | null;
   armHostReplay?: (parentTag: number) => Promise<string>;
   finishHostReplay?: (parentTag: number, completed: boolean, armRoundTripMs: number) => Promise<boolean>;
@@ -27,6 +30,7 @@ const nativeProbe = (Platform.OS === 'android' || Platform.OS === 'ios') ? requi
 export const drawableProbeAtLaunch = nativeProbe?.probeDrawableAtLaunch?.() === true;
 export const editorHandoffProbeAtLaunch = nativeProbe?.probeEditorHandoffAtLaunch?.() === true;
 export const b05EditorHandoffAtLaunch = nativeProbe?.b05EditorHandoffAtLaunch?.() === true;
+export const b10EffectAtLaunch = nativeProbe?.b10EffectAtLaunch?.() === true;
 export const b10AtLaunch = nativeProbe?.b10AtLaunch?.() === true;
 export const b10LaunchElapsedMs = (presentedTime?: number) => nativeProbe?.b10LaunchElapsedMs?.(presentedTime ?? null) ?? null;
 export const reportB10 = (fields: Record<string, unknown>) => {
@@ -34,6 +38,8 @@ export const reportB10 = (fields: Record<string, unknown>) => {
   console.info('[Canvexa B10]', report);
   nativeProbe?.reportB10?.(report);
 };
+export const vectorReplayAtLaunch = nativeProbe?.vectorReplayAtLaunch?.() ?? null;
+export const vectorPendingLimit = vectorReplayAtLaunch ? nativeProbe?.vectorPendingLimit?.() : undefined;
 export const hostReplayAtLaunch = nativeProbe?.hostReplayAtLaunch?.() ?? null;
 export const armHostReplay = nativeProbe?.armHostReplay?.bind(nativeProbe);
 export const finishHostReplay = nativeProbe?.finishHostReplay?.bind(nativeProbe);

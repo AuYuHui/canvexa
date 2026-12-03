@@ -44,8 +44,9 @@ import { createTopologyEngine, topologyTitle, TOPOLOGY_PROFILES, type TopologyPr
 import { GraphiteHost, type RecordingStage, type SdkFrameSample } from './hosts/graphite-host';
 import { useB03Probe } from './probes/b03';
 import { useB03Lod } from './probes/b03-lod';
+import { useVectorReplayProbe } from './probes/vector-replay';
 import { observeB10Frame, useB10EffectProbe, useB10Probe, type ColdStart } from './probes/b10';
-import { b05EditorHandoffAtLaunch, b10LaunchElapsedMs, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, reportB10, reportEditorHandoffProbe, usePresentationProbe } from './probes/presentation-probe';
+import { b05EditorHandoffAtLaunch, b10EffectAtLaunch, b10LaunchElapsedMs, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, reportB10, reportEditorHandoffProbe, usePresentationProbe } from './probes/presentation-probe';
 import { useTopologyProbe } from './probes/topology';
 import { useSdkInteraction } from './sdk-interaction';
 import { useSdkExports } from './sdk-export-controls';
@@ -178,7 +179,16 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
   } = useSdkInteraction(engine, width, tile, probe.available, topologyProfile, topologyFixture,
     hasImageLoad || isB04 || isB05 || selectionLoad || vectorLoad !== null, selectionTools,
     rasterPressure ? { bytes: 16 * 1024 * 1024, encodedBytes: 96 * 1024 } : undefined, smartGuides, cold?.fonts, cold ? observeEffect : undefined);
+  const pendingLimit = useVectorReplayProbe(vectorLoad, probe.parent, motionLabel,
+    () => { if (vectorLoadCamera) requestCameraPlayback('play', vectorLoadCamera); });
   const coldPhase = useB10Probe(cold?.start, probe.sample, seedMs, prepareMs, selectedIds);
+  const autoEffectRequested = useRef(false);
+  useEffect(() => {
+    if (!cold || !b10EffectAtLaunch || coldPhase !== 'normal-quality' || autoEffectRequested.current) return;
+    autoEffectRequested.current = true;
+    reportB10({ event: 'effect-probe-trigger', source: 'launch-diagnostic' });
+    requestAction('b10-effect');
+  }, [cold, coldPhase, requestAction]);
   const reportColdLayout = useCallback(() => {
     if (cold) reportB10({ event: 'host-layout', elapsedMs: performance.now() - cold.start.started,
       launchElapsedMs: b10LaunchElapsedMs() });
@@ -525,7 +535,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
                 : topologyProfile ? onTopologyFrame : hasImageLoad ? onB03Frame : undefined}
               producerHoldUntil={rasterPressure ? producerHoldUntil : undefined} rulerFont={rulerFont}
               probeTarget={probe.target} onProbeSubmitted={probe.onSubmitted}
-              surfaceColor={cold ? basicSurface : undefined} showPorts={!cold} />
+              surfaceColor={cold ? basicSurface : undefined} showPorts={!cold} pendingLimit={pendingLimit} />
           </View>
         </GestureDetector>
         {overview && <>

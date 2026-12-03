@@ -1,0 +1,64 @@
+# 架构收敛与生产强化
+
+实施依据为规格 v1.1 §10、§11、§13、§16 和 §17。仓库里程碑记录固定的规格 SHA-256 为 44302fc5d765698794c1f27b4934a9962f8feb6172430d2db5be1c2c413f526d。[里程碑记录](../../.planning/canvexa-milestones/task_plan.md) · [设备及预算](../wp/WP00/P0/release-profile.md)
+
+## 三层 Render Scheduler
+
+Graphite 的 SDK 宿主与 Benchmark 使用同一个帧决策入口。规划包含相机、尺寸、像素比例、场景版本和三层失效条件；提交前按原生待录制队列做准入。待提交帧被限流时，后续回调继续读取最新 Worklet 状态。上一次成功调用录制和提交的规划保留用于失效比较。调度记录的提交状态和原生探针观测的呈现状态各有证据。[调度](../../packages/react-native/src/render-scheduler.ts) · [SDK 宿主](../../packages/react-native/src/graphite-canvas.tsx) · [Benchmark 宿主](../../apps/benchmark/src/hosts/graphite-host.tsx)
+
+- L1 画背景和网格，相机与样式变更影响失效。网格使用设备像素对齐的程序化绘制。
+- L2 消费已准备场景、视口索引、LOD、局部 Picture、图像和 Raster。变化的相机和预览共用同一个 Worklet 采样。局部端口及文字选区仍在对应裁剪及合成范围内执行。
+- L3 绘制顶层交互标记、选框、吸附线、绘制草稿和控制点。屏幕标尺在世界变换恢复后绘制。Graphite 每帧录制仍按组合顺序重放三层。[场景绘制](../../packages/react-native/src/sdk-scene-draw.ts)
+
+候选实现已把帧节流和失效集中到共享实现。全量投影传输预算、原生合成依赖的去重闭包和设备资源引用仍有缺口。单个帧规划的成功提交不能关闭这些门槛。[场景交接](../profiles/projection-pressure.md) · [真机测量覆盖](../wp/WP01/P0/measurement-coverage.md)
+
+## CanvasView
+
+公开包提供接受现有 CanvasEngine 的 CanvasView。它订阅已发布 Scene，合并准备请求，并在同一视口提供相机平移、缩放、点选和覆盖层挂载。外部应用也可以传入自己的已准备帧与手势，以复用文档事务、原始触摸和原生编辑模块。独立 Consumer 使用后一条路径。[公开导出](../../packages/react-native/src/index.ts) · [CanvasView](../../packages/react-native/src/canvas-view.tsx) · [独立 Consumer](../../examples/react-native-consumer/src/consumer-app.tsx)
+
+默认 CanvasView 的 React 绑定订阅 Scene 发布，交互相机和有效选中状态在 UI Worklet 更新。独立 Android Release 模拟器验证两种入口，包括画布拖动、撤销、重载，以及引擎事务移动元素后旧位置失去命中、新位置能够点选。原位编辑的呈现屏障、完整工具集与语义路由仍需通过专门的 SDK 接口接入。[原位能力](../profiles/b05.md) · [语义](../profiles/canvas-semantics.md)
+
+## GPU 生命周期与资源计量
+
+Graphite producer 进入后台时依据 Skia 的原生状态停发。已捕获设备身份和当前原生设备不一致时停发，Skia 设备更换通知触发新的 producer。故障注入路径继续隔离不确定提交，失败 producer 停止后由新宿主接手。[设备识别](../../packages/react-native/src/graphite-device.ts) · [录制错误路径](../../packages/react-native/src/graphite-recording.ts)
+
+| 资源 | 已接入的观察与限制 | 正式总账缺口 |
+|---|---|---|
+| 原生 Graphite 录制与队列 | 单 producer、默认待处理阈值 2、待处理高水位、被节流帧计数。iPhone B02/B06 诊断可切换阈值 1／2 | 队列估计与实际 in-flight 持有的逐资源引用、驱动设备丢失和旧 Surface 引用退休 |
+| 静态图像及栅格 | 记录作用域 GPU 代次、尺寸代次、Raster 字节、解码驻留与预留、编码暂存和已记账峰值。交互或原生队列繁忙时优先延后新的高精度 Raster 计划 | 底层图形驱动驻留、纹理池、跨 producer 缓存与当前和候选资源的全局去重 |
+| 动图及原生媒体 | 动图快照计当前条目，解码和播放受各自限制。原生音视频按播放生命周期度量 | 解码器、媒体缓冲、GPU 纹理及原生挂载的联合字节和退休对账 |
+| Picture 与文档、导出、历史 | 继续应用已有 Picture 缓存、历史条目/字符、导出并发和像素上限 | Picture/JSI 实际字节、冻结导出与 History pin、全量快照的联合高水位 |
+
+[SDK 资源采样](../../packages/react-native/src/canvas-resource-sample.ts) · [资源过程预算](../wp/WP00/P0/release-profile.md) · [导出](../profiles/export.md)
+
+## 真机性能与长稳
+
+| 验收项 | 已观测结果 | 判定 |
+|---|---|---|
+| B02 标准负载 | iPhone 5 轮 Metal drawable P95 均为 25.004 ms。Android 3 轮具备回放时钟关联的窗口样本 P95 为 25.050–25.063 ms。iPhone 纯填色矩形直绘对照的 P95 仍为 25.004 ms，呈现帧数下降，已撤回 | 观测超过 60 Hz 的 16.67 ms 预算。仍需按目标档采集关联有效内容与输入序列的样本 |
+| B03 图像负载 | Android panning 采样区间内 100 张图像就绪。重复样本记录约 308–313 次提交与 275–281 次背压跳过 | 已测 CPU 提交及缓存状态。真实纹理呈现和长期驻留待验 |
+| B06 高刷负载 | iPhone 深度 1 和 2 各 5 轮，drawable P95 为 8.340–8.341 ms。Android 5 轮应用窗口关联到 SurfaceFlinger 显示，P95 为 8.374–8.378 ms。保留默认深度 2 | 待校准目标 slot 重复/漏帧、有效内容身份和输入时序 |
+| B07 压力与恢复 | 普通压力轮的旧实现走全量快照，估算 11,421,991 字节，解除压力至 Graphite 提交 2,497 ms。新实现同基线重发 292,961 字节增量，普通压力与丢确认轮分别为 390、388 ms。刻意走全量恢复的一轮为 2,423 ms | 增量轮低于 1 秒提交诊断目标。全量仍超时，呈现关联仍待测 |
+| Android 30 分钟长稳 | 混合循环约 12 分钟时 B03 未能就绪，PSS 从 196,255 KiB 增至 1,411,906 KiB。Native Heap 从 37,084 KiB 增至 934,652 KiB。显式退役、释放队列并复测后，四次无图 B02 和图像 B03 挂载／退出仍有明显增长 | FAIL。需要定位原生堆分配及退休路径 |
+
+[实际帧采样与直绘对照](../wp/WP01/P0/evidence/architecture-hardening-vector.json) · [原始呈现序列](../wp/WP01/P0/evidence/architecture-hardening-presentations.jsonl.gz) · [内存与压力恢复](../wp/WP01/P0/evidence/architecture-hardening-resources.json)
+
+## B05 原位交接
+
+Android 真机验证竞争点按保留 Card 01 焦点、取消保留 Revision 1、重开 Card 02 后系统键盘产生文本变化，经 Enter 途径提交一次并重载保留 Revision 2。同一 routeEpoch 的窗口和 TextureView 读回后才卸载覆盖。iPhone 诊断记录目标场景 1:3、文档 Revision 2 和对应 drawable 的实际呈现，再记录同一路由覆盖卸载。仍缺双端连续逐帧覆盖和真机 IME 矩阵。[B05 口径](../profiles/b05.md) · [双端真机交接](../wp/WP01/P0/evidence/architecture-hardening-handoff.json)
+
+## B10 冷态与首次效果
+
+Android 进程冷启 5 次，加载到正常画面 284–339 ms，首次条纹效果到窗口验证 109–112 ms。iPhone 在进程冷启后自动请求首次效果 5 次，实际 drawable 观察为 76–272 ms。Android 的交互样本包含探针轮询后安排点按的等待，iPhone 的自动效果用例没有真实指针输入。Android 隔离测试包另完成 1 次新装与 2 次保留安装身份的 2→3 升级，均观察到首次效果。后续默认 ADB 安装被 Android Package Manager 取消，清缓存命令未返回成功回执。B10 的完整真机重置矩阵仍缺样本。[B10 口径](../profiles/b10.md) · [双端真机进程冷启采样](../wp/WP01/P0/evidence/architecture-hardening-cold.json)
+
+## 里程碑签收
+
+M0 技术准入、M1 纵向闭环及 M2 SDK 发布沿用各自的发布证据。M0 仍缺关联输入与有效内容的呈现证据及设备资源预算。M1 仍缺 B05 双端完整逐帧与输入法验收。M2 还依赖 M0/M1、性能与长稳门槛、独立 Release 消费和 WP17.P0 签收。阶段性真机证据进入 WP01，历史模拟器证据保持原记录。[M0](../wp/WP01/P0/acceptance.md) · [M1](../profiles/m1.md) · [M2](p0.md)
+
+## 代码行数
+
+三个超限源码已沿场景准备、绘制、查询、消息交接、作者命令与手势职责拆分。1000 行检查加入工作区 lint 和现有 CI，覆盖非忽略的项目文本文件。工具生成的依赖锁与既有验收原始记录保留原序列化和哈希。[行数检查](../../scripts/check-file-length.mjs) · [CI](../../.github/workflows/ci.yml)
+
+## 功能对标
+
+对标覆盖规格 P0 的 15 个 FUNC 组和全部 18 个 P1 发布条目。[Leafer 与 xyflow 功能审计](leafer-xyflow-audit.md)

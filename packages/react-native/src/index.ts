@@ -1,3 +1,7 @@
+export { CanvasView, type CanvasViewProps, type CanvasViewEngineProps } from './canvas-view.js';
+export { type CanvasResourceSample } from './canvas-resource-sample.js';
+export { useCanvasGpuGeneration, activeGraphiteDevice } from './graphite-device.js';
+export { describeCanvasContent, drawCanvasPasses, scheduleCanvasFrame, type CanvasFramePlan } from './render-scheduler.js';
 export { GraphiteCanvas, type CanvasGraphiteFrame, type GraphiteCanvasProps } from './graphite-canvas.js';
 export type { CanvasAnimatedImageOptions } from './animated-image-atlas.js';
 export type { CanvasAnimatedImageStatus } from './animated-image-playback.js';

@@ -108,6 +108,7 @@ function captureGuard({ document, scene }: EngineState, id: string): TransformGu
 
 export class CanvasEngine {
   #state: EngineState;
+  readonly #sceneObservers = new Set<(scene: SceneSnapshot) => void>();
   readonly #documentObservers = new Set<(snapshot: CanvasDocumentSnapshot) => void>();
   readonly #extensions = new CanvasExtensions();
   readonly #ioPlugins = new CanvasIoPlugins();
@@ -399,6 +400,12 @@ export class CanvasEngine {
   subscribeDocument(observer: (snapshot: CanvasDocumentSnapshot) => void): () => void {
     this.#documentObservers.add(observer);
     return () => { this.#documentObservers.delete(observer); };
+  }
+
+  /** Observe published projections, including registry and measurement changes. */
+  subscribeScene(observer: (scene: SceneSnapshot) => void): () => void {
+    this.#sceneObservers.add(observer);
+    return () => { this.#sceneObservers.delete(observer); };
   }
 
   replaceDocument(serialized: string): SceneSnapshot {
@@ -813,6 +820,7 @@ export class CanvasEngine {
   #exclusive<T>(run: () => T): T {
     check(!this.#busy, 'ENGINE_BUSY', 'Engine writes cannot be nested');
     const before = this.document;
+    const sceneBefore = this.scene;
     this.#busy = true;
     try {
       return run();
@@ -822,6 +830,13 @@ export class CanvasEngine {
         for (const observer of [...this.#documentObservers]) {
           if (!this.#documentObservers.has(observer)) continue;
           try { observer(snapshot); } catch { /* Observer failures do not affect committed author data. */ }
+        }
+      }
+      if (sceneBefore !== this.scene && this.#sceneObservers.size) {
+        const scene = this.scene;
+        for (const observer of [...this.#sceneObservers]) {
+          if (!this.#sceneObservers.has(observer)) continue;
+          try { observer(scene); } catch { /* Observer failures do not affect committed author data. */ }
         }
       }
       this.#busy = false;

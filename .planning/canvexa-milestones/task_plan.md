@@ -6,7 +6,7 @@
 |---|---|---|
 | M0 技术准入 | BLOCKED | WP0 锁定审计、清单及验证配置。WP1 用同负载在双端真机比较宿主，验证输入、合成、安装、呈现、恢复和冷态。现有选型和模拟器证据见 [WP01](../../docs/wp/WP01/P0/acceptance.md)。 |
 | M1 最小纵向闭环 | BLOCKED | 同一公开 SDK 的外部 Composite 卡片、端口连线、拖拽、相机、原位文本、历史和 JSON；验证连续交互、延迟回执、旧路由回调及迟到资源。现有可运行切片和 iPhone 证据见 [M1](../../docs/profiles/m1.md)。 |
-| M2 P0 SDK 发布 | 待验收 | P0 全量能力、独立 release 消费应用及全部适用 ARC/FUNC/PERF/REV，由 WP17.P0 签收。 |
+| M2 P0 SDK 发布 | BLOCKED | P0 全量能力、独立 release 消费应用及全部适用 ARC/FUNC/PERF/REV，由 WP17.P0 签收。 |
 | M3 P1 编辑创作版 | 待验收 | P1 全量能力、受影响的 P0 回归及 WP17.P1 独立签收。 |
 | M4 扩展 | 提案已记录，待验收 | 任意合成、多视口、协同和超大规模的候选范围、依赖和证据要求见 [P2 准入索引](../../docs/releases/p2.md)。 |
 
@@ -123,3 +123,11 @@
 - WP00.P0 归档 5 个固定上游提交的 56 个源文件、许可和 Skia 安装补丁比对，登记已有设备、基准负载与各通道资源限额。B02／B06 通过公开 SDK 及真实 Benchmark 入口复验两种固定规模，双端 Release 模拟器四轮均完成 25 秒平移和缩放，回放终点与起点画布逐像素一致。330 项自动测试通过。B05/B10、设备有效呈现、输入、质量资源和分发通知仍待签收。[WP00](../../docs/wp/WP00/P0/acceptance.md) · [B02/B06](../../docs/profiles/vector-load.md)
 - WP01/07.P0 交付 B05 的 1,000 元素、20 可见混合卡片和 15 条连接。双端 Release 模拟器复验实际触摸、竞争点按保留唯一原位输入框、取消、原生键盘单次提交、匹配窗口后卸载及保存重载。像素栅格对齐后最大布局偏差为 Android 0.181 dp、iOS 0.150 dp。331 项自动测试通过。iPhone 已装签名包，锁屏阻止真机启动；B05 逐帧覆盖和 B10 冷态仍待验。[B05](../../docs/profiles/b05.md)
 - WP01/11.P0 交付 B10 的交互式 B01 场景、原生启动时钟及正常画面和点选窗口读回。Android Release 模拟器完成新装、清缓存、升级各 5 次，加载至正常画面最大 756.687 ms，加载至点选反馈最大 899.379 ms。Android 真机通过 ADB 保留数据升级至构建号 2，正常画面用时 478.849 ms，人工点按后读回选中态。iOS Release 模拟器新装验证正常画面和点选，首次窗口确认用时 1,024.370 ms。真机冷态矩阵、首次效果与呈现分布待验。[B10](../../docs/profiles/b10.md)
+
+
+## 架构收敛与生产强化
+
+- 按规格 §10 将 Background、Content 与 Interaction 帧失效及队列准入集中到公开 SDK 使用的 Graphite 调度路径。已接入 CanvasView、设备代次和应用侧资源观察，并完成源码拆分及 1000 行 CI 门槛。
+- iPhone B02 五轮 drawable P95 均为 25.004 ms。B06 队列深度 1 与 2 的 P95 接近。Android B07 普通和丢确认恢复降低至约 390 ms，刻意走全量恢复仍为 2.423 s。
+- Android 混合长稳约 12 分钟后无法继续正常推进。显式退役场景、缓存和交接队列后，独立 B02/B03 的反复挂载仍复现 Native Heap 增长。B05 连续逐帧与 B10 真机完整重置矩阵也未满足。M0、M1、M2 保持 BLOCKED。[实现、检查和原始证据](../../docs/releases/architecture-hardening.md)
+- P0 的 15 个 FUNC 分组与 P1 的 18 个发布条目已根据 Leafer 和 xyflow 官方行为逐项核对，所有新增范围继续冻结。[功能审计](../../docs/releases/leafer-xyflow-audit.md)

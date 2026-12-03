@@ -32,6 +32,7 @@ export class SceneHandoff<T> {
   #maxQueueWaitMs = 0;
   #maxConsumptionMs = 0;
   #recoveryPaused = false;
+  #closed = false;
 
   constructor(private readonly send: (envelope: SceneHandoffEnvelope<T>) => void,
     private readonly now = () => performance.now(), private readonly recovery?: SceneHandoffRecovery<T>) {
@@ -58,7 +59,7 @@ export class SceneHandoff<T> {
 
   /** The next ordered publication contains a full snapshot from after any superseded refresh. */
   publishOrdered(value: T): boolean {
-    if (this.#ordered) return false;
+    if (this.#closed || this.#ordered) return false;
     this.#ordered = { value, requestedAt: this.now() };
     this.#coalesceRefresh();
     this.#pump();
@@ -66,6 +67,7 @@ export class SceneHandoff<T> {
   }
 
   publishLatest(prepare: () => T): void {
+    if (this.#closed) return;
     this.#coalesceRefresh();
     this.#refresh = { prepare, requestedAt: this.now() };
     this.#pump();
@@ -91,6 +93,15 @@ export class SceneHandoff<T> {
     flight.envelope = { serial, value };
     if (this.#refresh === refresh) this.#refresh = undefined;
     return true;
+  }
+
+  /** Retire this transport and release all queued snapshots. */
+  close(): void {
+    this.stopRecovery();
+    this.#closed = true;
+    this.#inFlight = undefined;
+    this.#ordered = undefined;
+    this.#refresh = undefined;
   }
 
   /** Stops timers when the owning transport is torn down. */

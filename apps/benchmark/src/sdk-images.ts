@@ -13,6 +13,8 @@ import b03Originals from '../assets/media/b03-originals.json';
 import { hasDistinctThumbnail, ImageCache, IMAGE_CACHE_LIMITS, imageRequests, isOriginalImageKey, sameCanvasSceneStamp,
   type ImageCacheLimits, type ImageRequest, type ImageSnapshot, type LoadedImage } from '@canvexa/react-native/interaction';
 
+let decodeRuntime: ReturnType<typeof createWorkletRuntime> | undefined;
+
 const maxEncodedBytes = 4 * 1024 * 1024;
 const empty: ImageSnapshot<SkImage> = { revision: 0, images: {}, thumbnails: {}, pending: 0, failed: 0, residentBytes: 0, peakInFlight: 0,
   elapsedMs: 0, maxDecodeMs: 0 };
@@ -137,7 +139,6 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
   const pinImages = useCallback((requests: readonly ImageRequest[]) => cache.current?.pin(requests) ?? null, []);
   useEffect(() => {
     let mounted = true;
-    let runtime: ReturnType<typeof createWorkletRuntime> | undefined;
     const store = new ImageCache<SkImage>(async (asset, signal, admit, admitEncoded, priority): Promise<LoadedImage<SkImage>> => {
       const candidates = priority === 'prefetch' ? (asset.thumbnailUri ? [asset.thumbnailUri] : [])
         : [...new Set(asset.thumbnailUri ? [asset.thumbnailUri, asset.uri] : [asset.uri])];
@@ -152,7 +153,7 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
           const loaded = await admitEncoded(source.stagedBytes, async () => {
             const encoded = await source.read(signal);
             if (signal.aborted) return null;
-            const worker = runtime ??= createWorkletRuntime({ name: 'Canvexa image decode', enableEventLoop: true, enableNetworking: false });
+            const worker = decodeRuntime ??= createWorkletRuntime({ name: 'Canvexa image decode', enableEventLoop: true, enableNetworking: false });
             return decodeCanvasImage(worker, encoded, admit, signal);
           });
           if (loaded) return { ...loaded, thumbnail: hasDistinctThumbnail(asset) && candidate === asset.thumbnailUri };
@@ -172,6 +173,7 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
     return () => {
       mounted = false;
       store.sync([]);
+      atlas.set(empty);
       cache.current = null;
     };
   }, [atlas, tile, bytes, encodedBytes]);

@@ -54,3 +54,5 @@ Android API 35 真机的同一 **Mixed scene** 对四个边界各执行一次注
 | WP0 审计 | 已归档 5 个上游固定提交、56 个文件和本地 Skia patch 比对。已记录设备、固定负载和现有资源限额。[上游审计](../../WP00/P0/acceptance.md) · [发布配置](../../WP00/P0/release-profile.md) | 签收设备边界、执行真机资源与冷态验收、确认最终分发的原生通知文件 |
 
 **M0 真机验收待完成。** 生产宿主已选定为 `SkiaGraphiteView`。当前已有 B01 双端真机双宿主对照、Android 真实软键盘提交和四阶段诊断恢复，以及 iPhone 按实际呈现退出编辑。剩余门槛见上表。[复现步骤](reproduction.md)
+
+2026-12-03 架构强化复测新增双端 B02/B06 观测、B05 交接与 B10 进程冷启结果。Android 长稳因资源增长与场景未就绪失败，B07 的全量恢复仍高于 1 秒，M0 保持 BLOCKED。[当前验收记录](../../../releases/architecture-hardening.md)

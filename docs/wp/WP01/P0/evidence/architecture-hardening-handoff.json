@@ -1,0 +1,238 @@
+{
+  "android": {
+    "device": "23049RAD8C",
+    "observations": [
+      {
+        "event": "prepared",
+        "seedMs": 126.03713583946228,
+        "prepareMs": 24.73619794845581,
+        "elements": 1000,
+        "visibleCards": 20,
+        "edges": 15
+      },
+      {
+        "event": "native-layout",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1,
+        "layout": {
+          "x": 15.636363983154297,
+          "y": 14.181818008422852,
+          "width": 63.272727966308594,
+          "height": 24.727272033691406
+        },
+        "placement": {
+          "left": 15.781818181818183,
+          "top": 14.090909090909092,
+          "width": 63.12727272727274,
+          "height": 24.800000000000004,
+          "fontSize": 12
+        },
+        "dpError": 0.14545523903585433
+      },
+      {
+        "event": "editor-mounted",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "native-focus",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "editor-unmounted",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "editor-mounted",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2
+      },
+      {
+        "event": "native-layout",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2,
+        "layout": {
+          "x": 102.54545593261719,
+          "y": 14.181818008422852,
+          "width": 63.272727966308594,
+          "height": 24.727272033691406
+        },
+        "placement": {
+          "left": 102.5818181818182,
+          "top": 14.090909090909092,
+          "width": 63.12727272727274,
+          "height": 24.800000000000004,
+          "fontSize": 12
+        },
+        "dpError": 0.14545523903585433
+      },
+      {
+        "event": "native-focus",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2
+      },
+      {
+        "event": "native-edit-ended",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2,
+        "shouldCommit": true,
+        "textLength": 8
+      },
+      {
+        "event": "editor-retiring",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2
+      },
+      {
+        "event": "native-edit-ended",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2,
+        "shouldCommit": false,
+        "textLength": 8
+      },
+      {
+        "event": "editor-unmounted",
+        "elementId": "target",
+        "elementGeneration": 2,
+        "documentGeneration": 1,
+        "routeEpoch": 2
+      },
+      {
+        "event": "window-scene-observed",
+        "documentId": "b05-native",
+        "documentGeneration": 1,
+        "documentRevision": 2,
+        "sceneRevision": 3,
+        "registryRevision": 2,
+        "metricsRevision": 0,
+        "id": 1,
+        "routeEpoch": 2,
+        "attempt": 2,
+        "textureReadbackMs": 1.43599,
+        "windowCopyMs": 2.264792,
+        "requestMs": 77.1611979007721
+      }
+    ]
+  },
+  "ios": {
+    "device": "iPhone 18 Pro",
+    "observations": [
+      {
+        "event": "editor-mounted",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "native-layout",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1,
+        "layout": {
+          "x": 16.33333396911621,
+          "y": 14.333333015441895,
+          "width": 64.66666412353516,
+          "height": 25.33333396911621
+        },
+        "placement": {
+          "left": 16.1875,
+          "top": 14.453125,
+          "width": 64.75,
+          "height": 25.4375,
+          "fontSize": 12
+        },
+        "dpError": 0.14583396911621094
+      },
+      {
+        "event": "native-focus",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "editor-focused",
+        "routeEpoch": 1
+      },
+      {
+        "event": "native-edit-ended",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1,
+        "shouldCommit": true,
+        "textLength": 10
+      },
+      {
+        "event": "editor-retiring",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "drawable-scene-presented",
+        "stamp": {
+          "documentId": "b05-native",
+          "documentGeneration": 1,
+          "documentRevision": 2,
+          "sceneRevision": 3,
+          "registryRevision": 2,
+          "metricsRevision": 0
+        },
+        "id": 1,
+        "evidence": {
+          "readbackMs": 1.0727083426900208,
+          "surfaceGeneration": 1,
+          "documentGeneration": 1,
+          "requestId": 1,
+          "presentationCallback": true,
+          "presentedTime": 238286.42256595838,
+          "sceneRevision": 3,
+          "drawableId": 1,
+          "acquiredTime": 238286.39805945838,
+          "gpuGeneration": 1
+        },
+        "resubmissions": 0,
+        "requestMs": 84.43895900249481,
+        "routeEpoch": 1,
+        "editorRetired": true
+      },
+      {
+        "event": "editor-unmounted",
+        "elementId": "source",
+        "elementGeneration": 1,
+        "documentGeneration": 1,
+        "routeEpoch": 1
+      },
+      {
+        "event": "editor-overlay-removed",
+        "documentRevision": 2
+      }
+    ]
+  }
+}
