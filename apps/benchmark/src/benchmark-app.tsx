@@ -26,7 +26,7 @@ import { MediaBenchmark } from './media/media-benchmark';
 import { MediaElementBenchmark, type MediaElementKind } from './media/media-element-benchmark';
 import { AnimatedImageBenchmark } from './media/animated-image-benchmark';
 import { prepareB11RichTextScene } from './fixtures/b11-rich-scene';
-import { EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
+import { disposeScene, EDITOR, prepareScene, WORLD_HEIGHT, WORLD_WIDTH, type Fixture, type Scene } from './fixtures/scene';
 import { prepareTextScene } from './fixtures/text-scene';
 import type { VectorLoad } from './fixtures/vector-load';
 import { CanvasHost } from './hosts/canvas-host';
@@ -296,6 +296,9 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
     },
     [fixture, latin, chinese, tile, richResult],
   );
+  useEffect(() => () => {
+    disposeScene(scene);
+  }, [scene]);
 
   return (
     <SafeAreaView style={styles.screen}>

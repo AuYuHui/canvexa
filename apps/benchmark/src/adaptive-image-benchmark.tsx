@@ -1,11 +1,11 @@
 import { CanvasEngine, isJsonObject, type AssetRecord, type CanvasAudioPeak } from '@canvexa/core';
-import { GraphiteCanvas, prepareCanvasScene, type CanvasAnimatedImageOptions, type CanvasAnimatedImageStatus,
+import { disposeCanvasScene, GraphiteCanvas, prepareCanvasScene, type CanvasAnimatedImageOptions, type CanvasAnimatedImageStatus,
   type CanvasGraphiteFrame, type CanvasImageDemand, type CanvasImageDrawTier } from '@canvexa/react-native';
-import { imageKey, type ImagePin } from '@canvexa/react-native/interaction';
+import { emptyCanvasScene, imageKey, type ImagePin } from '@canvexa/react-native/interaction';
 import { Asset } from 'expo-asset';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Easing, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Easing, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useImage, type SkImage } from 'react-native-skia';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import tileAsset from '../assets/fixture-tile.png';
@@ -143,9 +143,30 @@ function AdaptiveImageStage({ tile, media, gif, webp, native, poster }: {
     onFrame: (sample) => console.info('[Canvexa mixed]', JSON.stringify({ event: 'media-frame', ...sample, at: performance.now() })),
   }), [media]);
   useEffect(() => () => {
-    if (timer.current !== undefined) clearTimeout(timer.current);
-    pin.current?.release();
-  }, []);
+    disposeCanvasScene(scene);
+  }, [scene]);
+  const lifetime = useRef({ epoch: 0 });
+  useEffect(() => {
+    const scope = lifetime.current;
+    const epoch = ++scope.epoch;
+    return () => {
+      if (timer.current !== undefined) clearTimeout(timer.current);
+      pin.current?.release();
+      queueMicrotask(() => {
+        if (epoch !== scope.epoch) return;
+        if (typeof frame.set === 'function') {
+          (frame as SharedValue<CanvasGraphiteFrame>).set({
+            camera: { x: 0, y: 0, zoom: 1 },
+            ready: false,
+            content: {
+              scene: emptyCanvasScene(engine.scene.stamp), revision: 0, zoom: 1, moved: [], movedIndices: [],
+              delta: [0, 0], dragActive: false, selectedConnection: null, reconnect: null,
+            },
+          });
+        }
+      });
+    };
+  }, [engine, frame]);
 
   const stress = () => {
     if (pin.current) return;

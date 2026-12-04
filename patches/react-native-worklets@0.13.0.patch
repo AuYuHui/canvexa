@@ -1,0 +1,512 @@
+diff --git a/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp b/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp
+index 340f8177378a2dd95ce34f46208010ee4d48dae0..ab4a8a04f71482a12b11dd78a1fec0ba6692fb74 100644
+--- a/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp
++++ b/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.cpp
+@@ -1,3 +1,4 @@
++#include <jsi/instrumentation.h>
+ #include <worklets/NativeModules/JSIWorkletsModuleProxy.h>
+ #include <worklets/NativeModules/WorkletsModuleProxy.h>
+ #include <worklets/RunLoop/AsyncQueueImpl.h>
+@@ -25,13 +26,71 @@ void WorkletsModuleProxy::start() {
+   if (!rnRuntimeProxy_) [[unlikely]] {
+     throw std::runtime_error("[Worklets] WorkletsModuleProxy must be attached to the RN runtime before start.");
+   }
+-  if (uiRuntimeStarted_) {
++  if (uiRuntimeStarted_.load(std::memory_order_acquire)) {
+     return;
+   }
+ 
+   startUIRuntime(JSIWorkletsModuleProxy::createForNewRuntime(rnRuntimeProxy_, RuntimeData::uiRuntimeId));
+ }
+ 
++void WorkletsModuleProxy::handleMemoryPressure(int pressureLevel) {
++  constexpr int kTrimMemoryRunningCritical = 15;
++  constexpr int kTrimMemoryBackground = 40;
++  constexpr int kTrimMemoryModerate = 60;
++  constexpr int kTrimMemoryComplete = 80;
++  if (pressureLevel != kTrimMemoryRunningCritical && pressureLevel != kTrimMemoryBackground &&
++      pressureLevel != kTrimMemoryModerate && pressureLevel != kTrimMemoryComplete) {
++    return;
++  }
++
++  if (runtimeManager_) {
++    for (const auto &runtime : runtimeManager_->getAllRuntimes()) {
++      if (runtime && runtime != uiWorkletRuntime_) {
++        runtime->schedule([](jsi::Runtime &rt) { rt.instrumentation().collectGarbage("TRIM_MEMORY"); });
++      }
++    }
++  }
++
++  if (!uiRuntimeStarted_.load(std::memory_order_acquire) || !uiWorkletRuntime_) {
++    return;
++  }
++
++  auto uiRuntime = uiWorkletRuntime_;
++  uiRuntime->schedule([weakThis = weak_from_this()](jsi::Runtime &uiRt) {
++    uiRt.instrumentation().collectGarbage("TRIM_MEMORY");
++    auto strongThis = weakThis.lock();
++    if (!strongThis || !strongThis->jsScheduler_) {
++      return;
++    }
++    bool isDead = false;
++    if (strongThis->rnRuntimeStatus_) {
++      strongThis->rnRuntimeStatus_->runWhileLocked([&isDead](bool dead) { isDead = dead; });
++    }
++    if (isDead) {
++      return;
++    }
++    strongThis->jsScheduler_->scheduleOnJS([weakThis](jsi::Runtime &rnRt) {
++      auto proxy = weakThis.lock();
++      if (!proxy) {
++        return;
++      }
++      bool rnDead = false;
++      if (proxy->rnRuntimeStatus_) {
++        proxy->rnRuntimeStatus_->runWhileLocked([&rnDead](bool dead) { rnDead = dead; });
++      }
++      if (rnDead) {
++        return;
++      }
++      rnRt.instrumentation().collectGarbage("TRIM_MEMORY_WORKLETS");
++      if (proxy->uiRuntimeStarted_.load(std::memory_order_acquire) && proxy->uiWorkletRuntime_) {
++        proxy->uiWorkletRuntime_->schedule([](jsi::Runtime &postUiRt) {
++          postUiRt.instrumentation().collectGarbage("TRIM_MEMORY_POST_RN");
++        });
++      }
++    });
++  });
++}
++
+ WorkletsModuleProxy::WorkletsModuleProxy(
+     const std::shared_ptr<JSScheduler> &jsScheduler,
+     const std::shared_ptr<UIScheduler> &uiScheduler,
+@@ -60,7 +119,7 @@ void WorkletsModuleProxy::startUIRuntimeInBundleModeAOT(const BundleModeConfig &
+   if (rnRuntimeProxy_) [[unlikely]] {
+     throw std::runtime_error("[Worklets] startUIRuntimeInBundleModeAOT must be called before attachToRNRuntime.");
+   }
+-  if (uiRuntimeStarted_) [[unlikely]] {
++  if (uiRuntimeStarted_.load(std::memory_order_acquire)) [[unlikely]] {
+     throw std::runtime_error("[Worklets] The UI Worklet Runtime was already started.");
+   }
+ 
+@@ -87,10 +146,11 @@ void WorkletsModuleProxy::attachToRNRuntime(
+   if (rnRuntimeProxy_) [[unlikely]] {
+     throw std::runtime_error("[Worklets] WorkletsModuleProxy is already attached to the RN runtime.");
+   }
+-  if (uiRuntimeStarted_ && bundleModeConfig.has_value()) [[unlikely]] {
++  const bool uiStarted = uiRuntimeStarted_.load(std::memory_order_acquire);
++  if (uiStarted && bundleModeConfig.has_value()) [[unlikely]] {
+     throw std::runtime_error("[Worklets] The Bundle Mode config was already set by startUIRuntimeInBundleModeAOT.");
+   }
+-  if (!uiRuntimeStarted_ && !bundleModeConfig.has_value()) [[unlikely]] {
++  if (!uiStarted && !bundleModeConfig.has_value()) [[unlikely]] {
+     throw std::runtime_error(
+         "[Worklets] attachToRNRuntime requires a Bundle Mode config unless startUIRuntimeInBundleModeAOT was called.");
+   }
+@@ -133,7 +193,7 @@ void WorkletsModuleProxy::startUIRuntime(const std::shared_ptr<JSIWorkletsModule
+   UIRuntimeDecorator::decorate(
+       uiWorkletRuntime_->getJSIRuntime(), animationFrameBatchinator_->getJsiRequestAnimationFrame());
+ 
+-  uiRuntimeStarted_ = true;
++  uiRuntimeStarted_.store(true, std::memory_order_release);
+ }
+ 
+ } // namespace worklets
+diff --git a/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.h b/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.h
+index 4af9e0fb9c42106832babbd2868163ddef967872..d632ecfdd722207614de29834518235afa3a2565 100644
+--- a/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.h
++++ b/Common/cpp/worklets/NativeModules/WorkletsModuleProxy.h
+@@ -16,6 +16,7 @@
+ #include <worklets/WorkletRuntime/RuntimeManager.h>
+ #include <worklets/WorkletRuntime/WorkletRuntime.h>
+ 
++#include <atomic>
+ #include <memory>
+ #include <optional>
+ 
+@@ -72,6 +73,8 @@ class WorkletsModuleProxy : public std::enable_shared_from_this<WorkletsModulePr
+ 
+   void start();
+ 
++  void handleMemoryPressure(int pressureLevel);
++
+   explicit WorkletsModuleProxy(
+       const std::shared_ptr<JSScheduler> &jsScheduler,
+       const std::shared_ptr<UIScheduler> &uiScheduler,
+@@ -117,7 +120,7 @@ class WorkletsModuleProxy : public std::enable_shared_from_this<WorkletsModulePr
+   std::shared_ptr<WorkletRuntime> uiWorkletRuntime_;
+   std::shared_ptr<JSIWorkletsModuleProxy> rnRuntimeProxy_;
+   std::shared_ptr<AnimationFrameBatchinator> animationFrameBatchinator_;
+-  bool uiRuntimeStarted_;
++  std::atomic<bool> uiRuntimeStarted_;
+ #ifndef NDEBUG
+   SingleInstanceChecker<WorkletsModuleProxy> singleInstanceChecker_;
+ #endif // NDEBUG
+diff --git a/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp b/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp
+index 9dab8c7661e79e92eba43985cbbe76a1b4f0eb04..87cb35b75545851c29f60e0c6ba3dd94b106eaf0 100644
+--- a/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp
++++ b/Common/cpp/worklets/WorkletRuntime/WorkletRuntime.cpp
+@@ -55,7 +55,14 @@ class LockableRuntime : public jsi::WithRuntimeDecorator<AroundLock> {
+ 
+ static std::shared_ptr<jsi::Runtime>
+ makeRuntime(const std::shared_ptr<std::recursive_mutex> &runtimeMutex, bool enableLocking, bool enableMicrotaskQueue) {
+-  auto config = ::hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(enableMicrotaskQueue).build();
++  auto gcConfig = ::hermes::vm::GCConfig::Builder()
++                      .withInitHeapSize(8 << 20)
++                      .withShouldReleaseUnused(::hermes::vm::kReleaseUnusedYoungOnFull)
++                      .build();
++  auto config = ::hermes::vm::RuntimeConfig::Builder()
++                    .withGCConfig(gcConfig)
++                    .withMicrotaskQueue(enableMicrotaskQueue)
++                    .build();
+   auto hermesRuntime = facebook::hermes::makeHermesRuntime(config);
+   std::shared_ptr<jsi::Runtime> jsiRuntime = std::make_shared<WorkletHermesRuntime>(std::move(hermesRuntime));
+   if (!enableLocking) {
+diff --git a/Common/cpp/worklets/WorkletRuntime/WorkletRuntimeDecorator.cpp b/Common/cpp/worklets/WorkletRuntime/WorkletRuntimeDecorator.cpp
+index c501ce5bf8dde45c9048d7644d5a59029673fce0..54b9f7bb49896b96a651c8aa8b00317e3a770bab 100644
+--- a/Common/cpp/worklets/WorkletRuntime/WorkletRuntimeDecorator.cpp
++++ b/Common/cpp/worklets/WorkletRuntime/WorkletRuntimeDecorator.cpp
+@@ -1,3 +1,4 @@
++#include <jsi/instrumentation.h>
+ #include <jsi/jsi.h>
+ #include <worklets/SharedItems/Serializable/Serializable.h>
+ #include <worklets/SharedItems/Serializable/SerializableArray.h>
+@@ -227,6 +228,10 @@ void WorkletRuntimeDecorator::decorate(
+     jsi_utils::installJsiFunction(rt, "__drainMicrotasks", [](jsi::Runtime &rt) { rt.drainMicrotasks(); });
+   }
+ 
++  jsi_utils::installJsiFunction(rt, "__workletsCollectGarbage", [](jsi::Runtime &rt) {
++    rt.instrumentation().collectGarbage("worklets-gc");
++  });
++
+   jsi_utils::installJsiFunction(
+       rt,
+       "_scheduleTimeoutCallback",
+diff --git a/android/src/main/cpp/worklets/android/WorkletsModule.cpp b/android/src/main/cpp/worklets/android/WorkletsModule.cpp
+index 76c90598a0e1a7808090f154e5daa0dad36475d0..a9649b65526991a40f326f48c9f6f2bb2a319c23 100644
+--- a/android/src/main/cpp/worklets/android/WorkletsModule.cpp
++++ b/android/src/main/cpp/worklets/android/WorkletsModule.cpp
+@@ -55,8 +55,10 @@ void WorkletsModule::prepareBundleModeAOTCpp() {
+ }
+ 
+ void WorkletsModule::installTurboModuleCpp(jboolean bundleModeEnabled) {
+-  workletsModuleProxy_ = initializer_->finalize(
++  auto proxy = initializer_->finalize(
+       *rnRuntime_, static_cast<bool>(bundleModeEnabled), [this] { return loadBundleModeConfig(); });
++  std::lock_guard<std::mutex> lock(proxyMutex_);
++  workletsModuleProxy_ = std::move(proxy);
+ }
+ 
+ std::shared_ptr<RuntimeBindings> WorkletsModule::getRuntimeBindings(
+@@ -98,11 +100,26 @@ void WorkletsModule::invalidateCpp() {
+   initializer_->invalidate();
+   initializer_.reset();
+   javaPart_.reset();
+-  workletsModuleProxy_.reset();
++  std::shared_ptr<WorkletsModuleProxy> proxy;
++  {
++    std::lock_guard<std::mutex> lock(proxyMutex_);
++    proxy = std::move(workletsModuleProxy_);
++  }
++  proxy.reset();
+ }
+ 
+ void WorkletsModule::startCpp() {
+-  workletsModuleProxy_->start();
++  auto proxy = getWorkletsModuleProxy();
++  if (proxy) {
++    proxy->start();
++  }
++}
++
++void WorkletsModule::handleMemoryPressureCpp(jint pressureLevel) {
++  auto proxy = getWorkletsModuleProxy();
++  if (proxy) {
++    proxy->handleMemoryPressure(static_cast<int>(pressureLevel));
++  }
+ }
+ 
+ void WorkletsModule::registerNatives() {
+@@ -114,6 +131,7 @@ void WorkletsModule::registerNatives() {
+       makeNativeMethod("installTurboModuleCpp", WorkletsModule::installTurboModuleCpp),
+       makeNativeMethod("invalidateCpp", WorkletsModule::invalidateCpp),
+       makeNativeMethod("startCpp", WorkletsModule::startCpp),
++      makeNativeMethod("handleMemoryPressureCpp", WorkletsModule::handleMemoryPressureCpp),
+   });
+ }
+ 
+diff --git a/android/src/main/cpp/worklets/android/WorkletsModule.h b/android/src/main/cpp/worklets/android/WorkletsModule.h
+index 1144b2f65c28763206ae303e033822a4893d905a..8d85eaba0d6f09e314904dac8bc2da761c0b0390 100644
+--- a/android/src/main/cpp/worklets/android/WorkletsModule.h
++++ b/android/src/main/cpp/worklets/android/WorkletsModule.h
+@@ -14,6 +14,7 @@
+ #include <worklets/android/networking/AndroidNetworkingBackend.h>
+ 
+ #include <memory>
++#include <mutex>
+ #include <string>
+ 
+ namespace worklets {
+@@ -35,6 +36,7 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
+   static void registerNatives();
+ 
+   inline std::shared_ptr<WorkletsModuleProxy> getWorkletsModuleProxy() {
++    std::lock_guard<std::mutex> lock(proxyMutex_);
+     return workletsModuleProxy_;
+   }
+ 
+@@ -56,6 +58,8 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
+ 
+   void startCpp();
+ 
++  void handleMemoryPressureCpp(jint pressureLevel);
++
+   void invalidateCpp();
+ 
+   template <class Signature>
+@@ -79,6 +83,7 @@ class WorkletsModule : public jni::HybridClass<WorkletsModule> {
+   jsi::Runtime *rnRuntime_;
+   std::shared_ptr<RNRuntimeStatus> rnRuntimeStatus_;
+   std::shared_ptr<WorkletsModuleProxyInitializer> initializer_;
++  std::mutex proxyMutex_;
+   std::shared_ptr<WorkletsModuleProxy> workletsModuleProxy_;
+ };
+ 
+diff --git a/android/src/main/java/com/swmansion/worklets/WorkletsModule.kt b/android/src/main/java/com/swmansion/worklets/WorkletsModule.kt
+index cd34afeeb017533768781d16b7f88c6b4d588fc6..8c6faf98b589235b9ddae409b19ddce90d80f47d 100644
+--- a/android/src/main/java/com/swmansion/worklets/WorkletsModule.kt
++++ b/android/src/main/java/com/swmansion/worklets/WorkletsModule.kt
+@@ -1,5 +1,7 @@
+ package com.swmansion.worklets
+ 
++import android.content.ComponentCallbacks2
++import android.content.res.Configuration
+ import com.facebook.jni.HybridData
+ import com.facebook.proguard.annotations.DoNotStrip
+ import com.facebook.react.bridge.LifecycleEventListener
+@@ -113,8 +115,23 @@ class WorkletsModule(
+         return mSlowAnimationsEnabled
+     }
+ 
++    private val mMemoryCallbacks =
++        object : ComponentCallbacks2 {
++            override fun onTrimMemory(level: Int) {
++                handleMemoryPressure(level)
++            }
++
++            override fun onConfigurationChanged(newConfig: Configuration) = Unit
++
++            @Deprecated("Deprecated in Java")
++            override fun onLowMemory() {
++                handleMemoryPressure(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
++            }
++        }
++
+     override fun initialize() {
+         reactApplicationContext.addLifecycleEventListener(this)
++        reactApplicationContext.applicationContext.registerComponentCallbacks(mMemoryCallbacks)
+         createHybrid()
+         Thread({ prepareProxyCpp() }, "WorkletsProxyPrepare").start()
+     }
+@@ -126,6 +143,7 @@ class WorkletsModule(
+             }
+             mInvalidated = true
+             reactApplicationContext.removeLifecycleEventListener(this)
++            reactApplicationContext.applicationContext.unregisterComponentCallbacks(mMemoryCallbacks)
+         }
+         mAnimationFrameQueue.invalidate()
+         if (mHybridData != null && mHybridData!!.isValid) {
+@@ -134,10 +152,24 @@ class WorkletsModule(
+         mAndroidUIScheduler.deactivate()
+     }
+ 
++    private fun handleMemoryPressure(level: Int) {
++        synchronized(mInvalidationLock) {
++            if (mInvalidated) {
++                return
++            }
++            val hybridData = mHybridData
++            if (hybridData != null && hybridData.isValid) {
++                handleMemoryPressureCpp(level)
++            }
++        }
++    }
++
+     private external fun invalidateCpp()
+ 
+     private external fun startCpp()
+ 
++    private external fun handleMemoryPressureCpp(pressureLevel: Int)
++
+     override fun onHostResume() {
+         synchronized(mInvalidationLock) {
+             if (mInvalidated) {
+diff --git a/lib/module/memory/serializable.native.js b/lib/module/memory/serializable.native.js
+index fff291fadf0622f9f6455939e12ccf74876f741e..a7fc5cc32a26fa9b9ae62471d01165b5f3cafdd7 100644
+--- a/lib/module/memory/serializable.native.js
++++ b/lib/module/memory/serializable.native.js
+@@ -281,7 +281,11 @@ function cloneObjectProperties(value, shouldPersistRemote, depth) {
+ function cloneArray(value, shouldPersistRemote, depth) {
+   const clonedElements = value.map((element, index) => __DEV__ ? withPathSegment(`[${index}]`, () => createSerializable(element, shouldPersistRemote, depth + 1)) : createSerializable(element, shouldPersistRemote, depth + 1));
+   const clone = WorkletsModule.createSerializableArray(clonedElements, shouldPersistRemote);
+-  serializableMappingCache.set(value, clone);
++  if (shouldPersistRemote) {
++    serializableMappingCache.set(value, clone);
++  } else if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+   freezeObjectInDev(value);
+   return clone;
+@@ -331,10 +335,15 @@ function cloneWorklet(value, shouldPersistRemote, depth) {
+     // serialized/deserialized once.
+     clonedProps.__initData = __DEV__ ? withPathSegment('["__initData"]', () => createSerializable(value.__initData, true, depth + 1)) : createSerializable(value.__initData, true, depth + 1);
+     const clone = WorkletsModule.createSerializableWorklet(clonedProps,
+-    // TODO: Check after refactor if we can remove shouldPersistRemote parameter (imho it's redundant here since worklets are always persistent)
+-    // retain all worklets
+-    true);
+-    serializableMappingCache.set(value, clone);
++    // Do not retain per-closure worklets on remote runtimes by default:
++    // __initData is already retained above and valueUnpacker caches compiled
++    // functions by workletHash, while RetainingSerializable pins UI closures
++    // (and their RemoteFunctions) until an RN GC runs first.
++    shouldPersistRemote);
++    if (globalThis.WeakRef) {
++      // WeakRef breaks RN worklet -> cache -> RetainingSerializable -> RemoteFunction -> RN closure cycles.
++      serializableMappingCache.set(value, new WeakRef(clone));
++    }
+     serializableMappingCache.set(clone);
+     freezeObjectInDev(value);
+     return clone;
+@@ -355,7 +364,11 @@ function cloneTurboModuleLike(value, shouldPersistRemote, depth) {
+ function clonePlainJSObject(value, shouldPersistRemote, depth) {
+   const clonedProps = cloneObjectProperties(value, shouldPersistRemote, depth);
+   const clone = WorkletsModule.createSerializableObject(clonedProps, shouldPersistRemote, value);
+-  serializableMappingCache.set(value, clone);
++  if (shouldPersistRemote) {
++    serializableMappingCache.set(value, clone);
++  } else if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+   freezeObjectInDev(value);
+   return clone;
+@@ -375,7 +388,9 @@ function cloneMap(value) {
+     }
+   }
+   const clone = WorkletsModule.createSerializableMap(clonedKeys, clonedValues);
+-  serializableMappingCache.set(value, clone);
++  if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+   freezeObjectInDev(value);
+   return clone;
+@@ -392,7 +407,9 @@ function cloneSet(value) {
+     }
+   }
+   const clone = WorkletsModule.createSerializableSet(clonedElements);
+-  serializableMappingCache.set(value, clone);
++  if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+   freezeObjectInDev(value);
+   return clone;
+@@ -619,7 +636,8 @@ export const makeShareableCloneOnUIRecursive = isBundleModeEnabled() ? createSer
+  * @deprecated This function is no longer supported.
+  */
+ export function makeShareable(value) {
+-  if (serializableMappingCache.get(value)) {
++  const cached = serializableMappingCache.get(value);
++  if (cached && (!(globalThis.WeakRef && cached instanceof WeakRef) || cached.deref() !== undefined)) {
+     return value;
+   }
+   const handle = createSerializable(value, true);
+diff --git a/src/memory/serializable.native.ts b/src/memory/serializable.native.ts
+index 78a98750434e1c8f181caaaeabf6743f2085c3ee..4c0bfca958d0a5761217ab4dfe0ac29be04d999c 100644
+--- a/src/memory/serializable.native.ts
++++ b/src/memory/serializable.native.ts
+@@ -403,7 +403,11 @@ function cloneArray<T extends unknown[]>(
+     clonedElements,
+     shouldPersistRemote
+   ) as SerializableRef<T>;
+-  serializableMappingCache.set(value, clone);
++  if (shouldPersistRemote) {
++    serializableMappingCache.set(value, clone);
++  } else if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+ 
+   freezeObjectInDev(value);
+@@ -484,11 +488,16 @@ function cloneWorklet<TValue extends WorkletFunction>(
+ 
+     const clone = WorkletsModule.createSerializableWorklet(
+       clonedProps,
+-      // TODO: Check after refactor if we can remove shouldPersistRemote parameter (imho it's redundant here since worklets are always persistent)
+-      // retain all worklets
+-      true
++      // Do not retain per-closure worklets on remote runtimes by default:
++      // __initData is already retained above and valueUnpacker caches compiled
++      // functions by workletHash, while RetainingSerializable pins UI closures
++      // (and their RemoteFunctions) until an RN GC runs first.
++      shouldPersistRemote
+     ) as SerializableRef<TValue>;
+-    serializableMappingCache.set(value, clone);
++    if (globalThis.WeakRef) {
++      // WeakRef breaks RN worklet -> cache -> RetainingSerializable -> RemoteFunction -> RN closure cycles.
++      serializableMappingCache.set(value, new WeakRef(clone));
++    }
+     serializableMappingCache.set(clone);
+ 
+     freezeObjectInDev(value);
+@@ -533,7 +542,11 @@ function clonePlainJSObject<TValue extends object>(
+     shouldPersistRemote,
+     value
+   ) as SerializableRef<TValue>;
+-  serializableMappingCache.set(value, clone);
++  if (shouldPersistRemote) {
++    serializableMappingCache.set(value, clone);
++  } else if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+ 
+   freezeObjectInDev(value);
+@@ -563,7 +576,9 @@ function cloneMap(
+     }
+   }
+   const clone = WorkletsModule.createSerializableMap(clonedKeys, clonedValues);
+-  serializableMappingCache.set(value, clone);
++  if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+ 
+   freezeObjectInDev(value);
+@@ -586,7 +601,9 @@ function cloneSet(value: Set<unknown>): SerializableRef<Set<unknown>> {
+     }
+   }
+   const clone = WorkletsModule.createSerializableSet(clonedElements);
+-  serializableMappingCache.set(value, clone);
++  if (globalThis.WeakRef) {
++    serializableMappingCache.set(value, new WeakRef(clone));
++  }
+   serializableMappingCache.set(clone);
+ 
+   freezeObjectInDev(value);
+@@ -907,7 +924,12 @@ export const makeShareableCloneOnUIRecursive = (
+  * @deprecated This function is no longer supported.
+  */
+ export function makeShareable<TValue extends object>(value: TValue): TValue {
+-  if (serializableMappingCache.get(value)) {
++  const cached = serializableMappingCache.get(value);
++  if (
++    cached &&
++    (!(globalThis.WeakRef && cached instanceof WeakRef) ||
++      cached.deref() !== undefined)
++  ) {
+     return value;
+   }
+   const handle = createSerializable(value, true);

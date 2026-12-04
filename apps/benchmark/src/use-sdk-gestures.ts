@@ -4,7 +4,7 @@ import {
   type Rect,
 } from '@canvexa/core';
 import { previewCanvasAppearance, type CanvasAppearancePreview } from '@canvexa/react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import {
   MouseButton, PointerType, useCompetingGestures, useHoverGesture, usePanGesture, usePinchGesture,
@@ -648,6 +648,25 @@ export function useSdkGestures({
       sdkContent: { ...content, imageAtlas: atlas.get(), viewport, imageDensityScale: indexViewport ? zoom * pixelRatio : undefined },
     };
   });
+
+  const gestureLifetime = useRef({ epoch: 0 });
+  useEffect(() => {
+    const scope = gestureLifetime.current;
+    const epoch = ++scope.epoch;
+    return () => {
+      queueMicrotask(() => {
+        if (epoch !== scope.epoch) return;
+        const emptyFrame: Frame = {
+          x: 0, y: 0, scale: 1, connector: 0, measuring: false, ink: EMPTY_INK, inkRevision: 0,
+          sdkBootstrapping: true,
+        };
+        if (typeof frame.set === 'function') (frame as SharedValue<Frame>).set(emptyFrame);
+        panStart.set(null);
+        multiTouchTap.set(false);
+        visualTap.set(null);
+      });
+    };
+  }, [frame, multiTouchTap, panStart, visualTap]);
 
   useFrameCallback(({ timestamp }) => {
     'worklet';

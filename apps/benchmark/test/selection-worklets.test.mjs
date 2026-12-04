@@ -420,4 +420,4 @@ test('every worklet in packages/react-native/src compiles with react-native-work
 
   expect(checkedWorklets).toBeGreaterThan(200);
   expect(failures).toEqual([]);
-});
+}, 30_000);

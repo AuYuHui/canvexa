@@ -1,7 +1,7 @@
 import { CanvasError, matchesNativeInput, type CanvasEngine, type JsonValue, type NativeInputAdapterManifest,
   type TextEditSession, type TextInputUpdate } from '@canvexa/core';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ComponentType, type Ref } from 'react';
-import { AppState, Modal, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { AppState, Modal, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { NativePanelRoute, type NativePanelCommand } from './native-panel-route.js';
 import { NativeTextRoute } from './native-text-route.js';
 
@@ -463,6 +463,8 @@ export function NativeFallbackTextEditor({
   );
 }
 
+const ANDROID_MODAL_TOP_INSET = Platform?.OS === 'android' ? Math.max(StatusBar?.currentHeight ?? 0, 24) : 0;
+
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingTop: 80, paddingBottom: 24, paddingHorizontal: 24, gap: 20, backgroundColor: '#eff5ff' },
   title: { fontSize: 22, fontWeight: '700', color: '#172337' },
@@ -470,7 +472,7 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', gap: 12, justifyContent: 'flex-end' },
   button: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: '#d4e5fb', borderRadius: 8 },
   disabled: { opacity: 0.5 },
-  fallbackScreen: { flex: 1, gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#142135' },
+  fallbackScreen: { flex: 1, gap: 12, paddingHorizontal: 16, paddingTop: 12 + ANDROID_MODAL_TOP_INSET, paddingBottom: 12, backgroundColor: '#142135' },
   fallbackToolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fallbackTitle: { flex: 1, color: '#eff5ff', fontSize: 20, fontWeight: '700' },
   fallbackReason: { color: '#b4c7de', fontSize: 13 },

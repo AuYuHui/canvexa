@@ -94,3 +94,120 @@ index f9987d695e9dc28efb2c4dc96198c005f9ef8f35..d1e076339701c4e270222d459d9c494d
    return presentTexture();
  }
  
+diff --git a/cpp/api/JsiSkApi.h b/cpp/api/JsiSkApi.h
+index b44bf57..728e3d3 100644
+--- a/cpp/api/JsiSkApi.h
++++ b/cpp/api/JsiSkApi.h
+@@ -170,7 +170,9 @@ public:
+     return JsiSkColor::createCtor()(runtime, thisValue, arguments, count);
+   }
+   JSI_HOST_FUNCTION(purgeGpuResources) {
+-    // The recorders of this thread, which only it may touch, then Dawn.
++    // Release cached image textures back to their upload recorders first, then
++    // purge this thread's recorders (including its upload recorder), then Dawn.
++    ImageProvider::invalidateAll();
+     DawnContext::purgeThreadRecorders();
+     RNSkGpuPurge::request();
+     return jsi::Value::undefined();
+diff --git a/cpp/api/JsiSkParagraphBuilder.h b/cpp/api/JsiSkParagraphBuilder.h
+index 93b3cd6..f743fe2 100644
+--- a/cpp/api/JsiSkParagraphBuilder.h
++++ b/cpp/api/JsiSkParagraphBuilder.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <memory>
++#include <stdexcept>
+ #include <string>
+ #include <utility>
+ 
+@@ -43,12 +44,17 @@ public:
+   static constexpr const char *CLASS_NAME = "ParagraphBuilder";
+ 
+   std::shared_ptr<JsiSkParagraph> build() {
+-    return std::make_shared<JsiSkParagraph>(getContext(), _builder.get());
++    return std::make_shared<JsiSkParagraph>(getContext(), requireBuilder());
+   }
+ 
+-  void reset() { _builder->Reset(); }
++  void reset() { requireBuilder()->Reset(); }
+ 
+-  void addText(std::string text) { _builder->addText(text.c_str()); }
++  void dispose() {
++    _builder.reset();
++    _fontCollection.reset();
++  }
++
++  void addText(std::string text) { requireBuilder()->addText(text.c_str()); }
+ 
+   void addPlaceholder(JsiOptional<double> width, JsiOptional<double> height,
+                       JsiOptional<double> alignmentParam,
+@@ -63,7 +69,7 @@ public:
+                         : para::TextBaseline::kAlphabetic;
+     para::PlaceholderStyle style(width.value_or(0), height.value_or(0),
+                                  alignment, baseline, offset.value_or(0));
+-    _builder->addPlaceholder(style);
++    requireBuilder()->addPlaceholder(style);
+   }
+ 
+   void pushStyle(para::TextStyle textStyle,
+@@ -75,14 +81,16 @@ public:
+     if (background.has_value()) {
+       textStyle.setBackgroundPaint(**background);
+     }
+-    _builder->pushStyle(textStyle);
++    requireBuilder()->pushStyle(textStyle);
+   }
+ 
+-  void pop() { _builder->pop(); }
++  void pop() { requireBuilder()->pop(); }
+ 
+   static void definePrototype(jsi::Runtime &runtime, jsi::Object &prototype) {
+     installMethod(runtime, prototype, "build", &JsiSkParagraphBuilder::build);
+     installMethod(runtime, prototype, "reset", &JsiSkParagraphBuilder::reset);
++    installMethod(runtime, prototype, "dispose",
++                  &JsiSkParagraphBuilder::dispose);
+     installChainableMethod(runtime, prototype, "addText",
+                            &JsiSkParagraphBuilder::addText);
+     installChainableMethod(runtime, prototype, "addPlaceholder",
+@@ -117,6 +125,13 @@ public:
+   }
+ 
+ private:
++  para::ParagraphBuilder *requireBuilder() const {
++    if (_builder == nullptr) {
++      throw std::runtime_error("Attempted to access a disposed object.");
++    }
++    return _builder.get();
++  }
++
+   std::unique_ptr<para::ParagraphBuilder> _builder;
+   sk_sp<para::FontCollection> _fontCollection;
+ };
+diff --git a/cpp/rnskia/RNDawnContext.h b/cpp/rnskia/RNDawnContext.h
+index 69cf041..3ef980d 100644
+--- a/cpp/rnskia/RNDawnContext.h
++++ b/cpp/rnskia/RNDawnContext.h
+@@ -520,7 +520,9 @@ public:
+       skgpu::graphite::Recorder *recorder,
+       skgpu::graphite::SyncToCpu syncToCpu = skgpu::graphite::SyncToCpu::kNo) {
+     const bool inserted = submitRecording(recorder, std::nullopt, syncToCpu);
+-    if (recorder != nullptr && recorder == threadSlot().recorder.get()) {
++    if (recorder != nullptr &&
++        (recorder == threadSlot().recorder.get() ||
++         recorder == uploadSlot().recorder.get())) {
+       trimThreadIfDue();
+     }
+     return inserted;
+diff --git a/cpp/rnskia/RNSkGpuPurge.h b/cpp/rnskia/RNSkGpuPurge.h
+index 3e81e3c..2112177 100644
+--- a/cpp/rnskia/RNSkGpuPurge.h
++++ b/cpp/rnskia/RNSkGpuPurge.h
+@@ -145,6 +145,7 @@ private:
+ 
+   // One run (see the class).
+   static void run(DawnContext *context) noexcept {
++    ImageProvider::invalidateAll();
+     RNSkThreadPool::getInstance().requestIdleTask();
+     runPasses(context);
+     std::this_thread::sleep_for(kRenderThreadsDelay);

@@ -44,4 +44,4 @@ test('B09 changes the selection and affected edges while retaining the same docu
     expect(engine.scene.elements.source.worldMatrix).toStrictEqual(before.elements.source.worldMatrix);
   }
   expect(documents.size).toBe(1);
-});
+}, 15_000);

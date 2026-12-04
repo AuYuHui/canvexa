@@ -4,7 +4,7 @@ import {
   type CanvasSemanticNavigation, type CanvasSemanticNode, type SceneSnapshot, type TextEditSession,
 } from '@canvexa/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Platform, Pressable, SafeAreaView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
   requestSemanticFocus,
   type CanvasAccessibilityFocusBridge, type CanvasSemanticFocusEvent,
@@ -501,12 +501,14 @@ export function CanvasSemantics({
   );
 }
 
+const ANDROID_MODAL_TOP_INSET = Platform?.OS === 'android' ? Math.max(StatusBar?.currentHeight ?? 0, 24) : 0;
+
 const styles = StyleSheet.create({
   launcher: { minHeight: 42, paddingHorizontal: 10, justifyContent: 'center', borderRadius: 6, backgroundColor: '#27384d' },
   actionButton: { minHeight: 42, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 6, backgroundColor: '#27384d' },
   actionText: { color: '#eff5ff', fontWeight: '600' },
   disabled: { opacity: 0.45 },
-  screen: { flex: 1, gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#142135' },
+  screen: { flex: 1, gap: 12, paddingHorizontal: 16, paddingTop: 12 + ANDROID_MODAL_TOP_INSET, paddingBottom: 12, backgroundColor: '#142135' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, color: '#eff5ff', fontSize: 20, fontWeight: '700' },
   node: { minHeight: 54, padding: 12, justifyContent: 'center', borderRadius: 6, backgroundColor: '#27384d' },

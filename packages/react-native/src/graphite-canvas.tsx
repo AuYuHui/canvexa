@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { Skia, SkiaGraphiteView, type SkFont, type SkGraphiteContext, type SkGraphiteRecording, type SkiaGraphiteViewRef } from 'react-native-skia';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { useCanvasAnimatedImageAtlas, type CanvasAnimatedImageOptions } from './animated-image-atlas.js';
 import { GraphiteRecordingTracker, recordGraphiteFrame } from './graphite-recording.js';
 import { computeFloatingOrigin, drawSdkScene } from './sdk-scene-draw.js';
@@ -241,16 +241,52 @@ function GraphiteProducer({
   }, [gpuGeneration, syncRasterLedger]);
 
   useEffect(() => {
+    let active: SkGraphiteContext | null = null;
+    failed.set(false);
     try {
-      const active = ref.current?.getContext();
+      active = ref.current?.getContext() ?? null;
       if (active) context.set({ context: active, device: String(Skia.getNativeDevice()) });
     } catch (error) {
       onFault('context', String(error));
     }
     return () => {
       context.set(null);
+      const disposeContext = active;
+      if (typeof scheduleOnUI === 'function') {
+        scheduleOnUI(() => {
+          'worklet';
+          const current = context.get();
+          if (!current || current.context === disposeContext) {
+            failed.set(true);
+            context.set(null);
+          }
+          if (disposeContext) {
+            try {
+              disposeContext.dispose();
+            } catch {
+              // Context may already be disposed on device loss.
+            }
+          }
+          try {
+            if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+          } catch {
+            // Ignore when GPU is unavailable.
+          }
+        });
+      } else {
+        try {
+          disposeContext?.dispose();
+        } catch {
+          // Context may already be disposed.
+        }
+        try {
+          if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+        } catch {
+          // Ignore when GPU is unavailable.
+        }
+      }
     };
-  }, [context, onFault]);
+  }, [context, failed, onFault]);
 
   useEffect(() => () => {
     // Stop production first, then deterministically dispose all owned raster/mail handles and clear worklet references.

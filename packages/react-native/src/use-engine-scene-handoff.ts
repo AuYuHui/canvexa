@@ -2,14 +2,14 @@ import type { CanvasEngine, SceneStamp } from '@canvexa/core';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { applyCanvasSceneDelta, canActivateCanvasScene, CANVAS_SCENE_DELTA_LIMITS, canvasSceneDeltaExpired,
   prepareCanvasSceneDelta, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
 import { SceneHandoff } from './scene-handoff.js';
 import { useSceneHandoffMailbox } from './scene-handoff-mailbox.js';
 import { decodeCanvasSceneSnapshot, encodeCanvasSceneSnapshot, type CanvasSceneSnapshotTransfer } from './scene-snapshot-transfer.js';
 import { SceneResourceLifecycle } from './scene-resource-lifecycle.js';
-import { prepareCanvasScene } from './sdk-scene-prepare.js';
+import { disposePreparationCache, prepareCanvasScene } from './sdk-scene-prepare.js';
 import type { CanvasSceneOptions, SdkPreparationCache, SdkScene } from './sdk-scene-types.js';
 
 type Projection = { readonly snapshot: CanvasSceneSnapshotTransfer } | { readonly delta: CanvasSceneDelta; readonly sentAt: number };
@@ -153,11 +153,36 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       subscription.remove();
       queueMicrotask(() => {
         if (scope.epoch !== epoch) return;
-        retire();
-        close();
+        const retiredCache = cache.current;
         cache.current = { pictures: new Map(), strokes: new Map() };
+        close();
         active.set(null);
         lastReceipt.set(null);
+        const finishDispose = () => {
+          retire();
+          disposePreparationCache(retiredCache);
+          if (typeof scheduleOnUI === 'function') {
+            scheduleOnUI(() => {
+              'worklet';
+              try {
+                const collectGarbage = (globalThis as { __workletsCollectGarbage?: () => void }).__workletsCollectGarbage;
+                if (typeof collectGarbage === 'function') collectGarbage();
+              } catch {
+                // Ignore when GC hook is unavailable.
+              }
+            });
+          }
+        };
+        if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
+          scheduleOnUI(() => {
+            'worklet';
+            active.set(null);
+            lastReceipt.set(null);
+            scheduleOnRN(finishDispose);
+          });
+        } else {
+          finishDispose();
+        }
       });
     };
   }, [active, cache, close, handoff, lastReceipt, retire]);

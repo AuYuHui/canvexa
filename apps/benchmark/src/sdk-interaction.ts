@@ -167,6 +167,12 @@ export function useSdkInteraction(
               } catch {
                 // Ignore when GPU is unavailable.
               }
+              try {
+                const collectGarbage = (globalThis as { __workletsCollectGarbage?: () => void }).__workletsCollectGarbage;
+                if (typeof collectGarbage === 'function') collectGarbage();
+              } catch {
+                // Ignore when GC hook is unavailable.
+              }
             });
           }
         };

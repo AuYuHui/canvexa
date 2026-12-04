@@ -273,3 +273,27 @@ test('excludes visible source fallbacks from the speculative thumbnail budget', 
   expect(discard).toHaveBeenCalledOnce();
   expect(frames.at(-1)).toMatchObject({ images: {}, residentBytes: 0, prefetch: { ready: 0, bytes: 0 } });
 });
+
+test('disposes published images retired by sync([]) when dispose() is called on unmount', async () => {
+  const { cache, request, requests } = loader({ assets: 8, bytes: 128, concurrent: 3 });
+  const a = request('a'), b = request('b');
+  cache.sync([a, b]);
+  const discardA = vi.fn();
+  const discardB = vi.fn();
+  requests[0].resolve({ image: 'img-a', bytes: 16, discard: discardA });
+  requests[1].resolve({ image: 'img-b', bytes: 16, discard: discardB });
+  await Promise.resolve();
+
+  // sync([]) retires published entries without disposing them until the UI barrier completes.
+  cache.sync([]);
+  expect(cache.retiredCount).toBe(2);
+  expect(discardA).not.toHaveBeenCalled();
+  expect(discardB).not.toHaveBeenCalled();
+
+  // dispose() deterministically disposes every retired published image handle.
+  expect(cache.dispose()).toBe(2);
+  expect(cache.retiredCount).toBe(0);
+  expect(discardA).toHaveBeenCalledOnce();
+  expect(discardB).toHaveBeenCalledOnce();
+  expect(cache.dispose()).toBe(0);
+});

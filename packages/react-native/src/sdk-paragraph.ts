@@ -72,6 +72,7 @@ function layoutParagraph(item: TextDraw, bounds: Rect | null, options?: CanvasPa
     }
   } finally {
     builder.reset();
+    if (typeof builder.dispose === 'function') builder.dispose();
   }
 }
 

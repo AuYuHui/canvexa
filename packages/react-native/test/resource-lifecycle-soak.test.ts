@@ -159,6 +159,7 @@ describe('H1-01 / H1-02 25-cycle mount/unmount & scene-swap zero-leak regression
       const oldPic = createHandle(`old-pic-${cycle}`);
       const newPic = createHandle(`new-pic-${cycle}`);
       const oldClip = createHandle(`old-clip-${cycle}`);
+      const oldMaskPath = createHandle(`old-mask-${cycle}`);
       const rejectedPic = createHandle(`rejected-pic-${cycle}`);
 
       const scene1 = {
@@ -166,7 +167,14 @@ describe('H1-01 / H1-02 25-cycle mount/unmount & scene-swap zero-leak regression
         reconnectPorts: [],
         hasVisualRegions: false,
         nodes: [
-          { id: 'n1', picture: sharedPic, clip: { path: oldClip }, connection: null, imageParts: null },
+          {
+            id: 'n1',
+            picture: sharedPic,
+            clip: { path: oldClip },
+            containerLayer: { vectorMask: { path: oldMaskPath } },
+            connection: null,
+            imageParts: null,
+          },
           { id: 'n2', picture: oldPic, clip: null, connection: null, imageParts: null },
         ],
       } as unknown as SdkScene;
@@ -204,10 +212,12 @@ describe('H1-01 / H1-02 25-cycle mount/unmount & scene-swap zero-leak regression
       lifecycle.complete(2, true);
       expect(sharedPic.disposed).toBe(false);
       expect(oldPic.disposed).toBe(false); // Safe while in-flight recording may still draw scene1
-      expect(lifecycle.retiredHandleCount).toBe(2);
-      expect(lifecycle.flushRetired()).toBe(2);
+      expect(oldMaskPath.disposed).toBe(false);
+      expect(lifecycle.retiredHandleCount).toBe(3);
+      expect(lifecycle.flushRetired()).toBe(3);
       expect(oldPic.disposed).toBe(true);
       expect(oldClip.disposed).toBe(true);
+      expect(oldMaskPath.disposed).toBe(true);
       expect(sharedPic.disposed).toBe(false);
 
       // Rejected pending scene never became active, so its unshared handle disposes immediately.

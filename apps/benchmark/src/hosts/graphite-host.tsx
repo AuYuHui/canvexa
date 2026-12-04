@@ -16,7 +16,7 @@ import {
   type SkGraphiteRecording,
   type SkiaGraphiteViewRef,
 } from 'react-native-skia';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { BACKGROUND, INK_COLOR, INK_WIDTH } from '../fixtures/scene';
 import type { Frame } from '../probes/camera';
@@ -129,22 +129,59 @@ function GraphiteBenchmarkProducer({
   const stats = useSharedValue(EMPTY_STATS);
 
   useEffect(() => {
+    let active: SkGraphiteContext | null = null;
+    failed.set(false);
     try {
-      const active = ref.current?.getContext();
+      active = ref.current?.getContext() ?? null;
       if (active) context.set({ context: active, device: String(Skia.getNativeDevice()) });
     } catch (error) {
       onFault('getContext', String(error));
     }
     return () => {
+      failed.set(true);
       context.set(null);
+      unsettledRecording.set(null);
+      lastSubmitted.set(null);
+      lodState.set(undefined);
+      const disposeContext = active;
+      if (typeof scheduleOnUI === 'function') {
+        scheduleOnUI(() => {
+          'worklet';
+          const current = context.get();
+          if (!current || current.context === disposeContext) {
+            failed.set(true);
+            context.set(null);
+            unsettledRecording.set(null);
+            lastSubmitted.set(null);
+            lodState.set(undefined);
+          }
+          if (disposeContext) {
+            try {
+              disposeContext.dispose();
+            } catch {
+              // Context may already be disposed on device loss.
+            }
+          }
+          try {
+            if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+          } catch {
+            // Ignore when GPU is unavailable.
+          }
+        });
+      } else {
+        try {
+          disposeContext?.dispose();
+        } catch {
+          // Context may already be disposed.
+        }
+        try {
+          if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+        } catch {
+          // Ignore when GPU is unavailable.
+        }
+      }
     };
-  }, [context, onFault]);
-
-  useEffect(() => () => {
-    unsettledRecording.set(null);
-    lastSubmitted.set(null);
-    lodState.set(undefined);
-  }, [lastSubmitted, lodState, unsettledRecording]);
+  }, [context, failed, lastSubmitted, lodState, onFault, unsettledRecording]);
 
   useFrameCallback(({ timestamp }) => {
     'worklet';

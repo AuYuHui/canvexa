@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import type { SkImage } from 'react-native-skia';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { openCanvasAnimatedImage, type CanvasAnimatedImageLoader } from './animated-image-decode.js';
 import { AnimatedImagePlayback, type AnimatedImageSnapshot, type AnimatedImageSource,
   type CanvasAnimatedImageStatus } from './animated-image-playback.js';
@@ -56,7 +57,24 @@ export function useCanvasAnimatedImageAtlas({ load, playing = true, onStatus, on
       lifecycle.remove();
       player.setForeground(false);
       player.retain([]);
+      const cleared: AnimatedImageSnapshot<SkImage> = { revision: 0, images: {} };
+      atlas.set(cleared);
       controller.current = null;
+      let disposed = false;
+      const disposePlayer = () => {
+        if (disposed) return;
+        disposed = true;
+        player.dispose();
+      };
+      if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
+        scheduleOnUI(() => {
+          'worklet';
+          atlas.set(cleared);
+          scheduleOnRN(disposePlayer);
+        });
+      } else {
+        disposePlayer();
+      }
     };
   }, [atlas, load, onStatus]);
 

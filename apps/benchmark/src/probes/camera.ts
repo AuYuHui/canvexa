@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   usePanGesture,
   usePinchGesture,
@@ -10,6 +11,7 @@ import {
   useDerivedValue,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import type { SkPath } from 'react-native-skia';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -134,6 +136,25 @@ export function useBenchmarkCamera(
       scheduleOnRN(onEnd, completed === true);
     }));
   };
+
+  const lifetime = useRef({ epoch: 0 });
+  useEffect(() => {
+    const scope = lifetime.current;
+    const epoch = ++scope.epoch;
+    return () => {
+      queueMicrotask(() => {
+        if (epoch !== scope.epoch) return;
+        cancelAnimation(elapsed);
+        inkPoints.set([]);
+        if (typeof ink.set === 'function') (ink as SharedValue<SkPath>).set(EMPTY_INK);
+        if (typeof frame.set === 'function') {
+          (frame as SharedValue<Frame>).set({
+            x: 0, y: 0, scale: 1, connector: 0, measuring: false, ink: EMPTY_INK, inkRevision: 0,
+          });
+        }
+      });
+    };
+  }, [elapsed, frame, ink, inkPoints]);
 
   return { frame, gesture, reset, run };
 }

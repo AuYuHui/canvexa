@@ -6,6 +6,7 @@ const skiaMocks = vi.hoisted(() => {
   const disposedTypefaces: string[] = [];
   const pushedStyles: Array<Record<string, unknown>> = [];
   const addedTexts: string[] = [];
+  let disposedBuilders = 0;
   let nextProviderId = 0;
   let nextDecodedId = 0;
 
@@ -15,12 +16,15 @@ const skiaMocks = vi.hoisted(() => {
     disposedTypefaces,
     pushedStyles,
     addedTexts,
+    get disposedBuilders() { return disposedBuilders; },
+    markBuilderDisposed: () => { disposedBuilders += 1; },
     reset() {
       registeredFonts.length = 0;
       disposedProviders.length = 0;
       disposedTypefaces.length = 0;
       pushedStyles.length = 0;
       addedTexts.length = 0;
+      disposedBuilders = 0;
       nextProviderId = 0;
       nextDecodedId = 0;
     },
@@ -83,6 +87,7 @@ vi.mock('react-native-skia', () => ({
         },
         pop() { return this; },
         reset: vi.fn(),
+        dispose: vi.fn(() => { skiaMocks.markBuilderDisposed(); }),
         build: () => ({
           layout: vi.fn(),
           paint: vi.fn(),
@@ -225,6 +230,7 @@ describe('CanvasFontRegistry & rich-text paragraph integration', () => {
       fontSize: 16,
       fontFamilies: ['Inter', 'Noto Sans CJK'],
     });
+    expect(skiaMocks.disposedBuilders).toBe(1);
     registry.dispose();
   });
 

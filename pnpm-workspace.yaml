@@ -15,4 +15,5 @@ catalog:
 
 patchedDependencies:
   react-native-skia@3.13.1: patches/react-native-skia@3.13.1.patch
+  react-native-worklets@0.13.0: patches/react-native-worklets@0.13.0.patch
   saxes@6.0.0: patches/saxes@6.0.0.patch
