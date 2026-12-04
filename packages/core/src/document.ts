@@ -7,7 +7,8 @@ import { readTransformTimeline } from './transform-timeline.js';
 import { readAppearanceTimeline } from './appearance-timeline.js';
 import { readCanvasAudioWaveform } from './audio-waveform.js';
 import type {
-  AssetRecord, CanvasDocument, DuplicateResult, ElementMeasurement, ElementRecord, Endpoint, Matrix2D, Point, Transaction,
+  AssetRecord, CanvasDocument, ConnectSugarInput, ConnectorOptions, CreateElementSugarInput, DuplicateResult,
+  ElementInput, ElementMeasurement, ElementRecord, Endpoint, JsonValue, Matrix2D, Point, Transaction,
 } from './types.js';
 import { CanvasError, check, compareKeys, copyJson, dictionary, id, integer, isJsonObject, isObject } from './validation.js';
 
@@ -427,7 +428,17 @@ export function draftCommands(
     check(record, 'UNKNOWN_ELEMENT', 'Unknown element ' + key);
     return record;
   };
-  const create: Transaction['create'] = (element) => {
+  const SUGAR_STRUCTURAL_KEYS = new Set([
+    'id', 'x', 'y', 'parentId', 'order', 'transform', 'layout', 'animation',
+    'appearanceAnimation', 'effect', 'locked', 'collapsed', 'props',
+  ]);
+  const nextId = (prefix: string): string => {
+    const clean = prefix.replace(/[^a-zA-Z0-9_.-]/g, '-').slice(0, 64) || 'el';
+    let index = 1;
+    while (Object.hasOwn(draft.elements, `${clean}-${index}`)) index += 1;
+    return `${clean}-${index}`;
+  };
+  const createRecord = (element: ElementInput): void => {
     needActive();
     id(element.id, 'element ID');
     id(element.type, 'element type');
@@ -450,6 +461,60 @@ export function draftCommands(
     draft.elements[element.id] = record;
     invalidateLayout();
   };
+  const create = ((elementOrType: ElementInput | string, sugarInput?: CreateElementSugarInput): string | void => {
+    needActive();
+    if (typeof elementOrType !== 'string') {
+      createRecord(elementOrType);
+      return;
+    }
+    const type = elementOrType;
+    id(type, 'element type');
+    const definition = definitions.get(type);
+    check(definition, 'UNKNOWN_TYPE', 'Unregistered element type ' + type);
+    const input = sugarInput ?? {};
+    check(isObject(input), 'INVALID_ELEMENT', 'Expected an element options object');
+    const hasXY = input.x !== undefined || input.y !== undefined;
+    check(!(hasXY && input.transform !== undefined), 'INVALID_TRANSFORM', 'Cannot combine x/y shorthand with transform');
+    let elementTransform = input.transform;
+    if (hasXY) {
+      const x = input.x ?? 0;
+      const y = input.y ?? 0;
+      check(typeof x === 'number' && Number.isFinite(x) && typeof y === 'number' && Number.isFinite(y),
+        'INVALID_TRANSFORM', 'Element x and y coordinates must be finite numbers');
+      elementTransform = { matrix: [1, 0, 0, 1, x, y] };
+    }
+    const inlineProps: Record<string, JsonValue> = {};
+    let hasInlineProps = false;
+    for (const [key, value] of Object.entries(input)) {
+      if (SUGAR_STRUCTURAL_KEYS.has(key) || value === undefined) continue;
+      inlineProps[key] = value as JsonValue;
+      hasInlineProps = true;
+    }
+    let props: JsonValue | undefined = input.props;
+    if (props !== undefined && !isJsonObject(props)) {
+      check(!hasInlineProps, 'INVALID_PROPS', 'Cannot merge top-level prop fields with non-object props');
+    } else if (hasInlineProps || props !== undefined) {
+      const defaults = isJsonObject(definition.defaults) ? definition.defaults : {};
+      const explicit = props !== undefined && isJsonObject(props) ? props : {};
+      props = { ...defaults, ...explicit, ...inlineProps };
+    }
+    const elementId = input.id ?? nextId(type);
+    createRecord({
+      id: elementId,
+      type,
+      parentId: input.parentId,
+      order: input.order,
+      transform: elementTransform,
+      layout: input.layout,
+      animation: input.animation,
+      appearanceAnimation: input.appearanceAnimation,
+      effect: input.effect,
+      locked: input.locked,
+      collapsed: input.collapsed,
+      props,
+    });
+    return elementId;
+  }) as Transaction['create'];
   const setProps: Transaction['setProps'] = (key, props) => {
     const record = get(key);
     requireWritableSubtree(getLocks(), key);
@@ -724,14 +789,46 @@ export function draftCommands(
       locks = undefined;
       invalidateLayout();
     },
-    connect(key, source, target, order, options) {
-      create({ id: key, type: 'connector', order, props: {
-        source: endpoint(source), target: endpoint(target), route: options?.route ?? 'straight',
-        ...(options?.routeControls === undefined ? {} : { routeControls: options.routeControls }),
-        ...(options?.style === undefined ? {} : { style: options.style }),
-        ...(options?.label === undefined ? {} : { label: options.label }),
-      } });
-    },
+    connect: ((
+      keyOrInput: string | ConnectSugarInput,
+      source?: Endpoint,
+      target?: Endpoint,
+      order?: string,
+      options?: ConnectorOptions,
+    ): string | void => {
+      if (typeof keyOrInput !== 'string') {
+        check(isObject(keyOrInput), 'INVALID_CONNECTION', 'Expected a connector input object');
+        const input = keyOrInput as ConnectSugarInput;
+        const connectorId = input.id ?? nextId('connector');
+        createRecord({
+          id: connectorId,
+          type: 'connector',
+          order: input.order,
+          props: {
+            source: endpoint(input.source),
+            target: endpoint(input.target),
+            route: input.route ?? 'straight',
+            ...(input.routeControls === undefined ? {} : { routeControls: input.routeControls }),
+            ...(input.style === undefined ? {} : { style: input.style }),
+            ...(input.label === undefined ? {} : { label: input.label }),
+          },
+        });
+        return connectorId;
+      }
+      createRecord({
+        id: keyOrInput,
+        type: 'connector',
+        order,
+        props: {
+          source: endpoint(source),
+          target: endpoint(target),
+          route: options?.route ?? 'straight',
+          ...(options?.routeControls === undefined ? {} : { routeControls: options.routeControls }),
+          ...(options?.style === undefined ? {} : { style: options.style }),
+          ...(options?.label === undefined ? {} : { label: options.label }),
+        },
+      });
+    }) as Transaction['connect'],
     reconnect(key, side, next) {
       const record = get(key);
       check(isConnector(record) && isJsonObject(record.props), 'INVALID_CONNECTION', 'Expected a connector');

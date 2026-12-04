@@ -1,5 +1,5 @@
 import { hitConnector, hitPath } from './connector.js';
-import { localPoint, point, rectangle, transform } from './math.js';
+import { identity, localPoint, multiply, point, rectangle, transform, transformBounds, transformPoint } from './math.js';
 import { connectedIds, connectorGroupRoute, projectConnector } from './scene.js';
 import { hitShape, hitShapeMask } from './shape.js';
 import type { CameraPose, CompositeHitRegion, DrawInstruction, Endpoint, Matrix2D, Point, Rect, SceneSnapshot, ShapeDraw, ShapeMask, StrokePath } from './types.js';
@@ -82,6 +82,32 @@ export function getSceneBounds(scene: SceneSnapshot, elementIds?: readonly strin
   return left === Infinity ? null : Object.freeze([left, top, right - left, bottom - top]);
 }
 
+function reprojectMovedConnectors(
+  scene: SceneSnapshot,
+  elements: Record<string, SceneSnapshot['elements'][string]>,
+  moved: ReadonlySet<string>,
+): void {
+  const endpointAnchor = (endpoint: Endpoint) =>
+    'point' in endpoint ? { position: endpoint.point } : elements[endpoint.elementId].ports.find(({ id }) => id === endpoint.portId);
+  const affectedConnections = new Set<string>();
+  for (const id of moved) {
+    for (const connectionId of connectedIds(scene, id)) affectedConnections.add(connectionId);
+  }
+  for (const id of affectedConnections) {
+    const element = elements[id];
+    if (!element.connection || element.status !== 'ready') continue;
+    const { source, target } = element.connection;
+    const from = endpointAnchor(source);
+    const to = endpointAnchor(target);
+    if (from && to) {
+      elements[id] = Object.freeze({
+        ...element,
+        ...projectConnector(element.connection, from, to, connectorGroupRoute(elements, element.connection)),
+      });
+    }
+  }
+}
+
 export function translatePreview(scene: SceneSnapshot, targetId: string, [dx, dy]: Point): SceneSnapshot {
   if (dx === 0 && dy === 0) return scene;
   const elements = dictionary(scene.elements);
@@ -104,21 +130,47 @@ export function translatePreview(scene: SceneSnapshot, targetId: string, [dx, dy
       }))),
     });
   }
-  const endpointAnchor = (endpoint: Endpoint) =>
-    'point' in endpoint ? { position: endpoint.point } : elements[endpoint.elementId].ports.find(({ id }) => id === endpoint.portId);
-  const affectedConnections = new Set<string>();
-  for (const id of moved) {
-    for (const connectionId of connectedIds(scene, id)) affectedConnections.add(connectionId);
+  reprojectMovedConnectors(scene, elements, moved);
+  return Object.freeze({ ...scene, elements: Object.freeze(elements) });
+}
+
+function previewNormal([a, b, c, d]: Matrix2D, [x, y]: Point): Point {
+  const nx = a * x + c * y;
+  const ny = b * x + d * y;
+  const length = Math.hypot(nx, ny);
+  check(length > 0 && Number.isFinite(length), 'INVALID_TRANSFORM', 'Invalid transformed port normal');
+  return point([nx / length, ny / length], 'world port normal');
+}
+
+/** Applies one world-space affine matrix to a target set and its descendants in a preview scene. */
+export function affinePreview(scene: SceneSnapshot, targetIds: readonly string[], worldMatrixDelta: Matrix2D): SceneSnapshot {
+  const matrix = transform({ matrix: worldMatrixDelta }).matrix;
+  if (matrix.every((value, index) => value === identity[index])) return scene;
+  const targets = new Set(targetIds);
+  if (!targets.size) return scene;
+  const elements = dictionary(scene.elements);
+  const moved = new Set<string>();
+  for (const id of scene.order) {
+    const element = scene.elements[id];
+    const inSubtree = element.parentId !== null && moved.has(element.parentId);
+    if (!targets.has(id) && !inSubtree) continue;
+    moved.add(id);
+    const nextWorldMatrix = transform({ matrix: multiply(matrix, element.worldMatrix) }).matrix;
+    const nextWorldBounds = element.bounds && transformBounds(nextWorldMatrix, element.bounds);
+    const nextWorldClipBounds = element.clip && transformBounds(nextWorldMatrix, element.clip);
+    elements[id] = Object.freeze({
+      ...element,
+      worldMatrix: nextWorldMatrix,
+      worldBounds: nextWorldBounds,
+      ...(nextWorldClipBounds ? { worldClipBounds: nextWorldClipBounds } : {}),
+      ports: Object.freeze(element.ports.map((port) => Object.freeze({
+        ...port,
+        position: transformPoint(matrix, port.position),
+        ...(port.normal ? { normal: previewNormal(matrix, port.normal) } : {}),
+      }))),
+    });
   }
-  for (const id of affectedConnections) {
-    const element = elements[id];
-    if (!element.connection || element.status !== 'ready') continue;
-    const { source, target } = element.connection;
-    const from = endpointAnchor(source);
-    const to = endpointAnchor(target);
-    if (from && to) elements[id] = Object.freeze({ ...element,
-      ...projectConnector(element.connection, from, to, connectorGroupRoute(elements, element.connection)) });
-  }
+  reprojectMovedConnectors(scene, elements, moved);
   return Object.freeze({ ...scene, elements: Object.freeze(elements) });
 }
 

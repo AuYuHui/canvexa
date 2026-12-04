@@ -1,11 +1,21 @@
 import { isCanvasInspectorValue, type CanvasInspectorModel, type CanvasInspectorValue, type JsonObject } from '@canvexa/core';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { AppState, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useOptionalCanvasContext } from './canvas-provider.js';
 import { CanvasToolbar } from './canvas-widgets.js';
 
+const NOOP_SUB = () => () => {};
+
 export interface CanvasInspectorProps {
-  readonly model: CanvasInspectorModel;
+  readonly model?: CanvasInspectorModel | null;
   /** Return a user-facing message to retain the draft after a command rejection. */
+  readonly onApply?: (changes: JsonObject) => string | undefined;
+  readonly onCancel?: () => void;
+  readonly testID?: string;
+}
+
+interface ResolvedCanvasInspectorProps {
+  readonly model: CanvasInspectorModel;
   readonly onApply: (changes: JsonObject) => string | undefined;
   readonly onCancel: () => void;
   readonly testID?: string;
@@ -34,14 +44,24 @@ const actions = [
   { id: 'cancel', label: 'Cancel' }, { id: 'apply', label: 'Apply' },
 ] as const;
 
-/** Mount for a captured model and remove after applying or cancelling. */
-export function CanvasInspector(props: CanvasInspectorProps) {
-  const { stamp, extensionRevision, elementId, elementGeneration } = props.model;
+/** Mount for a captured model (or connect automatically to CanvasProvider) and remove after applying or cancelling. */
+export function CanvasInspector({ model, onApply, onCancel, testID }: CanvasInspectorProps) {
+  const ctx = useOptionalCanvasContext();
+  const contextModel = useSyncExternalStore(
+    useCallback((cb: () => void) => (ctx ? ctx.runtime.subscribeInspector(cb) : NOOP_SUB()), [ctx]),
+    useCallback(() => (ctx ? ctx.runtime.getInspector().model : null), [ctx]),
+    useCallback(() => (ctx ? ctx.runtime.getInspector().model : null), [ctx]),
+  );
+  const resolvedModel = model !== undefined ? model : contextModel;
+  if (!resolvedModel) return null;
+  const resolvedOnApply = onApply ?? (ctx ? (changes: JsonObject) => ctx.runtime.applyInspectorChanges(changes) : () => undefined);
+  const resolvedOnCancel = onCancel ?? (ctx ? () => ctx.runtime.closeInspector() : () => {});
+  const { stamp, extensionRevision, elementId, elementGeneration } = resolvedModel;
   const key = [stamp.documentId, stamp.documentGeneration, stamp.sceneRevision, extensionRevision, elementId, elementGeneration].join(':');
-  return <InspectorForm key={key} {...props} />;
+  return <InspectorForm key={key} model={resolvedModel} onApply={resolvedOnApply} onCancel={resolvedOnCancel} testID={testID} />;
 }
 
-function InspectorForm({ model, onApply, onCancel, testID = 'canvas-inspector' }: CanvasInspectorProps) {
+function InspectorForm({ model, onApply, onCancel, testID = 'canvas-inspector' }: ResolvedCanvasInspectorProps) {
   const [draft, setDraft] = useState<Draft>(() => Object.fromEntries(model.fields.map(({ key, value }) =>
     [key, typeof value === 'number' ? String(value) : value])));
   const [submitting, setSubmitting] = useState(false);

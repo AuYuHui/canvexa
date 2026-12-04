@@ -1,15 +1,61 @@
 import {
-  shapeLayerBounds, type Matrix2D, type Point, type Rect, type ShapeContour, type ShapeDraw,
-  type StrokePath,
+  shapeLayerBounds, type BlendMode as CanvasBlendMode, type Matrix2D, type Point, type Rect,
+  type ShapeContour, type ShapeDraw, type ShapeEffects, type StrokePath, type VectorShapeMask,
 } from '@canvexa/core';
 import {
-  ClipOp, FillType, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkImage,
+  BlendMode, ClipOp, FillType, PaintStyle, Skia, StrokeCap, StrokeJoin, TileMode, type SkCanvas, type SkImage,
   type SkColorFilter, type SkImageFilter, type SkPaint, type SkPath, type SkPathBuilder, type SkShader,
 } from 'react-native-skia';
 import { type AnimatedImageSnapshot } from './animated-image-playback.js';
 import { imageRectangles, type ImageSnapshot } from './sdk-image-cache.js';
 import { createCanvasShapeShader } from './shader-effect.js';
-import { type ImagePart } from './sdk-scene-types.js';
+import { type ImagePart, type Node } from './sdk-scene-types.js';
+
+export interface PreparedBitmapMask {
+  readonly key: string;
+  readonly originalKey?: string;
+  readonly bootstrap: SkImage | null;
+  readonly mode: 'alpha' | 'luminance';
+  readonly bounds: Rect;
+}
+
+export interface PreparedContainerLayer {
+  readonly isolated: boolean;
+  readonly blend?: CanvasBlendMode;
+  readonly opacity: number;
+  readonly bounds: Rect | null;
+  readonly vectorMask?: { readonly path: SkPath; readonly mask: VectorShapeMask };
+  readonly bitmapMask?: PreparedBitmapMask;
+}
+
+export interface PreparedPaintNode extends Node {
+  readonly containerLayer?: PreparedContainerLayer;
+  readonly isolationChain?: readonly number[];
+  readonly layerOpacity?: number;
+  readonly shapeBitmapMask?: PreparedBitmapMask;
+  readonly shapeVectorMask?: VectorShapeMask;
+  readonly shapeEffects?: ShapeEffects;
+}
+
+export function toSkiaBlendMode(mode: CanvasBlendMode | undefined): BlendMode {
+  'worklet';
+  switch (mode) {
+    case 'multiply': return BlendMode.Multiply;
+    case 'screen': return BlendMode.Screen;
+    case 'overlay': return BlendMode.Overlay;
+    case 'darken': return BlendMode.Darken;
+    case 'lighten': return BlendMode.Lighten;
+    case 'color-dodge': return BlendMode.ColorDodge;
+    case 'color-burn': return BlendMode.ColorBurn;
+    case 'hard-light': return BlendMode.HardLight;
+    case 'soft-light': return BlendMode.SoftLight;
+    case 'difference': return BlendMode.Difference;
+    case 'exclusion': return BlendMode.Exclusion;
+    case 'normal':
+    default:
+      return BlendMode.SrcOver;
+  }
+}
 
 const previewShaders = new WeakMap<NonNullable<ShapeDraw['shaderFill']>, SkShader>();
 
@@ -188,12 +234,103 @@ const grayscaleMatrix = [
 ];
 const invertMatrix = [-1, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0, 0, -1, 0, 1, 0, 0, 0, 1, 0];
 
+/** Converts RGB luminance into alpha for Skia DstIn luminance bitmap masks. */
+export const luminanceToAlphaMatrix = [
+  0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+];
+
+/**
+ * Applies a bitmap/image mask onto an already-isolated saveLayer using BlendMode.DstIn.
+ * When the mask asset is pending/missing, degrades cleanly without punching out content or leaking paints.
+ */
+export function applyBitmapMask(
+  canvas: SkCanvas,
+  mask: PreparedBitmapMask,
+  atlas: ImageSnapshot<SkImage> | undefined,
+  preferThumbnails = false,
+): boolean {
+  'worklet';
+  const base = (mask.key ? atlas?.images[mask.key] : undefined) ?? mask.bootstrap;
+  const original = mask.originalKey ? atlas?.images[mask.originalKey] : undefined;
+  const maskImage = preferThumbnails && base && mask.key && atlas?.thumbnails[mask.key] ? base : original ?? base;
+  if (!maskImage) return false;
+  const dstRect = Skia.XYWHRect(...mask.bounds);
+  const srcRect = Skia.XYWHRect(0, 0, maskImage.width(), maskImage.height());
+  const maskLayerPaint = Skia.Paint();
+  const maskImagePaint = Skia.Paint();
+  let luminanceFilter: SkColorFilter | undefined;
+  let saved = false;
+  try {
+    maskLayerPaint.setBlendMode(BlendMode.DstIn);
+    if (mask.mode === 'luminance') {
+      luminanceFilter = Skia.ColorFilter.MakeMatrix(luminanceToAlphaMatrix);
+      maskImagePaint.setColorFilter(luminanceFilter);
+    }
+    canvas.saveLayer(maskLayerPaint, dstRect);
+    saved = true;
+    canvas.drawImageRect(maskImage, srcRect, dstRect, maskImagePaint);
+    return true;
+  } finally {
+    if (saved) canvas.restore();
+    maskImagePaint.dispose();
+    luminanceFilter?.dispose();
+    maskLayerPaint.dispose();
+  }
+}
+
+/** Wraps content drawing in a bounded SkImageFilter saveLayer (blur/shadow/filter/colorMatrix) with deterministic disposal. */
+export function drawWithEffectsLayer(
+  canvas: SkCanvas,
+  effects: ShapeEffects,
+  bounds: Rect | null,
+  drawContent: () => void,
+): void {
+  'worklet';
+  const matrix = effects.colorMatrix ? [...effects.colorMatrix]
+    : effects.filter === 'grayscale' ? grayscaleMatrix : effects.filter === 'invert' ? invertMatrix : undefined;
+  if (!effects.shadow && !effects.blur && !matrix) {
+    drawContent();
+    return;
+  }
+  const filters: SkImageFilter[] = [];
+  let colorFilter: SkColorFilter | undefined;
+  let layer: SkPaint | undefined;
+  let layerSaved = false;
+  try {
+    if (effects.blur) filters.push(Skia.ImageFilter.MakeBlur(effects.blur, effects.blur, TileMode.Decal));
+    if (effects.shadow) {
+      const { offset, sigma, color } = effects.shadow;
+      filters.push(Skia.ImageFilter.MakeDropShadow(...offset, sigma, sigma, Skia.Color(color), filters.at(-1) ?? null));
+    }
+    if (matrix) {
+      colorFilter = Skia.ColorFilter.MakeMatrix(matrix);
+      filters.push(Skia.ImageFilter.MakeColorFilter(colorFilter, filters.at(-1) ?? null));
+    }
+    if (filters.length) {
+      layer = Skia.Paint();
+      layer.setImageFilter(filters[filters.length - 1]);
+      canvas.saveLayer(layer, bounds ? Skia.XYWHRect(...bounds) : undefined);
+      layerSaved = true;
+    }
+    drawContent();
+  } finally {
+    if (layerSaved) canvas.restore();
+    layer?.dispose();
+    for (const filter of filters.reverse()) filter.dispose();
+    colorFilter?.dispose();
+  }
+}
+
 export function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint, shader?: SkShader) {
   'worklet';
   const { effects, mask } = shape;
+  const vectorMask = mask && mask.kind !== 'bitmap' ? mask : undefined;
   const matrix = effects?.colorMatrix ? [...effects.colorMatrix]
     : effects?.filter === 'grayscale' ? grayscaleMatrix : effects?.filter === 'invert' ? invertMatrix : undefined;
-  if (!mask && !effects?.shadow && !effects?.blur && !matrix) {
+  if (!vectorMask && !effects?.shadow && !effects?.blur && !matrix) {
     drawShapeContent(canvas, shape, paint, shader);
     return;
   }
@@ -204,8 +341,8 @@ export function drawShape(canvas: SkCanvas, shape: ShapeDraw, paint: SkPaint, sh
   let layer: SkPaint | undefined;
   let layerSaved = false;
   try {
-    if (mask) {
-      maskPath = prepareShapePath(mask.contours, mask.fillRule);
+    if (vectorMask) {
+      maskPath = prepareShapePath(vectorMask.contours, vectorMask.fillRule);
       canvas.save();
       maskSaved = true;
       canvas.clipPath(maskPath, ClipOp.Intersect, true);

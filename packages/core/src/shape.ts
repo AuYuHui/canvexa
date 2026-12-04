@@ -1,5 +1,35 @@
 import { hitLine, hitPath, segmentAt } from './connector.js';
-import type { PathSegment, Point, Rect, ShapeContour, ShapeDraw, ShapeMask } from './types.js';
+import type { BitmapShapeMask, BlendMode, PathSegment, Point, Rect, ShapeContour, ShapeDraw, ShapeMask, VectorShapeMask } from './types.js';
+
+export const BLEND_MODES: readonly BlendMode[] = Object.freeze([
+  'normal',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+  'color-dodge',
+  'color-burn',
+  'hard-light',
+  'soft-light',
+  'difference',
+  'exclusion',
+]);
+
+export function isBlendMode(value: unknown): value is BlendMode {
+  'worklet';
+  return typeof value === 'string' && BLEND_MODES.includes(value as BlendMode);
+}
+
+export function isBitmapMask(mask: ShapeMask | undefined): mask is BitmapShapeMask {
+  'worklet';
+  return mask?.kind === 'bitmap';
+}
+
+export function isVectorMask(mask: ShapeMask | undefined): mask is VectorShapeMask {
+  'worklet';
+  return !!mask && mask.kind !== 'bitmap';
+}
 
 function extrema(from: Point, segment: PathSegment, axis: 0 | 1): number[] {
   'worklet';
@@ -76,7 +106,11 @@ export function shapeBounds(shape: ShapeDraw): Rect {
   'worklet';
   const bounds = shapeLayerBounds(shape);
   if (!shape.mask) return bounds;
-  const [x, y, width, height] = contourBounds(shape.mask.contours);
+  const maskRect = shape.mask.kind === 'bitmap'
+    ? shape.mask.bounds
+    : contourBounds(shape.mask.contours);
+  if (!maskRect) return bounds;
+  const [x, y, width, height] = maskRect;
   const left = Math.max(x, bounds[0]), top = Math.max(y, bounds[1]);
   const right = Math.min(x + width, bounds[0] + bounds[2]), bottom = Math.min(y + height, bounds[1] + bounds[3]);
   return right <= left || bottom <= top ? [0, 0, 0, 0] : [left, top, right - left, bottom - top];
@@ -178,6 +212,11 @@ function insideContours(contours: readonly ShapeContour[], fillRule: ShapeDraw['
 
 export function hitShapeMask(mask: ShapeMask, x: number, y: number): boolean {
   'worklet';
+  if (mask.kind === 'bitmap') {
+    if (!mask.bounds) return true;
+    const [left, top, width, height] = mask.bounds;
+    return x >= left && y >= top && x <= left + width && y <= top + height;
+  }
   return insideContours(mask.contours, mask.fillRule, x, y);
 }
 

@@ -1,6 +1,10 @@
 import { dashContours } from './dash.js';
 import { pathBounds } from './connector.js';
 import { isCustomConnectorRouteKey, normalizeConnectorControls } from './connector-route.js';
+import {
+  enforceCostEnvelope, normalizeCapabilities, normalizeCostEnvelope, normalizeExportPolicy,
+  normalizeNativeMount, normalizeRenderMode,
+} from './define-element.js';
 import { normalizeRuntimeHit, type RuntimeHitDescriptor } from './definition-install.js';
 import { normalizeShapeEffects, type RegisteredEffectPlugin } from './effect-plugin.js';
 import { normalizeCanvasInspector, type CanvasInspectorDefinition } from './inspector.js';
@@ -9,11 +13,14 @@ import { point, rectangle, transform } from './math.js';
 import { normalizeNativeInput, type NativeInputDescriptor } from './native-input.js';
 import { normalizePathControls, validatePathControlBindings, type PathControlDefinition } from './path-edit.js';
 import { MAX_PEN_POINTS, penPressureShape, penStroke } from './pen.js';
-import { contourBounds, ellipseContour, roundedRectContour, shapeBounds, shapeLayerBounds } from './shape.js';
+import { contourBounds, ellipseContour, isBlendMode, roundedRectContour, shapeBounds, shapeLayerBounds } from './shape.js';
 import { normalizeFontFamilies, normalizeFontWeight, normalizeTextSpans } from './text-spans.js';
 import type {
-  CanvasRenderPolicy, CompositeElementDefinition, CompositeHitRegion, ConnectorRoute, ConnectorStyle, DrawInstruction, ElementDefinition, ElementMeasurement, ElementRecord, ElementSemantics, Endpoint, ImagePaint, JsonObject, JsonValue, PathSegment, PreparedCanvasRenderPolicy,
-  Point, PortDefinition, PreparationContext, PreparedElement, Rect, ShapeContour, ShapeDraw, ShapeGradient, ShapeMask, ShapeStroke, StrokePath, TextParagraph, TextSpan,
+  BlendMode, CanvasRenderPolicy, CompositeElementDefinition, CompositeHitRegion, ConnectorRoute, ConnectorStyle,
+  ContainerIsolation, DrawInstruction, ElementCapabilities, ElementDefinition, ElementExportPolicy, ElementMeasurement,
+  ElementRecord, ElementRenderMode, ElementSemantics, Endpoint, ImagePaint, JsonObject, JsonValue, NativeMountPolicy,
+  PathSegment, PreparedCanvasRenderPolicy, PreparedCostEnvelope, Point, PortDefinition, PreparationContext, PreparedElement,
+  Rect, ShapeContour, ShapeDraw, ShapeEffects, ShapeGradient, ShapeMask, ShapeStroke, StrokePath, TextParagraph, TextSpan,
 } from './types.js';
 import { CanvasError, check, color, copyJson, id, integer, isJsonObject, isObject } from './validation.js';
 
@@ -35,6 +42,11 @@ interface Definition {
   inspector?: CanvasInspectorDefinition;
   runtimeHit?: RuntimeHitDescriptor;
   nativeInput?: NativeInputDescriptor;
+  capabilities?: ElementCapabilities;
+  renderMode?: ElementRenderMode;
+  nativeMount?: NativeMountPolicy;
+  exportPolicy?: ElementExportPolicy;
+  cost?: PreparedCostEnvelope;
 }
 
 export type Definitions = ReadonlyMap<string, Definition>;
@@ -198,13 +210,63 @@ function shapeGradient(value: unknown): ShapeGradient {
   return Object.freeze({ kind: 'linear', from, to, ...paint });
 }
 
-function shapeMask(value: unknown): ShapeMask {
-  check(isObject(value), 'INVALID_DEFINITION', 'Invalid vector mask');
+const EMPTY_MASK_CONTOURS: readonly ShapeContour[] = Object.freeze([]);
+
+function normalizeBlend(value: unknown): BlendMode | undefined {
+  if (value === undefined) return undefined;
+  check(isBlendMode(value), 'INVALID_DEFINITION', 'Invalid blend mode');
+  return value;
+}
+
+function normalizeIsolation(value: unknown): ContainerIsolation | undefined {
+  if (value === undefined) return undefined;
+  check(value === 'auto' || value === 'isolate', 'INVALID_DEFINITION', 'Invalid container isolation');
+  return value;
+}
+
+function normalizePaintEffects(value: unknown): ShapeEffects {
+  check(isObject(value), 'INVALID_DEFINITION', 'Invalid shape effects');
+  const blend = normalizeBlend(value.blend);
+  const { blend: _ignored, ...rest } = value;
+  const base = normalizeShapeEffects(rest);
+  return blend === undefined ? base : Object.freeze({ ...base, blend });
+}
+
+function shapeMask(value: unknown, allowBitmap = true): ShapeMask {
+  check(isObject(value), 'INVALID_DEFINITION', 'Invalid mask');
+  if (value.kind === 'bitmap') {
+    check(allowBitmap, 'INVALID_DEFINITION', 'Bitmap mask is not supported for clip geometry');
+    id(value.assetId, 'bitmap mask asset ID');
+    const { mode, bounds: rawBounds } = value;
+    check(mode === undefined || mode === 'alpha' || mode === 'luminance', 'INVALID_DEFINITION', 'Invalid bitmap mask mode');
+    const maskBounds = rawBounds === undefined ? undefined : rectangle(rawBounds);
+    check(!maskBounds || (maskBounds[2] > 0 && maskBounds[3] > 0), 'INVALID_DEFINITION', 'Bitmap mask bounds must have positive dimensions');
+    return Object.freeze({
+      kind: 'bitmap',
+      assetId: value.assetId,
+      ...(mode === undefined ? {} : { mode }),
+      ...(maskBounds ? { bounds: maskBounds } : {}),
+      contours: EMPTY_MASK_CONTOURS,
+      fillRule: 'nonzero',
+    });
+  }
+  check(value.kind === undefined || value.kind === 'vector', 'INVALID_DEFINITION', 'Unsupported mask kind');
   const { fillRule = 'nonzero' } = value;
   check(fillRule === 'nonzero' || fillRule === 'evenodd', 'INVALID_DEFINITION', 'Invalid mask fill rule');
   const contours = shapeContours(value.contours);
   check(contours.every((contour) => contour.closed), 'INVALID_DEFINITION', 'Vector mask contours must be closed');
-  return Object.freeze({ contours, fillRule });
+  return Object.freeze({ ...(value.kind === 'vector' ? { kind: 'vector' as const } : {}), contours, fillRule });
+}
+
+function containerPaintFields(props: JsonObject): Pick<PreparedElement, 'isolation' | 'blend' | 'mask'> {
+  const isolation = normalizeIsolation(props.isolation);
+  const blend = normalizeBlend(props.blend);
+  const mask = props.mask === undefined ? undefined : shapeMask(props.mask, true);
+  return {
+    ...(isolation === undefined ? {} : { isolation }),
+    ...(blend === undefined ? {} : { blend }),
+    ...(mask === undefined ? {} : { mask }),
+  };
 }
 
 function checkShapeEffectBudget(shape: ShapeDraw) {
@@ -218,7 +280,6 @@ function normalizeShape({ contours, fill, gradientFill, imageFill, stroke, mask,
   check(fill !== undefined || gradientFill !== undefined || imageFill !== undefined || stroke !== undefined,
     'INVALID_DEFINITION', 'A shape needs a fill or stroke');
   check(gradientFill === undefined || (fill === undefined && imageFill === undefined), 'INVALID_DEFINITION', 'A gradient requires its own fill slot');
-  check(imageFill === undefined || (mask === undefined && effects === undefined), 'INVALID_DEFINITION', 'Mask and effects require vector paint');
   check(stroke === undefined || isObject(stroke), 'INVALID_DEFINITION', 'Invalid shape stroke');
   const paths = shapeContours(contours);
   const normalizedStroke = stroke && shapeStroke(stroke);
@@ -229,8 +290,8 @@ function normalizeShape({ contours, fill, gradientFill, imageFill, stroke, mask,
     ...(gradientFill === undefined ? {} : { gradientFill: shapeGradient(gradientFill) }),
     ...(imageFill === undefined ? {} : { imageFill: imagePaint(imageFill) }),
     ...(normalizedStroke ? { stroke: normalizedStroke } : {}),
-    ...(mask === undefined ? {} : { mask: shapeMask(mask) }),
-    ...(effects === undefined ? {} : { effects: normalizeShapeEffects(effects) }),
+    ...(mask === undefined ? {} : { mask: shapeMask(mask, true) }),
+    ...(effects === undefined ? {} : { effects: normalizePaintEffects(effects) }),
   };
   checkShapeEffectBudget(shape);
   return Object.freeze(shape);
@@ -366,11 +427,14 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
       ? Object.freeze({ kind: 'audio', assetId: value.media.assetId, waveformColor: color(value.media.waveformColor) })
       : Object.freeze({ kind: value.media.kind, assetId: value.media.assetId });
   }
-  const clipShape = value.clipShape === undefined ? undefined : shapeMask(value.clipShape);
+  const clipShape = value.clipShape === undefined ? undefined : shapeMask(value.clipShape, false);
   check(!clipShape || value.clip === undefined, 'INVALID_DEFINITION', 'Provide one clip geometry');
   const clip = clipShape ? rectangle(contourBounds(clipShape.contours))
     : value.clip === undefined ? undefined : rectangle(value.clip);
   check(!clip || (clip[2] > 0 && clip[3] > 0), 'INVALID_DEFINITION', 'A clip needs positive dimensions');
+  const isolation = normalizeIsolation(value.isolation);
+  const blend = normalizeBlend(value.blend);
+  const mask = value.mask === undefined ? undefined : shapeMask(value.mask, true);
   const draw = (value.draw as readonly JsonValue[]).map(normalizeDraw);
   check(draw.length === 1 || !draw.some((item) => item.kind === 'shape' && item.effects?.blend),
     'INVALID_DEFINITION', 'Blend needs a single shape on the element');
@@ -382,6 +446,9 @@ function normalizePrepared(result: PreparedElement): PreparedElement {
     ...(media ? { media } : {}),
     ...(clip ? { clip } : {}),
     ...(clipShape ? { clipShape } : {}),
+    ...(isolation ? { isolation } : {}),
+    ...(blend ? { blend } : {}),
+    ...(mask ? { mask } : {}),
     ...opacityField(value.opacity),
   });
 }
@@ -396,7 +463,8 @@ function normalizeLodDraw(source: readonly DrawInstruction[], bounds: Rect): rea
   let segments = 0;
   return Object.freeze(Array.from(source, (input) => {
     const draw = normalizeDraw(copyJson(input));
-    check(draw.kind !== 'image' && draw.kind !== 'text' && (draw.kind !== 'shape' || (!draw.imageFill && !draw.effects)),
+    check(draw.kind !== 'image' && draw.kind !== 'text'
+      && (draw.kind !== 'shape' || (!draw.imageFill && !draw.effects && draw.mask?.kind !== 'bitmap')),
       'INVALID_RENDER_POLICY', 'An LOD level needs vector instructions without images, text or effects');
     let extent: Rect;
     if (draw.kind === 'rect') extent = draw.rect;
@@ -459,7 +527,15 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
   const runtimeHit = definition.runtimeHit === undefined ? undefined : normalizeRuntimeHit(definition.runtimeHit);
   const nativeInput = definition.nativeInput === undefined ? undefined : normalizeNativeInput(definition.nativeInput);
   check(!nativeInput || nativeInput.inputKind === 'panel' || textProperty !== undefined,
-    'INVALID_NATIVE_INPUT', 'Screen input requires an editable text property');
+    'INVALID_NATIVE_INPUT',
+    nativeInput?.mode === 'in-place'
+      ? 'In-place text input requires an editable text property'
+      : 'Screen input requires an editable text property');
+  const capabilities = definition.capabilities === undefined ? undefined : normalizeCapabilities(definition.capabilities);
+  const renderMode = definition.renderMode === undefined ? undefined : normalizeRenderMode(definition.renderMode);
+  const nativeMount = definition.nativeMount === undefined ? undefined : normalizeNativeMount(definition.nativeMount);
+  const exportPolicy = definition.exportPolicy === undefined ? undefined : normalizeExportPolicy(definition.exportPolicy);
+  const cost = definition.cost === undefined ? undefined : normalizeCostEnvelope(definition.cost);
   const composite = 'compose' in definition;
   const pathControls = definition.pathControls === undefined ? undefined : normalizePathControls(definition.pathControls);
   check(!pathControls || !composite, 'INVALID_PATH_CONTROLS', 'Path controls require a Draw definition');
@@ -487,6 +563,7 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
     try {
       if (!composite) {
         const detail = normalizePrepared(definition.prepare(values, context));
+        if (cost) enforceCostEnvelope(detail, cost);
         const prepared = renderPolicy ? renderPolicy(detail, values, context) : detail;
         if (!pathControls) return prepared;
         validatePathControlBindings(prepared, values, pathControls);
@@ -507,8 +584,10 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
       const prepared = normalizePrepared({ ...geometry, draw });
       const detail = Object.freeze({ ...prepared, visualKeys: Object.freeze(visualKeys),
         ...(visualHits.length ? { visualHits: Object.freeze(visualHits) } : {}) });
+      if (cost) enforceCostEnvelope(detail, cost);
       return renderPolicy ? renderPolicy(detail, values, context) : detail;
     } catch (error) {
+      if (error instanceof CanvasError && error.code === 'COST_ENVELOPE_EXCEEDED') throw error;
       throw new CanvasError('PREPARE_FAILED', type + ': ' + String(error));
     }
   };
@@ -520,9 +599,14 @@ export function prepareDefinition<P extends JsonValue>(definition: ElementDefini
     check(isJsonObject(defaults) && typeof defaults[textProperty] === 'string',
       'INVALID_DEFINITION', 'Editable text property must be a string');
   }
-  if (composite || pathControls || definition.renderPolicy?.lod) runPrepare(defaults, Object.freeze({}));
+  if (composite || pathControls || definition.renderPolicy?.lod || cost) runPrepare(defaults, Object.freeze({}));
   return {
     version, defaults, prepare: runPrepare, textProperty, textSpansProperty,
+    ...(capabilities ? { capabilities } : {}),
+    ...(renderMode ? { renderMode } : {}),
+    ...(nativeMount ? { nativeMount } : {}),
+    ...(exportPolicy ? { exportPolicy } : {}),
+    ...(cost ? { cost } : {}),
     ...(inspector ? { inspector } : {}),
     ...(installRuntime && runtimeHit ? { runtimeHit } : {}),
     ...(nativeInput ? { nativeInput } : {}),
@@ -598,11 +682,11 @@ function containerDefinition(type: 'frame' | 'box', clipsByDefault: boolean): De
       && (props.clipsChildren === undefined || typeof props.clipsChildren === 'boolean'),
     prepare: (props) => {
       const rect = bounds(props);
-      const clipShape = props.clipPath === undefined ? undefined : shapeMask(props.clipPath);
+      const clipShape = props.clipPath === undefined ? undefined : shapeMask(props.clipPath, false);
       const clip = props.clipsChildren ?? (clipShape !== undefined || clipsByDefault);
       const draw: DrawInstruction[] = props.fill === undefined ? [] : [{ kind: 'rect', rect, fill: color(props.fill) }];
       const clipping = clipShape && clip ? { clipShape } : clip ? { clip: rect } : {};
-      return { bounds: rect, draw, ...clipping, ...opacityField(props.opacity) };
+      return { bounds: rect, draw, ...clipping, ...containerPaintFields(props), ...opacityField(props.opacity) };
     },
   });
 }
@@ -695,7 +779,13 @@ export function builtInDefinitions(): Map<string, Definition> {
   return new Map([
     ['group', prepareDefinition<JsonObject>({
       type: 'group', version: 1, defaults: {}, schema: isJsonObject,
-      prepare: (props) => props.opacity === undefined ? noDraw : { ...noDraw, ...opacityField(props.opacity) },
+      prepare: (props) => {
+        const paint = containerPaintFields(props);
+        const opacity = opacityField(props.opacity);
+        return Object.keys(paint).length === 0 && Object.keys(opacity).length === 0
+          ? noDraw
+          : { ...noDraw, ...paint, ...opacity };
+      },
     })],
     ['frame', containerDefinition('frame', true)],
     ['box', containerDefinition('box', false)],

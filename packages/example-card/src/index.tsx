@@ -1,4 +1,9 @@
-import { isJsonObject, type CompositeElementDefinition, type JsonObject, type JsonValue, type PreparationContext, type Rect } from '@canvexa/core';
+import {
+  defineElement, isJsonObject,
+  type CanvasPlugin, type CompositeElementDefinition, type JsonObject, type JsonValue,
+  type PreparationContext, type Rect,
+} from '@canvexa/core';
+import { cardConnectorRoute } from './connector-route.js';
 
 export type CardProps = JsonObject & { readonly label: string; readonly allowOutput: boolean };
 
@@ -54,3 +59,37 @@ export const exampleCardVariants = [
   { definition: exampleCard, hash: 'd2dd5dfda7856d99671eb809711e9ab41665b25850cb2f51fffbf7e8c68c0f6e' },
   { definition: wideExampleCard, hash: '67c10bb332ec6d7f4169c4ec0f134e90a725fb4be08de289b6def4082e7860b0' },
 ] as const;
+
+export type NoteProps = JsonObject & { readonly text: string; readonly color: string };
+
+/** Ergonomic defineElement() showcase using strictly public @canvexa/core APIs. */
+export const exampleNoteElement = defineElement<NoteProps>({
+  type: 'example.note',
+  version: 1,
+  defaults: { text: 'Quick note', color: '#2b3e5c' },
+  textProperty: 'text',
+  capabilities: { editable: true, connectable: true },
+  exportPolicy: 'skia-fallback',
+  schema: (value): value is NoteProps =>
+    isJsonObject(value) && typeof value.text === 'string' && value.text.length <= 240 && typeof value.color === 'string',
+  prepare: ({ text, color }) => ({
+    bounds: [0, 0, 160, 64],
+    draw: [
+      { kind: 'rect', rect: [0, 0, 160, 64], fill: color },
+      { kind: 'text', at: [12, 24], text, color: '#eef5ff', size: 15 },
+    ],
+    ports: [
+      { id: 'in', position: [0, 32], normal: [-1, 0], direction: 'input', maxConnections: 2 },
+      { id: 'out', position: [160, 32], normal: [1, 0], direction: 'output', maxConnections: 2 },
+    ],
+    semantics: { label: text },
+  }),
+});
+
+/** Atomic CanvasPlugin installing the example card, defineElement note, and custom connector route via engine.use(). */
+export const exampleCardPlugin: CanvasPlugin = {
+  name: 'example.card.plugin',
+  version: 2,
+  elements: [exampleCard, exampleNoteElement],
+  connectorRoutes: [cardConnectorRoute],
+};

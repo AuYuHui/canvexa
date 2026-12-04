@@ -1,7 +1,8 @@
 import type { CameraPose, Point } from '@canvexa/core';
-import type { ReactNode } from 'react';
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { useOptionalCanvasContext } from './canvas-provider.js';
 
 interface WidgetStyle {
   readonly style?: StyleProp<ViewStyle>;
@@ -19,7 +20,7 @@ export interface CanvasToolbarAction<Action extends string = string> {
 
 export interface CanvasToolbarProps<Action extends string> extends WidgetStyle {
   readonly actions: readonly CanvasToolbarAction<Action>[];
-  readonly onAction: (action: Action) => void;
+  readonly onAction?: (action: Action) => void;
   readonly disabled?: boolean;
   readonly testID?: string;
 }
@@ -28,17 +29,54 @@ export interface CanvasToolbarProps<Action extends string> extends WidgetStyle {
 export function CanvasToolbar<Action extends string>({
   actions, onAction, disabled = false, testID, style, buttonStyle, labelStyle,
 }: CanvasToolbarProps<Action>) {
-  return <View style={[styles.toolbar, style]} testID={testID}>
-    {actions.map((action) => {
-      const unavailable = disabled || action.disabled === true;
-      return <Pressable key={action.id} testID={action.testID} accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel ?? action.label} accessibilityState={{ disabled: unavailable }}
-        disabled={unavailable} onPress={() => onAction(action.id)}
-        style={[styles.button, buttonStyle, unavailable && styles.disabled]}>
-        <Text style={[styles.label, labelStyle]}>{action.label}</Text>
-      </Pressable>;
-    })}
-  </View>;
+  const ctx = useOptionalCanvasContext();
+  const handleAction = (id: Action) => {
+    if (onAction) {
+      onAction(id);
+      return;
+    }
+    if (!ctx) return;
+    const actionId: string = id;
+    switch (actionId) {
+      case 'undo':
+      case 'redo':
+      case 'zoom-in':
+      case 'zoom-out':
+      case 'fit-all':
+      case 'fit-selection':
+      case 'delete':
+      case 'duplicate':
+      case 'group':
+      case 'ungroup':
+      case 'select-all':
+      case 'clear-selection':
+      case 'edit-text':
+      case 'open-inspector':
+        ctx.runtime.dispatchCommand({ kind: actionId });
+        break;
+    }
+  };
+  return (
+    <View style={[styles.toolbar, style]} testID={testID}>
+      {actions.map((action) => {
+        const unavailable = disabled || action.disabled === true;
+        return (
+          <Pressable
+            key={action.id}
+            testID={action.testID}
+            accessibilityRole="button"
+            accessibilityLabel={action.accessibilityLabel ?? action.label}
+            accessibilityState={{ disabled: unavailable }}
+            disabled={unavailable}
+            onPress={() => handleAction(action.id)}
+            style={[styles.button, buttonStyle, unavailable && styles.disabled]}
+          >
+            <Text style={[styles.label, labelStyle]}>{action.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }
 
 const cameraActions = [
@@ -51,18 +89,36 @@ const cameraActions = [
 export type CanvasControlAction = typeof cameraActions[number]['id'];
 
 export interface CanvasControlsProps extends WidgetStyle {
-  readonly onAction: (action: CanvasControlAction) => void;
+  readonly onAction?: (action: CanvasControlAction) => void;
   readonly disabled?: boolean;
   readonly canFitSelection?: boolean;
   readonly testID?: string;
 }
 
-export function CanvasControls({ canFitSelection = false, testID, ...props }: CanvasControlsProps) {
+const NOOP_SUB = () => () => {};
+
+/** Camera zoom & fit controls. Connects automatically to CanvasProvider when props are omitted. */
+export function CanvasControls({ canFitSelection, onAction, testID, ...props }: CanvasControlsProps) {
+  const ctx = useOptionalCanvasContext();
+  const hasSelection = useSyncExternalStore(
+    useCallback((cb: () => void) => (ctx ? ctx.runtime.subscribeSelection(cb) : NOOP_SUB()), [ctx]),
+    useCallback(() => (ctx ? ctx.runtime.getSelection().hasSelection : false), [ctx]),
+    useCallback(() => (ctx ? ctx.runtime.getSelection().hasSelection : false), [ctx]),
+  );
+  const resolvedCanFitSelection = canFitSelection ?? hasSelection;
+  const resolvedOnAction = onAction ?? (ctx ? (action: CanvasControlAction) => {
+    ctx.runtime.dispatchCommand({ kind: action });
+  } : () => {});
+
   const actions = cameraActions.map((action) => ({
-    ...action, testID: testID && `${testID}-${action.id}`, disabled: action.id === 'fit-selection' && !canFitSelection,
+    ...action,
+    testID: testID && `${testID}-${action.id}`,
+    disabled: action.id === 'fit-selection' && !resolvedCanFitSelection,
   }));
-  return <CanvasToolbar {...props} actions={actions} testID={testID} />;
+  return <CanvasToolbar {...props} actions={actions} onAction={resolvedOnAction} testID={testID} />;
 }
+
+export { CanvasControls as Controls };
 
 type UiValue<Value> = Pick<SharedValue<Value>, 'get'>;
 
@@ -75,7 +131,7 @@ interface PortalCommon {
 type WorldPortalProps = PortalCommon & {
   readonly space: 'world';
   readonly point: Point | UiValue<Point>;
-  readonly camera: UiValue<CameraPose>;
+  readonly camera?: UiValue<CameraPose>;
 };
 
 export type CanvasPortalProps = WorldPortalProps | (PortalCommon & {
@@ -83,32 +139,56 @@ export type CanvasPortalProps = WorldPortalProps | (PortalCommon & {
   readonly point: Point;
 });
 
-function WorldPortal({ camera, point, children, style, testID }: WorldPortalProps) {
+function WorldPortal({ camera, point, children, style, testID }: WorldPortalProps & { readonly camera: UiValue<CameraPose> }) {
   const position = useAnimatedStyle(() => {
     const pose = camera.get();
     const [x, y] = 'get' in point ? point.get() : point;
     return { left: pose.x + x * pose.zoom, top: pose.y + y * pose.zoom };
   });
-  return <Animated.View pointerEvents="box-none" testID={testID} style={[styles.anchor, style, position]}>
-    {children}
-  </Animated.View>;
+  return (
+    <Animated.View pointerEvents="box-none" testID={testID} style={[styles.anchor, style, position]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function ContextWorldPortal({ camera, ...rest }: WorldPortalProps) {
+  const ctx = useOptionalCanvasContext();
+  const bridge = useSyncExternalStore(
+    useCallback((cb: () => void) => (ctx ? ctx.subscribeUiBridge(cb) : NOOP_SUB()), [ctx]),
+    useCallback(() => (ctx ? ctx.getUiBridge() : null), [ctx]),
+    useCallback(() => (ctx ? ctx.getUiBridge() : null), [ctx]),
+  );
+  const resolvedCamera = camera ?? bridge?.camera;
+  if (!resolvedCamera) return null;
+  return <WorldPortal {...rest} camera={resolvedCamera} />;
 }
 
 /** Place after the canvas inside its viewport. The anchor moves in canvas dp and content keeps its native size. */
 export function CanvasPortal(props: CanvasPortalProps) {
-  return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-    {props.space === 'world' ? <WorldPortal {...props} /> :
-      <View pointerEvents="box-none" testID={props.testID}
-        style={[styles.anchor, props.style, { left: props.point[0], top: props.point[1] }]}>
-        {props.children}
-      </View>}
-  </View>;
+  return (
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+      {props.space === 'world' ? (
+        props.camera ? <WorldPortal {...props} camera={props.camera} /> : <ContextWorldPortal {...props} />
+      ) : (
+        <View
+          pointerEvents="box-none"
+          testID={props.testID}
+          style={[styles.anchor, props.style, { left: props.point[0], top: props.point[1] }]}
+        >
+          {props.children}
+        </View>
+      )}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  button: { minWidth: 44, minHeight: 44, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: '#233149', borderRadius: 6 },
+  button: {
+    minWidth: 44, minHeight: 44, paddingHorizontal: 10, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: '#233149', borderRadius: 6,
+  },
   label: { color: '#f0f5ff', fontSize: 14 },
   disabled: { opacity: 0.45 },
   anchor: { position: 'absolute' },

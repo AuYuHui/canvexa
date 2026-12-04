@@ -2,53 +2,131 @@ import { CanvasResourceLedger, type CanvasResourceHolder, type CanvasResourceKin
 import type { CanvasSceneSnapshotTransfer } from './scene-snapshot-transfer.js';
 import type { SdkScene } from './sdk-scene-types.js';
 
-function retainScene(ledger: CanvasResourceLedger, scene: SdkScene, holder: CanvasResourceHolder) {
-  const scope = { documentGeneration: scene.stamp.documentGeneration };
-  const links: CanvasResourceLease[] = [ledger.retain(scene, { ...scope, kind: 'prepared-scene', owner: 'rn', size: null }, holder)];
-  const seen = new Set<object>();
-  function retain(handle: object | null | undefined, kind: CanvasResourceKind) {
-    if (!handle || seen.has(handle)) return;
-    seen.add(handle);
-    links.push(ledger.retain(handle, { ...scope, kind, owner: 'rn', size: null }, holder));
+interface DisposableHandle {
+  dispose(): void;
+}
+
+function isDisposable(value: unknown): value is DisposableHandle {
+  return typeof value === 'object' && value !== null && typeof (value as DisposableHandle).dispose === 'function';
+}
+
+export interface SceneResourceLifecycleOptions {
+  /** Whether scene-owned SkPicture/SkPath handles are explicitly disposed when their final ledger lease ends. Default: true. */
+  readonly disposeOnRelease?: boolean;
+  readonly surfaceGeneration?: number;
+  readonly gpuGeneration?: number;
+}
+
+type RetainedEntry = {
+  readonly lease: CanvasResourceLease;
+  readonly disposable?: DisposableHandle;
+};
+
+type PendingScene = {
+  serial: number;
+  generation: number;
+  scene: RetainedEntry[];
+  wire?: CanvasResourceLease;
+};
+
+/** Tracks application references to active and pending projections, transport wrappers, and deterministic handle disposal. */
+export class SceneResourceLifecycle {
+  readonly ledger: CanvasResourceLedger;
+  readonly #disposeOnRelease: boolean;
+  readonly #activeHandles = new WeakSet<DisposableHandle>();
+  readonly #retiredHandles = new Set<DisposableHandle>();
+  #surfaceGeneration?: number;
+  #gpuGeneration?: number;
+  #active: RetainedEntry[] = [];
+  #pending: PendingScene | null = null;
+
+  constructor(ledger: CanvasResourceLedger = new CanvasResourceLedger(), options: SceneResourceLifecycleOptions = {}) {
+    this.ledger = ledger;
+    this.#disposeOnRelease = options.disposeOnRelease ?? true;
+    this.#surfaceGeneration = options.surfaceGeneration;
+    this.#gpuGeneration = options.gpuGeneration;
   }
-  for (const node of scene.nodes) {
-    retain(node.picture, 'picture');
-    retain(node.clip?.path, 'path');
-    retain(node.connection?.preparedPath, 'path');
-    retain(node.connection?.labelPicture, 'picture');
-    for (const variant of node.lod ?? []) retain(variant.picture, 'picture');
-    for (const part of node.imageParts ?? []) {
-      if (part.kind === 'picture') retain(part.picture, 'picture');
-      else {
-        retain(part.bootstrap, 'image');
-        retain(part.clip, 'path');
+
+  setGenerations(generations: { readonly surfaceGeneration?: number; readonly gpuGeneration?: number }): void {
+    const gpuChanged = this.#gpuGeneration !== undefined
+      && generations.gpuGeneration !== undefined
+      && generations.gpuGeneration !== this.#gpuGeneration;
+    this.#surfaceGeneration = generations.surfaceGeneration;
+    this.#gpuGeneration = generations.gpuGeneration;
+    if (gpuChanged) this.flushRetired();
+  }
+
+  get retiredHandleCount(): number {
+    return this.#retiredHandles.size;
+  }
+
+  #scope(documentGeneration: number) {
+    return {
+      documentGeneration,
+      ...(this.#surfaceGeneration !== undefined ? { surfaceGeneration: this.#surfaceGeneration } : {}),
+      ...(this.#gpuGeneration !== undefined ? { gpuGeneration: this.#gpuGeneration } : {}),
+    };
+  }
+
+  #retainScene(scene: SdkScene, holder: CanvasResourceHolder): RetainedEntry[] {
+    const scope = this.#scope(scene.stamp.documentGeneration);
+    const links: RetainedEntry[] = [
+      { lease: this.ledger.retain(scene, { ...scope, kind: 'prepared-scene', bucket: 'preparedScene', owner: 'rn', size: null }, holder) },
+    ];
+    const seen = new Set<object>();
+    const retain = (handle: object | null | undefined, kind: CanvasResourceKind, ownedDisposable: boolean) => {
+      if (!handle || seen.has(handle)) return;
+      seen.add(handle);
+      const disposable = ownedDisposable && this.#disposeOnRelease && isDisposable(handle) ? handle : undefined;
+      const lease = this.ledger.retain(
+        handle,
+        { ...scope, kind, owner: 'rn', size: null },
+        holder,
+        disposable ? () => {
+          // If this handle was ever active on UI, defer disposal until flushRetired()/close() so in-flight recordings finish safely.
+          if (this.#activeHandles.has(disposable)) {
+            this.#retiredHandles.add(disposable);
+          } else {
+            try { disposable.dispose(); } catch { /* ignore */ }
+          }
+        } : undefined,
+      );
+      links.push({ lease, disposable });
+    };
+    for (const node of scene.nodes) {
+      retain(node.picture, 'picture', true);
+      retain(node.clip?.path, 'path', true);
+      retain(node.connection?.preparedPath, 'path', true);
+      retain(node.connection?.labelPicture, 'picture', true);
+      for (const variant of node.lod ?? []) retain(variant.picture, 'picture', true);
+      for (const part of node.imageParts ?? []) {
+        if (part.kind === 'picture') retain(part.picture, 'picture', true);
+        else {
+          // Bootstrap images are caller-owned and may be shared across scenes; track in ledger without auto-disposing.
+          retain(part.bootstrap, 'image', false);
+          retain(part.clip, 'path', true);
+        }
       }
     }
+    for (const program of scene.uiHitPrograms ?? []) retain(program, 'worklet-capture', false);
+    return links;
   }
-  for (const program of scene.uiHitPrograms ?? []) retain(program, 'worklet-capture');
-  return links;
-}
-
-function release(leases: readonly CanvasResourceLease[], reason: string) {
-  for (const lease of leases) lease.release(reason);
-}
-
-type PendingScene = { serial: number; generation: number; scene: CanvasResourceLease[]; wire?: CanvasResourceLease };
-
-/** Tracks application references to active and pending projections and the transport wrapper. */
-export class SceneResourceLifecycle {
-  readonly ledger = new CanvasResourceLedger();
-  #active: CanvasResourceLease[] = [];
-  #pending: PendingScene | null = null;
 
   publish(serial: number, scene: SdkScene, packed?: CanvasSceneSnapshotTransfer): void {
     const documentGeneration = scene.stamp.documentGeneration;
-    const pending: PendingScene = { serial, generation: documentGeneration,
-      scene: retainScene(this.ledger, scene, { runtime: 'rn', purpose: 'scene handoff', stage: 'pending', documentGeneration }) };
+    const scope = this.#scope(documentGeneration);
+    const pending: PendingScene = {
+      serial,
+      generation: documentGeneration,
+      scene: this.#retainScene(scene, { runtime: 'rn', purpose: 'scene handoff', stage: 'pending', ...scope }),
+    };
     if (packed) {
-      pending.wire = this.ledger.retain(packed, { documentGeneration, kind: 'serialized-payload', owner: 'rn',
-        size: { source: 'estimated', bytes: packed.estimatedBytes } },
-      { runtime: 'rn', purpose: 'scene transfer', stage: 'in-flight', documentGeneration });
+      pending.wire = this.ledger.retain(
+        packed,
+        { ...scope, kind: 'serialized-payload', bucket: 'serializedScene', owner: 'rn',
+          size: { source: 'estimated', bytes: packed.estimatedBytes } },
+        { runtime: 'rn', purpose: 'scene transfer', stage: 'in-flight', ...scope },
+      );
     }
     this.#releasePending('superseded delivery');
     this.#pending = pending;
@@ -60,24 +138,47 @@ export class SceneResourceLifecycle {
     this.#pending = null;
     pending.wire?.release('installation reply');
     if (activated) {
-      for (const lease of pending.scene) lease.move({ runtime: 'ui', purpose: 'acknowledged active projection',
-        stage: 'active', documentGeneration: pending.generation });
-      release(this.#active, 'projection replaced');
+      const scope = this.#scope(pending.generation);
+      for (const entry of pending.scene) {
+        if (entry.disposable) this.#activeHandles.add(entry.disposable);
+        entry.lease.move({ runtime: 'ui', purpose: 'acknowledged active projection', stage: 'active', ...scope });
+      }
+      this.#releaseEntries(this.#active, 'projection replaced');
       this.#active = pending.scene;
     } else {
-      release(pending.scene, 'installation rejected');
+      this.#releaseEntries(pending.scene, 'installation rejected');
     }
+  }
+
+  /** Explicitly disposes all retired scene-owned SkPicture/SkPath handles once in-flight recordings have drained. */
+  flushRetired(): number {
+    let disposed = 0;
+    for (const handle of this.#retiredHandles) {
+      this.#retiredHandles.delete(handle);
+      try {
+        handle.dispose();
+      } catch {
+        // Ignore double-dispose or driver teardown errors.
+      }
+      disposed += 1;
+    }
+    return disposed;
   }
 
   close(): void {
     this.#releasePending('canvas closed');
-    release(this.#active, 'canvas closed');
+    this.#releaseEntries(this.#active, 'canvas closed');
     this.#active = [];
+    this.flushRetired();
+  }
+
+  #releaseEntries(entries: readonly RetainedEntry[], reason: string): void {
+    for (const { lease } of entries) lease.release(reason);
   }
 
   #releasePending(reason: string): void {
     if (!this.#pending) return;
-    release(this.#pending.scene, reason);
+    this.#releaseEntries(this.#pending.scene, reason);
     this.#pending.wire?.release(reason);
     this.#pending = null;
   }

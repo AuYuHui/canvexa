@@ -1,4 +1,8 @@
-import type { Point, Rect, SceneStamp } from '@canvexa/core';
+import {
+  CanvasError, applyRichTextFormat,
+  type CanvasEngine, type Commit, type Point, type Rect, type RichTextFormatOptions,
+  type SceneStamp, type TextSpanFormatPatch,
+} from '@canvexa/core';
 
 export interface CanvasTextFragment {
   readonly rect: Rect;
@@ -95,4 +99,40 @@ export function selectCanvasTextRange({ lines }: CanvasTextSelectionLayout, anch
     }
   }
   return { anchor, focus, start, end, rects };
+}
+
+/**
+ * Validates that a transient CanvasTextSelectionLayout still matches the live Scene stamp
+ * and element generation, then commits rich-text formatting through the Engine Command Dispatcher.
+ */
+export function formatCanvasTextSelection(
+  engine: CanvasEngine,
+  layout: CanvasTextSelectionLayout,
+  range: Pick<CanvasTextRange, 'start' | 'end'>,
+  patch: TextSpanFormatPatch | null,
+  options?: RichTextFormatOptions,
+): Commit | null {
+  const { stamp, elements } = engine.scene;
+  const live = elements[layout.elementId];
+  if (
+    stamp.documentId !== layout.stamp.documentId
+    || stamp.documentGeneration !== layout.stamp.documentGeneration
+    || stamp.documentRevision !== layout.stamp.documentRevision
+    || stamp.registryRevision !== layout.stamp.registryRevision
+    || !live
+    || live.elementGeneration !== layout.elementGeneration
+  ) {
+    throw new CanvasError('STALE_TEXT_SELECTION', 'Text selection layout targets an earlier Scene revision');
+  }
+  return applyRichTextFormat(engine, layout.elementId, { start: range.start, end: range.end }, patch, options);
+}
+
+/** Clears rich-text span formatting over the active canvas text selection range. */
+export function clearCanvasTextSelectionFormat(
+  engine: CanvasEngine,
+  layout: CanvasTextSelectionLayout,
+  range: Pick<CanvasTextRange, 'start' | 'end'>,
+  options?: RichTextFormatOptions,
+): Commit | null {
+  return formatCanvasTextSelection(engine, layout, range, null, options);
 }

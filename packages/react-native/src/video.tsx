@@ -1,8 +1,12 @@
 import { getCanvasVideoTarget, type CanvasEngine, type CanvasVideoTarget } from '@canvexa/core';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoPlayerStatus } from 'expo-video';
-import { useCallback, useEffect, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
+import { useOptionalCanvasContext } from './canvas-provider.js';
 import { useCanvasMediaActivity, useCanvasMediaRoute } from './media-playback.js';
+import type { CanvasResourceLedger, CanvasResourceLease } from './resource-ledger.js';
+
+export const ESTIMATED_VIDEO_BUFFER_BYTES = 4 * 1024 * 1024;
 
 export interface CanvasVideoPlayback {
   readonly status: VideoPlayerStatus;
@@ -23,6 +27,8 @@ export interface CanvasVideoPlayerProps {
   readonly style: StyleProp<ViewStyle>;
   readonly muted?: boolean;
   readonly controls: ComponentType<{ playback: CanvasVideoPlayback }>;
+  readonly resourceLedger?: CanvasResourceLedger;
+  readonly estimatedBufferBytes?: number;
   readonly onInvalidated?: () => void;
 }
 
@@ -38,7 +44,12 @@ function setPlayerMuted(player: VideoPlayer, muted: boolean) {
   player.muted = muted;
 }
 
-function NativeCanvasVideo({ engine, target, style, muted = false, controls: Controls }: CanvasVideoPlayerProps) {
+function NativeCanvasVideo({
+  engine, target, style, muted = false, controls: Controls, resourceLedger, estimatedBufferBytes = ESTIMATED_VIDEO_BUFFER_BYTES,
+}: CanvasVideoPlayerProps) {
+  const ctx = useOptionalCanvasContext();
+  const ledger = resourceLedger ?? ctx?.runtime.resourceLedger;
+  const leaseRef = useRef<CanvasResourceLease | null>(null);
   const player = useVideoPlayer({ uri: target.asset.uri }, (video) => {
     video.loop = false;
     video.staysActiveInBackground = false;
@@ -51,6 +62,46 @@ function NativeCanvasVideo({ engine, target, style, muted = false, controls: Con
   const [error, setError] = useState<string>();
   const pause = useCallback(() => player.pause(), [player]);
   const { canControl, foreground, isMounted } = useCanvasMediaActivity(engine, target, getCanvasVideoTarget, pause);
+
+  const documentGeneration = engine.scene.stamp.documentGeneration;
+  useEffect(() => {
+    if (!ledger) return;
+    const identity = { kind: 'video', key: target.key };
+    const lease = ledger.retain(
+      identity,
+      {
+        kind: 'media-buffer',
+        bucket: 'mediaBuffer',
+        owner: 'media',
+        documentGeneration,
+        size: { bytes: Math.max(0, estimatedBufferBytes), source: 'estimated' },
+      },
+      {
+        runtime: 'media',
+        stage: 'preparing',
+        purpose: `video:${target.elementId}`,
+        documentGeneration,
+      },
+    );
+    leaseRef.current = lease;
+    return () => {
+      lease.release('video player unmounted');
+      if (leaseRef.current === lease) leaseRef.current = null;
+    };
+  }, [documentGeneration, estimatedBufferBytes, ledger, target.elementId, target.key]);
+
+  useEffect(() => {
+    if (!leaseRef.current) return;
+    if (firstFrame || playback.status === 'readyToPlay') {
+      leaseRef.current.move({
+        runtime: 'media',
+        stage: 'active',
+        purpose: `video:${target.elementId}`,
+        documentGeneration,
+      });
+    }
+  }, [documentGeneration, firstFrame, playback.status, target.elementId]);
+
   useEffect(() => { setPlayerMuted(player, muted); }, [muted, player]);
   useEffect(() => {
     const refresh = () => setPlayback(readPlayback(player));
@@ -85,10 +136,18 @@ function NativeCanvasVideo({ engine, target, style, muted = false, controls: Con
   };
   return (
     <>
-      <VideoView player={player} style={style} testID="canvas-video-surface" surfaceType="textureView"
-        contentFit="contain" nativeControls={false} fullscreenOptions={{ enable: false }} allowsPictureInPicture={false}
+      <VideoView
+        player={player}
+        style={style}
+        testID="canvas-video-surface"
+        surfaceType="textureView"
+        contentFit="contain"
+        nativeControls={false}
+        fullscreenOptions={{ enable: false }}
+        allowsPictureInPicture={false}
         allowsVideoFrameAnalysis={false}
-        onFirstFrameRender={() => setFirstFrame(true)} />
+        onFirstFrameRender={() => setFirstFrame(true)}
+      />
       <Controls playback={transport} />
     </>
   );

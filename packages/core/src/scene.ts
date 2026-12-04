@@ -265,6 +265,11 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, l
       const hasLockedDescendant = locks.ancestors.has(id);
       resolved[id] = Object.freeze({
         ...prepared, draw: draws, id, parentId, elementGeneration, worldMatrix, worldBounds,
+        ...(available && definition.capabilities ? { capabilities: definition.capabilities } : {}),
+        ...(available && definition.renderMode ? { renderMode: definition.renderMode } : {}),
+        ...(available && definition.nativeMount ? { nativeMount: definition.nativeMount } : {}),
+        ...(available && definition.exportPolicy ? { exportPolicy: definition.exportPolicy } : {}),
+        ...(available && definition.cost ? { cost: definition.cost } : {}),
         ...(available && definition.inspector ? { inspector: definition.inspector } : {}),
         ...(available && definition.runtimeHit ? { runtimeHit: definition.runtimeHit } : {}),
         ...(available && definition.nativeInput ? { nativeInput: definition.nativeInput } : {}),

@@ -1,6 +1,6 @@
 import type { AssetRecord, CanvasDocument, Rect, SceneSnapshot, SceneStamp } from '@canvexa/core';
 import { ENCODED_IMAGE_BUDGET, EncodedImageBudget } from './encoded-image-budget.js';
-import type { CanvasResourceLedger, CanvasResourceLease } from './resource-ledger.js';
+import type { CanvasResourceLedger, CanvasResourceLease, CanvasResourceScope } from './resource-ledger.js';
 
 const assetLimit = 128;
 export const IMAGE_CACHE_LIMITS = Object.freeze({ assets: assetLimit, bytes: 64 * 1024 * 1024, concurrent: 3 });
@@ -109,12 +109,17 @@ export interface ImagePin<T> {
   release(): void;
 }
 
-/** Keeps resource arrivals separate from document commands and cancels keys no longer referenced by a scene. */
+/** Keeps resource arrivals separate from document commands, cancels stale keys, and disposes retired handles safely. */
 export class ImageCache<T> {
   readonly #entries = new Map<string, Entry<T>>();
   readonly #reservations = new Map<Entry<T>, number>();
   readonly #waiters = new Map<Entry<T>, RasterWaiter>();
+  readonly #retired: LoadedImage<T>[] = [];
+  readonly #discarded = new WeakSet<object>();
   readonly #encoded: EncodedImageBudget;
+  #surfaceGeneration?: number;
+  #gpuGeneration?: number;
+  #disposed = false;
   #inFlight = 0;
   #peakInFlight = 0;
   #bytes = 0;
@@ -145,7 +150,91 @@ export class ImageCache<T> {
     this.#encoded = new EncodedImageBudget(limits.encodedBytes ?? ENCODED_IMAGE_BUDGET.bytes, limits.encodedWaitMs ?? ENCODED_IMAGE_BUDGET.waitMs);
   }
 
+  get retiredCount(): number {
+    return this.#retired.length;
+  }
+
+  setGenerations(generations: { readonly surfaceGeneration?: number; readonly gpuGeneration?: number }): void {
+    const gpuChanged = generations.gpuGeneration !== undefined
+      && this.#gpuGeneration !== undefined
+      && generations.gpuGeneration !== this.#gpuGeneration;
+    this.#surfaceGeneration = generations.surfaceGeneration ?? this.#surfaceGeneration;
+    this.#gpuGeneration = generations.gpuGeneration ?? this.#gpuGeneration;
+    if (gpuChanged) {
+      // Old GPU device is gone; retired published images can be safely discarded immediately.
+      this.flushRetired();
+    }
+  }
+
+  /** Disposes previously published evicted images once in-flight GPU recordings have drained. */
+  flushRetired(): number {
+    if (!this.#retired.length) return 0;
+    const retired = this.#retired.splice(0, this.#retired.length);
+    let count = 0;
+    for (const item of retired) {
+      if (this.#discard(item)) count += 1;
+    }
+    return count;
+  }
+
+  /** Aborts all pending loads, releases all ledger leases, and disposes every active and retired image handle. */
+  dispose(): number {
+    if (this.#disposed) return 0;
+    this.#disposed = true;
+    let disposed = 0;
+    this.#sceneRequests = [];
+    this.#prefetchRequests = [];
+    this.#visibleKeys.clear();
+    this.#prefetchKeys.clear();
+    if (this.#pin) {
+      this.#pin.listeners.clear();
+      this.#pin = undefined;
+    }
+    for (const [entry, waiter] of this.#waiters) {
+      this.#waiters.delete(entry);
+      waiter.satisfy(false);
+    }
+    this.#reservations.clear();
+    this.#reservedBytes = 0;
+    for (const entry of this.#entries.values()) {
+      entry.controller?.abort();
+      entry.cacheLease?.release('image cache disposed');
+      entry.exportLease?.release('image cache disposed');
+      entry.cacheLease = undefined;
+      entry.exportLease = undefined;
+      if (entry.result && this.#discard(entry.result)) disposed += 1;
+      entry.result = undefined;
+    }
+    this.#entries.clear();
+    this.#bytes = 0;
+    this.#lastView = { images: {}, thumbnails: {} };
+    disposed += this.flushRetired();
+    return disposed;
+  }
+
+  #discard(loaded: LoadedImage<T>): boolean {
+    if (this.#discarded.has(loaded)) return false;
+    this.#discarded.add(loaded);
+    try {
+      loaded.discard();
+    } catch {
+      // Underlying handle may already be discarded.
+    }
+    return true;
+  }
+
+  #retireEntryResult(entry: Entry<T>): void {
+    if (!entry.result) return;
+    if (entry.published) {
+      // Published images may still be referenced by an in-flight recording until flushRetired() / dispose().
+      this.#retired.push(entry.result);
+    } else {
+      this.#discard(entry.result);
+    }
+  }
+
   sync(requests: readonly ImageRequest[], prefetch: readonly ImageRequest[] = []): void {
+    if (this.#disposed) return;
     this.#sceneRequests = requests;
     this.#prefetchRequests = prefetch;
     this.#reconcile();
@@ -153,7 +242,7 @@ export class ImageCache<T> {
 
   /** Keep a frozen export's keys in the same bounded queue as the live scene. */
   pin(requests: readonly ImageRequest[]): ImagePin<T> | null {
-    if (this.#pin || new Set([...this.#sceneRequests, ...requests].map(({ key }) => key)).size > this.limits.assets) return null;
+    if (this.#disposed || this.#pin || new Set([...this.#sceneRequests, ...requests].map(({ key }) => key)).size > this.limits.assets) return null;
     const pin = { requests: new Map(requests.map((request) => [request.key, request])), listeners: new Set<() => void>() };
     this.#pin = pin;
     this.#reconcile();
@@ -178,6 +267,7 @@ export class ImageCache<T> {
   }
 
   #reconcile(): void {
+    if (this.#disposed) return;
     const wanted = new Map(this.#pin?.requests);
     const visible = new Set<string>();
     for (const request of this.#sceneRequests) {
@@ -225,8 +315,9 @@ export class ImageCache<T> {
       entry.controller?.abort();
       entry.cacheLease?.release('image evicted');
       entry.exportLease?.release('export no longer pins image');
-      // Published images may still be referenced by a recorded frame. Retire the cache reference only.
-      if (!entry.published) entry.result?.discard();
+      entry.cacheLease = undefined;
+      entry.exportLease = undefined;
+      this.#retireEntryResult(entry);
       this.#bytes -= entry.result?.bytes ?? 0;
       freed ||= entry.result !== undefined;
       changed = true;
@@ -252,14 +343,24 @@ export class ImageCache<T> {
     const documentGeneration = entry.request.documentGeneration;
     const result = entry.result;
     if (!this.ledger || !result || documentGeneration === undefined) return;
+    const scope: CanvasResourceScope = {
+      documentGeneration,
+      ...(this.#surfaceGeneration !== undefined ? { surfaceGeneration: this.#surfaceGeneration } : {}),
+      ...(this.#gpuGeneration !== undefined ? { gpuGeneration: this.#gpuGeneration } : {}),
+    };
     const identity = typeof result.image === 'object' && result.image !== null ? result.image : result;
-    const description = { kind: 'image' as const, owner: 'decode' as const, documentGeneration,
-      size: { source: 'estimated' as const, bytes: result.bytes } };
+    const description = {
+      kind: 'image' as const,
+      bucket: 'decodedImage' as const,
+      owner: 'decode' as const,
+      ...scope,
+      size: { source: 'estimated' as const, bytes: result.bytes },
+    };
     entry.cacheLease ??= this.ledger.retain(identity, description,
-      { runtime: 'rn', stage: 'prepared', purpose: 'image cache', documentGeneration });
+      { runtime: 'rn', stage: 'prepared', purpose: 'image cache', ...scope });
     if (this.#pin?.requests.has(entry.request.key)) {
       entry.exportLease ??= this.ledger.retain(identity, description,
-        { runtime: 'export', stage: 'active', purpose: 'export image pin', documentGeneration });
+        { runtime: 'export', stage: 'active', purpose: 'export image pin', ...scope });
     } else if (entry.exportLease) {
       entry.exportLease.release('export pin ended');
       entry.exportLease = undefined;
@@ -280,6 +381,7 @@ export class ImageCache<T> {
   }
 
   #report(): void {
+    if (this.#disposed) return;
     const images: Record<string, T> = {};
     const thumbnails: Record<string, true> = {};
     let pending = 0, failed = this.#omitted;
@@ -308,6 +410,7 @@ export class ImageCache<T> {
   }
 
   #start(): void {
+    if (this.#disposed) return;
     for (const entry of this.#entries.values()) {
       if (this.#inFlight >= this.limits.concurrent) break;
       if (!this.#prefetchKeys.has(entry.request.key)) this.#launch(entry, 'required');
@@ -320,7 +423,7 @@ export class ImageCache<T> {
   }
 
   #launch(entry: Entry<T>, priority: ImageLoadPriority): boolean {
-    if (entry.controller || entry.result || entry.failed) return false;
+    if (this.#disposed || entry.controller || entry.result || entry.failed) return false;
     entry.controller = new AbortController();
     entry.budgetDenied = false;
     this.#inFlight += 1;
@@ -337,14 +440,18 @@ export class ImageCache<T> {
       if (!entry?.result) continue;
       this.#entries.delete(key);
       this.#prefetchKeys.delete(key);
+      entry.cacheLease?.release('prefetch evicted for required image');
+      entry.exportLease?.release('prefetch evicted for required image');
+      entry.cacheLease = undefined;
+      entry.exportLease = undefined;
       this.#bytes -= entry.result.bytes;
-      if (!entry.published) entry.result.discard();
+      this.#retireEntryResult(entry);
     }
   }
 
   #settleWaiters(): void {
     for (const [entry, waiter] of this.#waiters) {
-      const current = this.#entries.get(entry.request.key) === entry;
+      const current = !this.#disposed && this.#entries.get(entry.request.key) === entry;
       if (current && !this.#prefetchKeys.has(entry.request.key)) this.#makeRoomForRequired(waiter.bytes);
       const fitsWithoutOtherDecodes = waiter.bytes <= this.limits.bytes - this.#bytes;
       if (current && fitsWithoutOtherDecodes && waiter.bytes > this.limits.bytes - this.#bytes - this.#reservedBytes) continue;
@@ -368,7 +475,7 @@ export class ImageCache<T> {
   }
 
   async #admit(entry: Entry<T>, signal: AbortSignal, bytes: number, decode: () => Promise<LoadedImage<T> | null>) {
-    if (signal.aborted || this.#waiters.has(entry) || this.#reservations.has(entry)) return null;
+    if (this.#disposed || signal.aborted || this.#waiters.has(entry) || this.#reservations.has(entry)) return null;
     if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > this.limits.bytes) {
       entry.budgetDenied = true;
       return null;
@@ -386,11 +493,15 @@ export class ImageCache<T> {
     if (!granted) return null;
     let keep = false;
     try {
-      if (signal.aborted) return null;
+      if (this.#disposed || signal.aborted) return null;
       const loaded = await decode();
       if (!loaded) return null;
+      if (this.#disposed || signal.aborted) {
+        this.#discard(loaded);
+        return null;
+      }
       if (!Number.isSafeInteger(loaded.bytes) || loaded.bytes <= 0 || loaded.bytes > bytes) {
-        loaded.discard();
+        this.#discard(loaded);
         entry.budgetDenied = true;
         return null;
       }
@@ -404,7 +515,7 @@ export class ImageCache<T> {
   async #load(entry: Entry<T>, signal: AbortSignal, priority: ImageLoadPriority): Promise<void> {
     let staging = false;
     const admitEncoded: ImageEncodedAdmission<T> = async (bytes, allocate) => {
-      if (staging || signal.aborted) return null;
+      if (this.#disposed || staging || signal.aborted) return null;
       if (this.#prefetchKeys.has(entry.request.key)) {
         const { budgetBytes, reservedBytes, waiting } = this.#encoded.stats;
         if (waiting || bytes > Math.min(IMAGE_PREFETCH_LIMITS.entryBytes, budgetBytes / 4, budgetBytes - reservedBytes)) {
@@ -423,8 +534,8 @@ export class ImageCache<T> {
     };
     try {
       const loaded = await this.load(entry.request.asset, signal, (bytes, decode) => this.#admit(entry, signal, bytes, decode), admitEncoded, priority);
-      if (this.#entries.get(entry.request.key) !== entry) {
-        loaded.discard();
+      if (this.#disposed || this.#entries.get(entry.request.key) !== entry) {
+        this.#discard(loaded);
         return;
       }
       const reserved = this.#reservations.get(entry) ?? 0;
@@ -432,7 +543,7 @@ export class ImageCache<T> {
         (this.#prefetchKeys.has(entry.request.key) && (!loaded.thumbnail || loaded.bytes > IMAGE_PREFETCH_LIMITS.entryBytes
           || this.#prefetchStats().bytes + loaded.bytes > this.#prefetchRasterBudget)) ||
         loaded.bytes > this.limits.bytes - this.#bytes - (this.#reservedBytes - reserved)) {
-        loaded.discard();
+        this.#discard(loaded);
         entry.failed = 'budget';
       } else {
         entry.result = loaded;

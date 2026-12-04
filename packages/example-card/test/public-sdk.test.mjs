@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { CanvasEngine, CanvasError, hitCompositeRegion, hitTest, TransformSessions } from '@canvexa/core';
 import { jsx, jsxs } from '@canvexa/core/jsx-runtime';
-import { exampleCard } from '@canvexa/example-card';
+import { exampleCard, exampleCardPlugin, exampleNoteElement } from '@canvexa/example-card';
 
 const type = exampleCard.type;
 const at = (x, y) => ({ matrix: [1, 0, 0, 1, x, y] });
@@ -578,4 +578,30 @@ test('changing the same text elsewhere or recreating an edited element preserves
   expect(newEdit.snapshot.state).toBe('suspended');
   expect(newEdit.snapshot.draft).toBe('my draft');
   expect(engine.document.elements.left.props.label).toBe('Untitled');
+});
+
+test('exampleCardPlugin installs card, defineElement note, and custom connector route atomically via engine.use()', () => {
+  const engine = new CanvasEngine('plugin-showcase');
+  engine.use(exampleCardPlugin);
+  expect(engine.hasPlugin(exampleCardPlugin.name)).toBe(true);
+  expect(engine.getConnectorRoute('example.card.waypoints')).toBeDefined();
+
+  engine.transaction('Seed plugin scene', (tx) => {
+    tx.create(exampleCard.type, { id: 'c1', x: 20, y: 30, props: { label: 'Plugin card', allowOutput: true } });
+    tx.create(exampleNoteElement.type, { id: 'n1', x: 260, y: 40, props: { text: 'Defined note', color: '#2b3e5c' } });
+    tx.connect({
+      id: 'e1',
+      source: { elementId: 'c1', portId: 'out' },
+      target: { elementId: 'n1', portId: 'in' },
+      route: 'example.card.waypoints',
+    });
+  });
+
+  expect(engine.scene.elements.c1.status).toBe('ready');
+  expect(engine.scene.elements.n1.textEditable).toBe(true);
+  expect(engine.getConnections('c1')).toEqual(['e1']);
+
+  engine.unuse(exampleCardPlugin.name);
+  expect(engine.hasPlugin(exampleCardPlugin.name)).toBe(false);
+  expect(engine.scene.elements.c1.status).toBe('unknown');
 });

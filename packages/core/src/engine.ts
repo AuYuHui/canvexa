@@ -8,21 +8,28 @@ import { prepareEffectPlugin, type EffectPluginDefinition, type EffectPluginKey,
 import { CanvasExtensions, type CanvasInputRouteDefinition, type CanvasToolDefinition, type CanvasToolGesture, type CanvasToolTap,
   type ExtensionCommandDefinition, type ExtensionCommandReceipt, type ExtensionCommandRequest } from './extensions.js';
 import type { ExportScopeOptions } from './export.js';
+import { addElement, applyElementPatch, createElementHandle, findElements, groupElements, removeElements,
+  ungroupElements, type ElementHandle, type ElementPatch, type ElementPredicate, type ElementQuery, type GroupOptions } from './handle.js';
 import { applyHistory, changeSet, History } from './history.js';
 import type { CanvasIoJob } from './io-job.js';
 import { CanvasIoPlugins, type CanvasExporterPlugin, type CanvasImporterPlugin, type CanvasIoData, type CanvasIoPluginKey,
   type CanvasPluginExportResult, type CanvasPluginExportSnapshot } from './io-plugins.js';
 import { prepareLayoutPlugin, type LayoutPluginDefinition, type LayoutPluginKey, type RegisteredLayoutPlugin } from './layout-plugin.js';
-import { equalTransform, identity, invert, point } from './math.js';
+import { point } from './math.js';
 import { matchesNativeInput, normalizeNativeInputAdapter, type NativeInputAdapterManifest } from './native-input.js';
 import { assertPathControlProjection, planPathControlEdit, type PathControlCommand } from './path-edit.js';
+import { parseEngineInit, registerEdgeTypes, registerNodeTypes, unuseCanvasPlugin, useCanvasPlugin,
+  type CanvasEngineOptions, type CanvasPlugin, type EdgeTypeRegistration, type InstalledPluginRecord,
+  type NodeTypeRegistration } from './plugin.js';
 import { builtInDefinitions, endpoint, prepareDefinition, prepareRecord, type Definitions } from './registry.js';
 import { connectedIds, projectScene } from './scene.js';
 import { planSelectionArrangement, SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selection-arrangement.js';
 import { prepareShaderEffect, type CanvasShaderInstaller, type ShaderEffectDefinition } from './shader-effect.js';
 import { TextEditSession } from './text-edit.js';
+import { captureTransformGuard, formatTransformLabel, resolveCommandGuards, resolveCommandOperation, sameGuard, transformOperationMatrix } from './transform-commit.js';
 import type {
-  CanvasDocument, CanvasDocumentSnapshot, CommandIdentity, Commit, CompositeElementDefinition, ElementDefinition, ElementMeasurement,
+  CameraConstraints, CanvasDocument, CanvasDocumentSnapshot, CommandIdentity, Commit, CompositeElementDefinition,
+  CreateElementSugarInput, ElementDefinition, ElementMeasurement,
   ConnectCommand, ConnectConstraint, ConnectPort, ConnectReceipt,
   DuplicateResult, JsonValue, Point, ReconnectCommand, ReconnectReceipt,
   ScenePublication, SceneSnapshot, SceneStamp, Transaction, TransformCommand, TransformGuard, TransformReceipt,
@@ -69,43 +76,6 @@ type EngineReceipt = TransformReceipt | ConnectReceipt | ReconnectReceipt | Exte
 const MAX_ORIGINS = 16;
 const MAX_PENDING_RECEIPTS = 64;
 
-function sameGuard(a: TransformGuard, b: TransformGuard) {
-  return a.documentId === b.documentId && a.documentGeneration === b.documentGeneration
-    && a.registryRevision === b.registryRevision && a.metricsRevision === b.metricsRevision
-    && a.chain.length === b.chain.length && a.chain.every((entry, index) => {
-      const other = b.chain[index];
-      return other && entry.id === other.id && entry.elementGeneration === other.elementGeneration
-        && entry.geometryKey === other.geometryKey && equalTransform(entry.transform, other.transform);
-    });
-}
-
-function captureGuard({ document, scene }: EngineState, id: string): TransformGuard {
-  const first = document.elements[id];
-  const prepared = scene.elements[id];
-  check(!prepared?.locked && !prepared?.hasLockedDescendant, 'ELEMENT_LOCKED', 'Element cannot move while its subtree is locked');
-  check(first && !isConnector(first) && prepared.status === 'ready' && !prepared.hiddenByCollapse,
-    'UNAVAILABLE_TARGET', 'Element cannot start a transform');
-  check(!prepared.layoutDragDisabled, 'LAYOUT_DRAG_DISABLED', 'The parent flow disables ordinary dragging for this item');
-  const { documentId, documentGeneration, documentRevision, registryRevision, metricsRevision } = scene.stamp;
-  const chain: TransformGuard['chain'][number][] = [];
-  let record: CanvasDocument['elements'][string] | undefined = first;
-  while (record) {
-    const element = scene.elements[record.id];
-    const geometry: unknown[] = element.clip || element.opacity !== undefined
-      ? [element.bounds, element.ports, element.clip ?? null, element.opacity ?? 1] : [element.bounds, element.ports];
-    if (element.clipShape || record.collapsed) geometry.push({ clipShape: element.clipShape, collapsed: record.collapsed });
-    chain.push(Object.freeze({
-      id: record.id, elementGeneration: element.elementGeneration, transform: record.transform,
-      geometryKey: JSON.stringify(record.layout || element.layoutMatrix
-        ? [...geometry, record.layout, element.layoutMatrix, element.layoutDragDisabled ?? false] : geometry),
-    }));
-    record = record.parentId === null ? undefined : document.elements[record.parentId];
-  }
-  return Object.freeze({
-    documentId, documentGeneration, documentRevision, registryRevision, metricsRevision, chain: Object.freeze(chain),
-  });
-}
-
 export class CanvasEngine {
   #state: EngineState;
   readonly #sceneObservers = new Set<(scene: SceneSnapshot) => void>();
@@ -118,6 +88,8 @@ export class CanvasEngine {
   #effectPlugins = new Map<string, RegisteredEffectPlugin>();
   #builtInTypes = new Set(this.#definitions.keys());
   readonly #nativeInputAdapters = new Map<string, NativeInputAdapterManifest>();
+  readonly #plugins = new Map<string, InstalledPluginRecord>();
+  readonly #cameraConstraints: CameraConstraints;
   #history = new History();
   #origins = new Map<string, Origin>();
   #pendingReceipts = 0;
@@ -127,20 +99,54 @@ export class CanvasEngine {
   #textEdit: TextEditSession | undefined;
   #busy = false;
 
-  constructor(documentId: string) {
-    id(documentId, 'document ID');
+  constructor(idOrOptions: string | CanvasEngineOptions = 'canvas') {
+    const { documentId, cameraConstraints, options } = parseEngineInit(idOrOptions);
+    this.#cameraConstraints = cameraConstraints;
     const stamp: SceneStamp = Object.freeze({
       documentId, documentGeneration: 1, documentRevision: 0, sceneRevision: 0, registryRevision: 1, metricsRevision: 0,
     });
     this.#state = this.#buildState(makeDraft(), stamp, this.#definitions);
+    for (const plugin of options?.plugins ?? []) this.use(plugin);
+    if (options?.nodeTypes) this.registerNodeTypes(options.nodeTypes);
+    if (options?.edgeTypes) this.registerEdgeTypes(options.edgeTypes);
+    if (options?.document !== undefined) {
+      const parsed = readDocument(typeof options.document === 'string' ? options.document : JSON.stringify(options.document));
+      if (options.id !== undefined) check(parsed.id === options.id, 'INVALID_DOCUMENT', 'Document ID does not match engine options.id');
+      migrateDocument(parsed.draft, this.#definitions);
+      const loadedStamp = Object.freeze({
+        ...this.scene.stamp,
+        documentId: parsed.id,
+        documentRevision: parsed.revision,
+        sceneRevision: Math.max(1, this.scene.stamp.sceneRevision),
+      });
+      this.#state = this.#buildState(parsed.draft, loadedStamp, this.#definitions, { reset: true });
+    }
   }
 
   get document(): CanvasDocument { return this.#state.document; }
   get scene(): SceneSnapshot { return this.#state.scene; }
+  get cameraConstraints(): CameraConstraints { return this.#cameraConstraints; }
   get canUndo(): boolean { return this.#history.undo !== undefined; }
   get canRedo(): boolean { return this.#history.redo !== undefined; }
   get activeTool() { return this.#extensions.activeTool; }
   get extensionRevision(): number { return this.#extensions.revision; }
+  get historyPinnedAssetIds(): readonly string[] { return Object.freeze([...this.#history.referencedAssetIds()]); }
+  getPinnedAssetIds(): readonly string[] {
+    return Object.freeze([...new Set([...Object.keys(this.document.assets), ...this.#history.referencedAssetIds()])]);
+  }
+
+  use(plugin: CanvasPlugin): this { useCanvasPlugin(this, plugin, this.#plugins); return this; }
+  unuse(name: string): void { unuseCanvasPlugin(name, this.#plugins); }
+  hasPlugin(name: string): boolean { return this.#plugins.has(name); }
+  registerNodeTypes(nodeTypes: Readonly<Record<string, NodeTypeRegistration>>): void { registerNodeTypes(this, nodeTypes); }
+  registerEdgeTypes(edgeTypes: Readonly<Record<string, EdgeTypeRegistration>>): void { registerEdgeTypes(this, edgeTypes); }
+  get(elementId: string): ElementHandle | null { return Object.hasOwn(this.document.elements, elementId) ? createElementHandle(this, elementId) : null; }
+  set(elementId: string, patch: ElementPatch): Commit | null { return applyElementPatch(this, elementId, patch); }
+  add(type: string, input?: CreateElementSugarInput): ElementHandle { return addElement(this, type, input); }
+  remove(ids: string | readonly string[]): Commit | null { return removeElements(this, ids); }
+  find(predicateOrQuery: ElementPredicate | ElementQuery): readonly ElementHandle[] { return findElements(this, predicateOrQuery); }
+  group(ids: readonly string[], options?: GroupOptions): ElementHandle { return groupElements(this, ids, options); }
+  ungroup(groupId: string): readonly ElementHandle[] { return ungroupElements(this, groupId); }
 
   registerImporter(plugin: CanvasImporterPlugin): void { this.#exclusive(() => this.#ioPlugins.registerImporter(plugin)); }
   unregisterImporter(key: CanvasIoPluginKey): void { this.#exclusive(() => this.#ioPlugins.unregisterImporter(key)); }
@@ -540,7 +546,7 @@ export class CanvasEngine {
       const handle: PreparedDefinitionUpdate = Object.freeze({
         manifest, base: base.scene.stamp, document: state.document, scene: state.scene,
         getConnections: (elementId: string, portId?: string) => connectedIds(state.scene, elementId, portId),
-        captureTransform: (elementId: string) => captureGuard(state, elementId),
+        captureTransform: (elementId: string) => captureTransformGuard(state.document, state.scene, elementId),
       });
       this.#definitionCandidate = { handle, base, state, definitions, history, baseUndo: this.#history.undo, baseRedo: this.#history.redo };
       return handle;
@@ -604,7 +610,8 @@ export class CanvasEngine {
 
   beginTextEdit(elementId: string): TextEditSession {
     return this.#exclusive(() => {
-      check(this.#textEdit?.snapshot.state !== 'editing', 'ENGINE_BUSY', 'A text edit is already active');
+      const state = this.#textEdit?.snapshot.state;
+      check(state !== 'editing' && state !== 'committing', 'ENGINE_BUSY', 'A text edit is already active');
       const element = this.document.elements[elementId];
       const prepared = this.scene.elements[elementId];
       check(!prepared?.locked && !prepared?.hasLockedDescendant, 'ELEMENT_LOCKED', 'Element cannot edit text while its subtree is locked');
@@ -623,34 +630,43 @@ export class CanvasEngine {
   }
 
   captureTransform(id: string): TransformGuard {
-    return captureGuard(this.#state, id);
+    return captureTransformGuard(this.document, this.scene, id);
+  }
+
+  captureTransforms(ids: readonly string[]): readonly TransformGuard[] {
+    check(Array.isArray(ids) && ids.length > 0, 'INVALID_GUARD', 'Expected at least one target ID');
+    const seen = new Set<string>();
+    return Object.freeze(ids.map((targetId) => {
+      check(!seen.has(targetId), 'INVALID_GUARD', 'Duplicate target ID in captureTransforms');
+      seen.add(targetId);
+      return captureTransformGuard(this.document, this.scene, targetId);
+    }));
   }
 
   commitTransform(command: TransformCommand): TransformReceipt {
     check(isObject(command) && isObject(command.guard), 'INVALID_GUARD', 'Expected a transform command and guard');
     const { originId, sequence, guard } = command;
     const receipt = this.#receiveCommand('transform', originId, sequence, guard, (identityFields) => {
-      check(Array.isArray(guard.chain) && guard.chain.length <= 32 && guard.chain.every((entry) =>
-        isObject(entry) && isObject(entry.transform) && Array.isArray(entry.transform.matrix)),
-      'INVALID_GUARD', 'Invalid transform ancestry');
-      integer(guard.documentRevision, 0, 'guard document revision');
-      const targetId = guard.chain[0]?.id;
-      check(typeof targetId === 'string', 'INVALID_GUARD', 'Transform guard is empty');
-      const current = this.captureTransform(targetId);
-      check(sameGuard(current, guard) && guard.documentRevision <= current.documentRevision,
-        'TRANSFORM_CONFLICT', 'Target transform, ancestry or definition has changed');
-      const [dx, dy] = point(command.delta, 'world displacement');
-      const target = this.document.elements[targetId];
-      const parent = target.parentId === null ? identity : this.scene.elements[target.parentId].worldMatrix;
-      const [a, b, c, d] = invert(parent);
-      const [e, f, g, h, x, y] = target.transform.matrix;
-      const rebased = guard.documentRevision !== current.documentRevision;
-      this.#write('Translate ' + targetId, (tx) => tx.setTransform(targetId, {
-        ...target.transform, matrix: [e, f, g, h, x + a * dx + c * dy, y + b * dx + d * dy],
-      }));
+      const guards = resolveCommandGuards(command);
+      const operation = resolveCommandOperation(command);
+      let rebased = false;
+      const targetIds: string[] = [];
+      for (const entry of guards) {
+        const targetId = entry.chain[0].id;
+        const current = this.captureTransform(targetId);
+        check(sameGuard(current, entry) && entry.documentRevision <= current.documentRevision,
+          'TRANSFORM_CONFLICT', 'Target transform, ancestry or definition has changed');
+        if (entry.documentRevision !== current.documentRevision) rebased = true;
+        targetIds.push(targetId);
+      }
+      const worldMatrixDelta = transformOperationMatrix(operation);
+      const label = formatTransformLabel(targetIds, operation);
+      this.#write(label, (tx) => tx.transformSelection(targetIds, worldMatrixDelta));
+      const updatedTargets = Object.freeze(targetIds.map((targetId) => this.captureTransform(targetId)));
       return Object.freeze({
         ...identityFields, status: rebased ? 'rebased' : 'accepted',
-        stamp: this.scene.stamp, target: this.captureTransform(targetId),
+        stamp: this.scene.stamp, target: updatedTargets[0],
+        ...(command.guards !== undefined || updatedTargets.length > 1 ? { targets: updatedTargets } : {}),
       });
     });
     check(!('kind' in receipt), 'INVALID_COMMAND', 'Origin belongs to another command type');
@@ -767,11 +783,14 @@ export class CanvasEngine {
           }
           continue;
         }
-        const { id: key, elementGeneration } = receipt.target.chain[0];
-        const current = this.scene.elements[key];
-        const incorporated = current?.status === 'ready' && !current.locked && !current.hasLockedDescendant && !current.hiddenByCollapse
-          && current.elementGeneration === elementGeneration
-          && sameGuard(this.captureTransform(key), receipt.target);
+        const targets = receipt.targets ?? [receipt.target];
+        const incorporated = targets.every((expected) => {
+          const { id: key, elementGeneration } = expected.chain[0];
+          const current = this.scene.elements[key];
+          return current?.status === 'ready' && !current.locked && !current.hasLockedDescendant && !current.hiddenByCollapse
+            && current.elementGeneration === elementGeneration
+            && sameGuard(this.captureTransform(key), expected);
+        });
         coverage.push(Object.freeze({ receipt, disposition: incorporated ? 'incorporated' : 'superseded' }));
       }
     }

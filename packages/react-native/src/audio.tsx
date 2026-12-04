@@ -2,7 +2,11 @@ import { getCanvasAudioTarget, type CanvasAudioTarget, type CanvasEngine } from 
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { bindCanvasAudioSource } from './audio-source.js';
+import { useOptionalCanvasContext } from './canvas-provider.js';
 import { useCanvasMediaActivity, useCanvasMediaRoute } from './media-playback.js';
+import type { CanvasResourceLedger, CanvasResourceLease } from './resource-ledger.js';
+
+export const ESTIMATED_AUDIO_BUFFER_BYTES = 512 * 1024;
 
 export interface CanvasAudioPlayback {
   readonly time: number;
@@ -20,10 +24,17 @@ export interface CanvasAudioPlayerProps {
   readonly engine: CanvasEngine;
   readonly target: CanvasAudioTarget;
   readonly controls: ComponentType<{ playback: CanvasAudioPlayback }>;
+  readonly resourceLedger?: CanvasResourceLedger;
+  readonly estimatedBufferBytes?: number;
   readonly onInvalidated?: () => void;
 }
 
-function NativeCanvasAudio({ engine, target, controls: Controls }: CanvasAudioPlayerProps) {
+function NativeCanvasAudio({
+  engine, target, controls: Controls, resourceLedger, estimatedBufferBytes = ESTIMATED_AUDIO_BUFFER_BYTES,
+}: CanvasAudioPlayerProps) {
+  const ctx = useOptionalCanvasContext();
+  const ledger = resourceLedger ?? ctx?.runtime.resourceLedger;
+  const leaseRef = useRef<CanvasResourceLease | null>(null);
   const player = useAudioPlayer(null, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const command = useRef(0);
@@ -34,9 +45,48 @@ function NativeCanvasAudio({ engine, target, controls: Controls }: CanvasAudioPl
     player.pause();
   }, [player]);
   const { canControl, foreground, isMounted } = useCanvasMediaActivity(engine, target, getCanvasAudioTarget, pause);
+
+  const documentGeneration = engine.scene.stamp.documentGeneration;
+  useEffect(() => {
+    if (!ledger) return;
+    const identity = { kind: 'audio', key: target.key };
+    const lease = ledger.retain(
+      identity,
+      {
+        kind: 'media-buffer',
+        bucket: 'mediaBuffer',
+        owner: 'media',
+        documentGeneration,
+        size: { bytes: Math.max(0, estimatedBufferBytes), source: 'estimated' },
+      },
+      {
+        runtime: 'media',
+        stage: 'preparing',
+        purpose: `audio:${target.elementId}`,
+        documentGeneration,
+      },
+    );
+    leaseRef.current = lease;
+    return () => {
+      lease.release('audio player unmounted');
+      if (leaseRef.current === lease) leaseRef.current = null;
+    };
+  }, [documentGeneration, estimatedBufferBytes, ledger, target.elementId, target.key]);
+
   useEffect(() => bindCanvasAudioSource(player, target.asset.uri, setSourceError), [player, target.asset.uri]);
   const error = sourceError ?? status.error ?? commandError;
   const ready = status.isLoaded && !sourceError && !status.error;
+
+  useEffect(() => {
+    if (!leaseRef.current || !ready) return;
+    leaseRef.current.move({
+      runtime: 'media',
+      stage: 'active',
+      purpose: `audio:${target.elementId}`,
+      documentGeneration,
+    });
+  }, [documentGeneration, ready, target.elementId]);
+
   const seek = (seconds: number, resume = false) => {
     if (!canControl() || !ready || !Number.isFinite(seconds) || !Number.isFinite(status.duration) || status.duration <= 0) return;
     const sequence = ++command.current;

@@ -4,11 +4,53 @@ import { createWorkletRuntime, scheduleOnRN, scheduleOnRuntime } from 'react-nat
 
 import { hasDistinctThumbnail, imageKey, originalImageKey, type ImagePin, type ImageRequest } from './sdk-image-cache.js';
 import { createSdkPaints, drawSdkScene, prepareCanvasScene, type SdkRenderFrame, type SdkScene } from './sdk-scene.js';
+import { FLOATING_ORIGIN_THRESHOLD } from './sdk-scene-draw.js';
+import { disposeCanvasScene } from './sdk-scene-prepare.js';
 
 let runtime: ReturnType<typeof createWorkletRuntime> | undefined;
 let running = false;
 
 type ExportImage = { id: string; request: ImageRequest };
+
+function collectIsolationAncestors(snapshot: ExportSnapshot): Set<string> {
+  const ancestors = new Set<string>();
+  const { elements } = snapshot.scene;
+  for (const id of snapshot.elementIds) {
+    let parentId = elements[id]?.parentId ?? null;
+    while (parentId !== null) {
+      const parent = elements[parentId];
+      if (!parent) break;
+      if (parent.isolation === 'isolate' || (parent.blend !== undefined && parent.blend !== 'normal') || parent.mask !== undefined) {
+        ancestors.add(parentId);
+      }
+      parentId = parent.parentId;
+    }
+  }
+  return ancestors;
+}
+
+/** Collects all bitmap mask assets referenced by exported elements and their isolation ancestors. */
+export function collectExportAssets(snapshot: ExportSnapshot): readonly AssetRecord[] {
+  const byId = new Map<string, AssetRecord>();
+  for (const asset of snapshot.assets) byId.set(asset.id, asset);
+  const isolationAncestors = collectIsolationAncestors(snapshot);
+  const inspected = new Set([...snapshot.elementIds, ...snapshot.clipIds, ...isolationAncestors]);
+  for (const id of inspected) {
+    const element = snapshot.scene.elements[id];
+    if (!element) continue;
+    if (element.mask?.kind === 'bitmap') {
+      const asset = snapshot.document.assets[element.mask.assetId];
+      if (asset && !byId.has(asset.id)) byId.set(asset.id, asset);
+    }
+    for (const draw of element.draw) {
+      if (draw.kind === 'shape' && draw.mask?.kind === 'bitmap') {
+        const asset = snapshot.document.assets[draw.mask.assetId];
+        if (asset && !byId.has(asset.id)) byId.set(asset.id, asset);
+      }
+    }
+  }
+  return [...byId.values()];
+}
 
 function exportImages(snapshot: ExportSnapshot, requests: readonly ExportImage[], pin: ImagePin<SkImage>, signal: ExportSignal) {
   const inspect = () => {
@@ -52,11 +94,12 @@ function exportImages(snapshot: ExportSnapshot, requests: readonly ExportImage[]
   });
 }
 
-function prepareExportScene(snapshot: ExportSnapshot, bootstrapImage: SkiaExportRendererOptions['bootstrapImage']): SdkScene {
+export function prepareExportScene(snapshot: ExportSnapshot, bootstrapImage: SkiaExportRendererOptions['bootstrapImage']): SdkScene {
   const drawn = new Set(snapshot.elementIds);
-  const included = new Set([...drawn, ...snapshot.clipIds]);
+  const isolationAncestors = collectIsolationAncestors(snapshot);
+  const included = new Set([...drawn, ...snapshot.clipIds, ...isolationAncestors]);
   const elements = { ...snapshot.scene.elements };
-  for (const id of snapshot.clipIds) {
+  for (const id of included) {
     if (!drawn.has(id)) elements[id] = { ...elements[id], draw: [], ports: [] };
   }
   const scene = { ...snapshot.scene, elements, order: snapshot.scene.order.filter((id) => included.has(id)) };
@@ -64,16 +107,7 @@ function prepareExportScene(snapshot: ExportSnapshot, bootstrapImage: SkiaExport
 }
 
 function disposeExportScene(scene: SdkScene): void {
-  for (const node of scene.nodes) {
-    node.clip?.path.dispose();
-    node.picture?.dispose();
-    node.connection?.preparedPath?.dispose();
-    node.connection?.labelPicture?.dispose();
-    for (const part of node.imageParts ?? []) {
-      if (part.kind === 'picture') part.picture.dispose();
-      else part.clip?.dispose();
-    }
-  }
+  disposeCanvasScene(scene);
 }
 
 type RasterSettings = Pick<ExportSnapshot, 'width' | 'height' | 'region' | 'scale' | 'format' | 'jpegQuality' | 'webpQuality'>;
@@ -93,10 +127,15 @@ async function rasterize(api: typeof Skia, frame: SdkRenderFrame, settings: Rast
     paints = createSdkPaints(api);
     const canvas = surface.getCanvas();
     canvas.clear(api.Color(format === 'jpeg' ? '#ffffff' : '#00000000'));
+    const relocate = Math.abs(region[0]) >= FLOATING_ORIGIN_THRESHOLD || Math.abs(region[1]) >= FLOATING_ORIGIN_THRESHOLD;
+    const ox = relocate ? Math.round(region[0]) : 0;
+    const oy = relocate ? Math.round(region[1]) : 0;
+    const relRegionX = region[0] - ox;
+    const relRegionY = region[1] - oy;
     canvas.scale(scale, scale);
-    canvas.translate(-region[0], -region[1]);
-    canvas.clipRect(api.XYWHRect(...region), ClipOp.Intersect, false);
-    drawSdkScene(canvas, frame, false, paints);
+    canvas.translate(-relRegionX, -relRegionY);
+    canvas.clipRect(api.XYWHRect(relRegionX, relRegionY, region[2], region[3]), ClipOp.Intersect, false);
+    drawSdkScene(canvas, frame, false, paints, relocate ? [ox, oy] : undefined);
     image = surface.makeImageSnapshot();
     const imageFormats = { png: ImageFormat.PNG, jpeg: ImageFormat.JPEG, webp: ImageFormat.WEBP };
     bytes = await image.encodeToBytes(imageFormats[format], format === 'webp' ? webpQuality : jpegQuality);
@@ -129,12 +168,13 @@ export function createSkiaExportRenderer({ pinImages, bootstrapImage, resourceLe
       const lease = resourceLedger?.retain(snapshot, { kind: 'export', owner: 'rn', size: null, documentGeneration },
         { runtime: 'export', stage: 'pending', purpose: 'frozen export snapshot', documentGeneration });
       try {
+        const assets = collectExportAssets(snapshot);
         const embedded = new Map<string, SkImage>();
-        for (const asset of snapshot.assets) {
+        for (const asset of assets) {
           const image = bootstrapImage?.(asset);
           if (image) embedded.set(asset.id, image);
         }
-        const requests = snapshot.assets.filter(({ id }) => !embedded.has(id)).map((asset): ExportImage => {
+        const requests = assets.filter(({ id }) => !embedded.has(id)).map((asset): ExportImage => {
           const key = imageKey(snapshot.stamp, asset);
           const distinct = hasDistinctThumbnail(asset);
           return { id: asset.id, request: distinct

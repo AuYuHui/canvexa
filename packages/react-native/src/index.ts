@@ -1,33 +1,97 @@
 export { CanvasView, type CanvasViewProps, type CanvasViewEngineProps } from './canvas-view.js';
+export { CanvasRuntime, createCanvasRuntime, type CanvasBackgroundSnapshot, type CanvasBuiltinCommand, type CanvasCommandInput,
+  type CanvasCommandResult, type CanvasConnectionSnapshot, type CanvasEditingSnapshot, type CanvasElementSnapshot,
+  type CanvasHistorySnapshot, type CanvasInspectorSnapshot, type CanvasRuntimeOptions, type CanvasRuntimeTool,
+  type CanvasSelectionSnapshot, type CanvasToolSnapshot, type CanvasViewportSnapshot } from './canvas-runtime.js';
+export { CanvasContext, CanvasProvider, useCanvasContext, useOptionalCanvasContext, type CanvasContextValue,
+  type CanvasProviderProps, type CanvasUiSurfaceBridge } from './canvas-provider.js';
+export { useCanvas, useCommand, useConnectionState, useElement, useElementConnections, useElementProperty, useHistory,
+  useSelection, useViewport, type UseCanvasResult, type UseCommandResult, type UseConnectionStateResult,
+  type UseHistoryResult, type UseSelectionResult, type UseViewportResult } from './hooks.js';
+export { Background, CanvasBackgroundRegistrationContext, DEFAULT_GRID_COLOR, DEFAULT_GRID_DOT_RADIUS, DEFAULT_GRID_MAJOR_COLOR,
+  GRID_DWELL_MS, drawCanvasBackground, gridLevel, normalizeCanvasBackgroundConfig, projectGrid, type BackgroundProps,
+  type CanvasBackgroundCanvasLike, type CanvasBackgroundConfig, type CanvasBackgroundDrawInput, type CanvasBackgroundDrawStats,
+  type CanvasBackgroundPaints, type CanvasBackgroundRegisterCallback, type CanvasBackgroundVariant, type GridLOD,
+  type GridLodOptions, type ProjectedCanvasGrid } from './canvas-background.js';
 export { useSceneHandoffMailbox } from './scene-handoff-mailbox.js';
 export { type CanvasResourceSample } from './canvas-resource-sample.js';
-export { useCanvasGpuGeneration, activeGraphiteDevice } from './graphite-device.js';
-export { describeCanvasContent, drawCanvasPasses, scheduleCanvasFrame, type CanvasFramePlan } from './render-scheduler.js';
-export { GraphiteCanvas, type CanvasGraphiteFrame, type GraphiteCanvasProps } from './graphite-canvas.js';
+export { CANVAS_RESOURCE_BUCKETS, CanvasResourceLedger, canvasResourceBucketForKind, type CanvasResourceBucket,
+  type CanvasResourceBucketStats, type CanvasResourceBudgets, type CanvasResourceDescription, type CanvasResourceHolder,
+  type CanvasResourceKind, type CanvasResourceLeakFilter, type CanvasResourceLease, type CanvasResourceRecordSummary,
+  type CanvasResourceRuntime, type CanvasResourceScope, type CanvasResourceStage } from './resource-ledger.js';
+export { activeGraphiteDevice, buildGpuUnavailableInfo, resolveCanvasGpuState, resolveGpuGeneration, useCanvasGpuGeneration,
+  useCanvasGpuStatus, type CanvasGpuFault, type CanvasGpuState, type CanvasGpuStatusKind,
+  type CanvasGpuUnavailableInfo } from './graphite-device.js';
+export { CanvasPass, buildScenePresentationUnits, canvasDirtyPasses, describeCanvasContent, drawCanvasPasses,
+  isPresentationUnitCoherent, retainFallbackUnit, scheduleCanvasFrame, validatePresentationUnits, type CanvasFramePlan,
+  type PresentationRouteKind, type PresentationUnitValidation, type ReadyPresentationUnit, type UnitCommitCoverage,
+  type UnitElementGeneration, type VersionedResourceRef } from './render-scheduler.js';
+export { DefaultGpuUnavailableView, GraphiteCanvas, type CanvasGpuFallbackContext, type CanvasGraphiteFrame,
+  type GraphiteCanvasProps } from './graphite-canvas.js';
+export { FLOATING_ORIGIN_THRESHOLD, computeFloatingOrigin, relocateStrokePath,
+  type FloatingOriginTransform } from './sdk-scene-draw.js';
 export type { CanvasAnimatedImageOptions } from './animated-image-atlas.js';
 export type { CanvasAnimatedImageStatus } from './animated-image-playback.js';
-export { CanvasControls, CanvasPortal, CanvasToolbar, type CanvasControlAction, type CanvasControlsProps,
+export { CanvasControls, CanvasPortal, CanvasToolbar, Controls, type CanvasControlAction, type CanvasControlsProps,
   type CanvasPortalProps, type CanvasToolbarAction, type CanvasToolbarProps } from './canvas-widgets.js';
-export { CanvasSelectionToolbar, type CanvasSelectionToolbarProps } from './selection-toolbar.js';
+export { CanvasSelectionToolbar, SelectionToolbar, type CanvasSelectionToolbarProps,
+  type DefaultSelectionToolbarAction } from './selection-toolbar.js';
 export { CanvasInspector, type CanvasInspectorProps } from './canvas-inspector.js';
 export { CanvasMiniMap, CanvasScrollbars, type CanvasMiniMapProps, type CanvasScrollbarsProps } from './camera-widgets.js';
 export { CANVAS_RULER_INSETS, drawCanvasRulers } from './canvas-rulers.js';
-export { recordGraphiteFrame, GRAPHITE_PENDING_LIMIT, type RecordingStage, type RecordingTimings } from './graphite-recording.js';
+export { GRAPHITE_PENDING_LIMIT, GraphiteRecordingTracker, recordGraphiteFrame, settleUnsettledRecording,
+  type RecordingGenerationScope, type RecordingStage, type RecordingTimings } from './graphite-recording.js';
 export { decodeCanvasImage } from './image-decode.js';
 export { createSkiaExportRenderer, type SkiaExportRendererOptions } from './sdk-export.js';
 export { registerCanvasShaderEffect } from './shader-effect.js';
 export { prepareUiHitProgram } from './prepare-ui-hit.js';
 export { paintCanvasParagraph, prepareCanvasTextSelection, type CanvasParagraphPaintOptions } from './sdk-paragraph.js';
-export type { CanvasTextCaret, CanvasTextRange, CanvasTextSelectionLayout } from './sdk-text-selection.js';
-export { NativeScreenInputHost, NativeScreenPanel, NativeScreenTextEditor, type NativeScreenEdit, type NativeScreenInputBinding,
-  type NativeScreenInputEvent, type NativeScreenInputProps, type NativeScreenPanelEdit, type NativeScreenPanelInputProps,
-  type NativeScreenPanelProps, type NativeScreenTextEditorProps } from './native-screen-input.js';
+export { CanvasFontRegistry, createCanvasFontRegistry, type CanvasFontRegistryOptions, type CanvasFontRegistrySnapshot,
+  type CanvasRegisteredTypeface, type FontFallbackChainInput, type FontScriptCategory, type RegisterTypefaceOptions,
+  type ResolveFontFamiliesOptions } from './font-registry.js';
+export { clearCanvasTextSelectionFormat, formatCanvasTextSelection, nearestCanvasTextCaret, selectCanvasTextRange,
+  type CanvasTextCaret, type CanvasTextFragment, type CanvasTextLine, type CanvasTextRange,
+  type CanvasTextSelectionLayout } from './sdk-text-selection.js';
+export { advanceCanvasDragPinch, advanceCanvasHover, createCanvasDragPinchState, normalizeCanvasPointer,
+  normalizeCanvasPointerType, normalizeCanvasPressure, normalizeMouseButton, normalizeStylusTilt,
+  type CanvasDragPinchMode, type CanvasDragPinchState, type CanvasDragPinchTransition, type CanvasHoverPacket,
+  type CanvasHoverState, type CanvasHoverStep, type CanvasMouseButton, type CanvasPointerType,
+  type NormalizedCanvasPointer, type RawCanvasPointerInput } from './touch-session.js';
+export { NativeFallbackTextEditor, NativeScreenInputHost, NativeScreenPanel, NativeScreenTextEditor,
+  type NativeFallbackTextEditorProps, type NativeScreenEdit, type NativeScreenInputBinding, type NativeScreenInputEvent,
+  type NativeScreenInputProps, type NativeScreenPanelEdit, type NativeScreenPanelInputProps, type NativeScreenPanelProps,
+  type NativeScreenTextEditorProps } from './native-screen-input.js';
+export { IN_PLACE_DEFAULT_COVER_COLOR, IN_PLACE_FOCUS_TIMEOUT_MS, IN_PLACE_HOST_BUDGET, IN_PLACE_PREPARE_TIMEOUT_MS,
+  NativeInPlaceTextEditor, createInPlaceHostController, editorPlacement, evaluateInPlaceSupport, isCameraStaticForInPlace,
+  isOpaqueCoverColor, type EditorPlacement, type EditorPlacementOptions, type InPlaceCameraMotionState,
+  type InPlaceEditorActions, type InPlaceFallbackDescriptor, type InPlaceFallbackReason, type InPlaceHostBudgetSnapshot,
+  type InPlaceHostController, type InPlaceHostControllerOptions, type InPlaceHostIdentity, type InPlaceHostSnapshot,
+  type InPlaceHostState, type InPlaceNavigationKind, type InPlaceNavigationResult, type InPlaceOpenRequest,
+  type InPlaceOpenResult, type InPlaceRecoverableDraft, type InPlaceSignalResult, type InPlaceSupportEvaluation,
+  type InPlaceViewport, type InPlaceViewportInsets, type NativeInPlaceTextEditorProps,
+  type NormalizedViewportInsets } from './native-inplace-editor.js';
+export { CanvasSemantics, createSemanticOwnerController, projectEffectiveCanvasSemantics, type CanvasSemanticExitResult,
+  type CanvasSemanticFocusRestoration, type CanvasSemanticOwner, type CanvasSemanticOwnerController,
+  type CanvasSemanticOwnerSnapshot, type CanvasSemanticsProps, type EffectiveSemanticsOptions } from './canvas-semantics.js';
+export { ANDROID_KEYCODES, CanvasSemanticKeyboard, SemanticKeyboard, getCanvasSemanticKeyboardView,
+  mapHardwareKeyToCanvasCommand, setCanvasSemanticKeyboardView, type CanvasHardwareKeyEvent,
+  type CanvasKeyboardReceiverComponent, type CanvasKeyboardReceiverProps, type CanvasNavigationKey,
+  type CanvasSemanticKeyboardProps } from './canvas-semantic-keyboard.js';
+export { DEFAULT_SEMANTIC_FOCUS_WINDOW_MS, getCanvasAccessibilityFocusBridge, requestSemanticFocus,
+  setCanvasAccessibilityFocusBridge, type AccessibilityFocusTarget, type CanvasAccessibilityFocusBridge,
+  type CanvasNativeFocusResult, type CanvasSemanticFocusEvent, type CanvasSemanticFocusOptions } from './canvas-semantic-focus.js';
+export type { CanvasVideoPlayback, CanvasVideoPlayerProps } from './video.js';
+export type { CanvasAudioPlayback, CanvasAudioPlayerProps } from './audio.js';
 export type { NativePanelCommand, NativePanelRoute } from './native-panel-route.js';
 export type { UiHitFailure, UiHitProgram, UiHitRuntime, UiHitWorklet } from './ui-hit-runtime.js';
 export * from './sdk-scene.js';
 export { advanceCanvasLod, CANVAS_LOD_DWELL_MS, type CanvasLodState } from './sdk-render-lod.js';
 export { CANVAS_RASTER_LIMITS, type CanvasRasterReport } from './sdk-raster-plan.js';
 export { previewCanvasAppearance, type CanvasAppearancePreview, type CanvasAppearanceProgram } from './sdk-appearance-playback.js';
-export type { CanvasRasterCacheOptions } from './sdk-raster-cache.js';
+export { RasterCacheLedgerTracker, disposeRasterEntries, disposeRasterReply,
+  type CanvasRasterCacheOptions } from './sdk-raster-cache.js';
 export type { CanvasImageDemand, CanvasImageDemandOptions, CanvasImageDrawTier } from './canvas-image-demand.js';
-export { CANVAS_IMAGE_QUALITY_LIMITS, type CanvasImageQuality, type CanvasImagePressure } from './sdk-image-quality.js';
+export { CANVAS_IMAGE_QUALITY_LIMITS, DEFAULT_QUALITY_ENVELOPE_THRESHOLDS, advanceQualityEnvelope, canvasImagePressure,
+  fromQualityState, initialQualityEnvelope, qualityEnvelopePolicy, toQualityState, type CanvasImagePressure,
+  type CanvasImageQuality, type QualityEnvelopePolicy, type QualityEnvelopeState, type QualityEnvelopeThresholds,
+  type QualitySignals, type QualityState } from './sdk-image-quality.js';

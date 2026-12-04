@@ -1,7 +1,7 @@
 import {
   getEditableCanvasImageCrop, getEditableCanvasPath, getElementDrawBounds, isScenePointVisible,
   sameEndpoint, shapeBounds, singleShape, type CanvasEngine, type DrawInstruction, type ImagePaint,
-  type Point, type Rect, type StrokePath,
+  type Point, type Rect, type ShapeMask, type StrokePath,
 } from '@canvexa/core';
 import { ClipOp, PaintStyle, Skia, type SkPath, type SkPicture, type SkTypefaceFontProvider } from 'react-native-skia';
 import { PixelRatio } from 'react-native';
@@ -12,8 +12,11 @@ import { type CanvasAppearanceProgram } from './sdk-appearance-playback.js';
 import { prepareCanvasRasterSource } from './sdk-raster-source.js';
 import { buildViewIndex } from './sdk-view-index.js';
 import { createCanvasShapeShader } from './shader-effect.js';
-import { type CanvasSceneOptions, type CanvasSceneSource, type ImagePart, type Node, type SdkScene } from './sdk-scene-types.js';
-import { drawShape, drawStroke, getPreviewShader, prepareClip, prepareShapePath, prepareStroke } from './sdk-scene-paint.js';
+import { type CanvasSceneOptions, type CanvasSceneSource, type ImagePart, type SdkPreparationCache, type SdkScene } from './sdk-scene-types.js';
+import {
+  drawShape, drawStroke, getPreviewShader, prepareClip, prepareShapePath, prepareStroke,
+  type PreparedBitmapMask, type PreparedContainerLayer, type PreparedPaintNode,
+} from './sdk-scene-paint.js';
 
 const paragraphFontKeys = new WeakMap<SkTypefaceFontProvider, number>();
 let nextParagraphFontKey = 0;
@@ -24,6 +27,120 @@ const maximumPolicyPictures = 2048;
 export const noClips: readonly number[] = [];
 
 const defaultPlaceholder = '#37485e';
+
+interface DisposableHandle {
+  dispose(): void;
+}
+
+function isDisposable(value: unknown): value is DisposableHandle {
+  return typeof value === 'object' && value !== null && typeof (value as DisposableHandle).dispose === 'function';
+}
+
+/** Collects all unique scene-owned Skia handles (SkPicture & SkPath) in a prepared SdkScene. */
+export function collectOwnedSceneHandles(scene: SdkScene): Set<DisposableHandle> {
+  const handles = new Set<DisposableHandle>();
+  const add = (handle: unknown) => {
+    if (isDisposable(handle)) handles.add(handle);
+  };
+  for (const node of scene.nodes) {
+    const paintNode = node as PreparedPaintNode;
+    add(node.picture);
+    add(node.clip?.path);
+    add(paintNode.containerLayer?.vectorMask?.path);
+    add(node.connection?.preparedPath);
+    add(node.connection?.labelPicture);
+    for (const variant of node.lod ?? []) add(variant.picture);
+    for (const part of node.imageParts ?? []) {
+      if (part.kind === 'picture') add(part.picture);
+      else add(part.clip);
+    }
+  }
+  return handles;
+}
+
+/** Explicitly disposes every unique scene-owned SkPicture and SkPath not retained in `keep`. */
+export function disposeCanvasScene(scene: SdkScene, keep?: ReadonlySet<unknown>): number {
+  let disposed = 0;
+  for (const handle of collectOwnedSceneHandles(scene)) {
+    if (keep?.has(handle)) continue;
+    try {
+      handle.dispose();
+    } catch {
+      // Ignore already-disposed handles.
+    }
+    disposed += 1;
+  }
+  return disposed;
+}
+
+/** Disposes cached SkPictures and SkPaths not carried over into `keep` and clears the cache maps. */
+export function disposePreparationCache(cache: SdkPreparationCache, keep?: SdkPreparationCache): number {
+  const retained = new Set<unknown>();
+  if (keep) {
+    for (const picture of keep.pictures.values()) retained.add(picture);
+    for (const path of keep.strokes.values()) retained.add(path);
+    for (const picture of keep.policyPictures?.values() ?? []) retained.add(picture);
+  }
+  const seen = new Set<DisposableHandle>();
+  const collect = (map?: ReadonlyMap<string, unknown>) => {
+    if (!map) return;
+    for (const value of map.values()) {
+      if (!retained.has(value) && isDisposable(value)) seen.add(value);
+    }
+  };
+  collect(cache.pictures);
+  collect(cache.strokes);
+  collect(cache.policyPictures);
+  let disposed = 0;
+  for (const handle of seen) {
+    try {
+      handle.dispose();
+    } catch {
+      // Ignore already-disposed handles.
+    }
+    disposed += 1;
+  }
+  cache.pictures = new Map();
+  cache.strokes = new Map();
+  cache.policyPictures = new Map();
+  return disposed;
+}
+
+/** Clears implicit policy picture references associated with an engine source, optionally disposing them. */
+export function clearImplicitPolicyPictures(engine: CanvasSceneSource, dispose = false): number {
+  const existing = implicitPolicyPictures.get(engine);
+  implicitPolicyPictures.delete(engine);
+  if (!existing || !dispose) return 0;
+  const seen = new Set<DisposableHandle>();
+  for (const picture of existing.values()) {
+    if (isDisposable(picture)) seen.add(picture);
+  }
+  let disposed = 0;
+  for (const handle of seen) {
+    try { handle.dispose(); } catch { /* ignore */ }
+    disposed += 1;
+  }
+  return disposed;
+}
+
+function prepareBitmapMask(
+  mask: ShapeMask | undefined,
+  fallbackBounds: Rect | null,
+  engine: CanvasSceneSource,
+  bootstrapImage: CanvasSceneOptions['bootstrapImage'],
+): PreparedBitmapMask | undefined {
+  if (!mask || mask.kind !== 'bitmap') return undefined;
+  const asset = engine.document.assets[mask.assetId];
+  const key = asset ? imageKey(engine.scene.stamp, asset) : '';
+  const bounds = mask.bounds ?? fallbackBounds ?? [0, 0, 0, 0];
+  return {
+    key,
+    ...(asset && hasDistinctThumbnail(asset) ? { originalKey: originalImageKey(key) } : {}),
+    bootstrap: asset ? bootstrapImage?.(asset) ?? null : null,
+    mode: mask.mode ?? 'alpha',
+    bounds,
+  };
+}
 
 function preparePicture(
   draw: readonly DrawInstruction[], bounds: Rect | null, opacity = 1, origin?: Point, fonts?: SkTypefaceFontProvider,
@@ -127,7 +244,7 @@ function prepareElementParts(
     } else if (item.kind === 'shape' && item.imageFill) {
       flush();
       addImage(shapeBounds({ ...item, stroke: undefined }), prepareShapePath(item.contours, item.fillRule), item.imageFill, item.fill);
-      if (item.stroke) draws.push({ ...item, fill: undefined, imageFill: undefined });
+      if (item.stroke) draws.push({ ...item, fill: undefined, imageFill: undefined, effects: undefined, mask: undefined });
     } else {
       draws.push(item);
     }
@@ -150,8 +267,10 @@ export function prepareCanvasScene(
   const previousPolicyPictures = cache ? cache.policyPictures : implicitPolicyPictures.get(engine);
   const lodNodes: number[] = [];
   const rasterNodes: number[] = [];
-  const imageNodes: number[] = [];
+  const imageNodeSet = new Set<number>();
   const strokes = new Map<string, SkPath>();
+  const nodeIsolationChains: (readonly number[])[] = [];
+  const isolatedAncestorAlphas: number[] = [];
   let pictureBuilds = 0;
   let strokeBuilds = 0;
   let visualPictureBuilds = 0;
@@ -197,9 +316,10 @@ export function prepareCanvasScene(
     if (key) strokes.set(key, next);
     return next;
   };
-  const nodes = order.map((id, nodeIndex): Node => {
+  const nodes = order.map((id, nodeIndex): PreparedPaintNode => {
     const element = elements[id];
     const recordSource = engine.document.elements[id];
+    const parentIndex = element.parentId === null ? -1 : index(element.parentId);
     const renderPolicy = element.renderPolicy;
     const reusable = renderPolicy?.cache === 'picture' || renderPolicy?.cache === 'raster';
     const pictureScope = reusable ? [stamp.documentId, stamp.documentGeneration, stamp.registryRevision,
@@ -212,22 +332,74 @@ export function prepareCanvasScene(
     const imageCrop = selectionTools && (item?.kind === 'image' || (item?.kind === 'shape' && !!item.imageFill))
       && getEditableCanvasImageCrop(engine, id);
     const labelBounds = connection?.decorations?.labelBounds;
-    const useParts = element.visualKeys?.length || element.draw.some((item) => item.kind === 'image' || (item.kind === 'shape' && !!item.imageFill));
+    const opacity = element.effectiveOpacity ?? 1;
+
+    // Cross-element container isolation, group blend, and container mask.
+    const needsContainerLayer = opacity > 0 && (
+      element.isolation === 'isolate'
+      || (element.blend !== undefined && element.blend !== 'normal')
+      || element.mask !== undefined
+    );
+    let containerLayer: PreparedContainerLayer | undefined;
+    if (needsContainerLayer) {
+      const containerBitmapMask = prepareBitmapMask(element.mask, element.bounds, engine, bootstrapImage);
+      if (containerBitmapMask && containerBitmapMask.key && (!containerBitmapMask.bootstrap || !!containerBitmapMask.originalKey)) {
+        imageNodeSet.add(nodeIndex);
+      }
+      const containerVectorMask = element.mask && element.mask.kind !== 'bitmap'
+        ? {
+          mask: element.mask,
+          path: prepareShapePath(element.mask.contours, element.mask.fillRule, element.worldMatrix),
+        }
+        : undefined;
+      containerLayer = {
+        isolated: true,
+        ...(element.blend ? { blend: element.blend } : {}),
+        opacity: element.opacity ?? 1,
+        bounds: element.bounds,
+        ...(containerVectorMask ? { vectorMask: containerVectorMask } : {}),
+        ...(containerBitmapMask ? { bitmapMask: containerBitmapMask } : {}),
+      };
+    }
+    const parentIsolation = parentIndex >= 0 ? nodeIsolationChains[parentIndex] : noClips;
+    const isolationChain = containerLayer ? [...parentIsolation, nodeIndex] : parentIsolation;
+    nodeIsolationChains[nodeIndex] = isolationChain;
+    const parentIsolatedAlpha = parentIndex >= 0 ? isolatedAncestorAlphas[parentIndex] : 1;
+    const selfIsolatedAlpha = containerLayer ? parentIsolatedAlpha * containerLayer.opacity : parentIsolatedAlpha;
+    isolatedAncestorAlphas[nodeIndex] = selfIsolatedAlpha;
+    const drawOpacity = opacity === 0 ? 0 : selfIsolatedAlpha > 0 ? Math.min(1, opacity / selfIsolatedAlpha) : 0;
+
+    const useParts = element.visualKeys?.length || element.draw.some((entry) => entry.kind === 'image' || (entry.kind === 'shape' && !!entry.imageFill));
     let part = 0;
-    const imageParts = element.effectiveOpacity !== 0 && useParts ? prepareElementParts(element, engine, bootstrapImage, (draw, visualKey) => {
+    const imageParts = opacity !== 0 && useParts ? prepareElementParts(element, engine, bootstrapImage, (draw, visualKey) => {
       if (visualKey === undefined && !pictureScope) return preparePicture(draw, element.bounds, 1, undefined, paragraphFonts);
-      const implicitWidth = draw.some((item) => item.kind === 'text' && item.maxWidth === undefined && !item.paragraph);
+      const implicitWidth = draw.some((entry) => entry.kind === 'text' && entry.maxWidth === undefined && !entry.paragraph);
       return record(draw, implicitWidth ? element.bounds : null, 1, undefined, visualKey === undefined ? undefined :
         [stamp.documentGeneration, stamp.registryRevision, id, element.elementGeneration, visualKey],
         cacheKey(visualKey === undefined ? `part:${part++}` : `visual:${visualKey}`));
     }) : null;
-    if (imageParts?.some((part) => part.kind === 'image' && (!part.bootstrap || !!part.originalKey))) imageNodes.push(nodeIndex);
+    if (imageParts?.some((part) => part.kind === 'image' && (!part.bootstrap || !!part.originalKey))) imageNodeSet.add(nodeIndex);
+
+    const shapeBitmapMask = opacity !== 0 && item?.kind === 'shape'
+      ? prepareBitmapMask(item.mask, element.bounds ?? shapeBounds(item), engine, bootstrapImage)
+      : undefined;
+    if (shapeBitmapMask && shapeBitmapMask.key && (!shapeBitmapMask.bootstrap || !!shapeBitmapMask.originalKey)) {
+      imageNodeSet.add(nodeIndex);
+    }
+    const shapeVectorMask = opacity !== 0 && item?.kind === 'shape' && item.imageFill && item.mask && item.mask.kind !== 'bitmap'
+      ? item.mask
+      : undefined;
+    const shapeEffects = opacity !== 0 && item?.kind === 'shape' && item.imageFill && item.effects
+      && (item.effects.blur || item.effects.shadow || item.effects.filter || item.effects.colorMatrix)
+      ? item.effects
+      : undefined;
+
     const blend = item?.kind === 'shape' ? item.effects?.blend : undefined;
-    const opacity = element.effectiveOpacity ?? 1;
-    const pictureOpacity = blend && opacity ? 1 : opacity;
+    const usesOuterLayer = (!!blend && blend !== 'normal') || !!shapeBitmapMask;
+    const pictureOpacity = usesOuterLayer && drawOpacity ? 1 : drawOpacity;
     const picture = !connection && !imageParts ? record(element.draw, element.bounds, pictureOpacity, undefined, undefined, cacheKey('detail')) : null;
-    const rasterSource = prepareRaster && renderPolicy?.cache === 'raster' && opacity && !connection && !blend && !element.media
-      ? prepareCanvasRasterSource(element.draw, picture ? [picture] : (imageParts ?? []).flatMap((part) => part.kind === 'picture' ? [part.picture] : []), opacity)
+    const rasterSource = prepareRaster && renderPolicy?.cache === 'raster' && opacity && !connection && !blend && !shapeBitmapMask && !element.media
+      ? prepareCanvasRasterSource(element.draw, picture ? [picture] : (imageParts ?? []).flatMap((part) => part.kind === 'picture' ? [part.picture] : []), drawOpacity)
       : undefined;
     if (rasterSource) rasterNodes.push(nodeIndex);
     const lod = prepareLod && opacity ? renderPolicy?.lod?.map(({ enterBelowDp, exitAboveDp, draw }, tier) => ({
@@ -251,7 +423,7 @@ export function prepareCanvasScene(
       group: recordSource.type === 'group' && element.status === 'ready',
       ...(element.locked ? { locked: true } : {}),
       ...(element.hasLockedDescendant ? { hasLockedDescendant: true } : {}),
-      parentIndex: element.parentId === null ? -1 : index(element.parentId),
+      parentIndex,
       matrix: element.worldMatrix,
       bounds: element.bounds,
       worldBounds: element.worldBounds,
@@ -260,8 +432,14 @@ export function prepareCanvasScene(
       ...(transformBounds ? { transformBounds } : {}),
       ...(selectionBounds && element.status === 'ready' && !connection ? { snapTarget: true } : {}),
       clipChain: element.clipChain?.map(index) ?? noClips,
+      ...(isolationChain.length ? { isolationChain } : {}),
+      ...(containerLayer ? { containerLayer } : {}),
       opacity,
+      ...(drawOpacity !== opacity ? { layerOpacity: drawOpacity } : {}),
       ...(blend ? { blend } : {}),
+      ...(shapeBitmapMask ? { shapeBitmapMask } : {}),
+      ...(shapeVectorMask ? { shapeVectorMask } : {}),
+      ...(shapeEffects ? { shapeEffects } : {}),
       clip: opacity && element.clip && element.worldClipBounds ? {
         bounds: element.clip, worldBounds: element.worldClipBounds, shape: element.clipShape,
         path: element.clipShape ? prepareShapePath(element.clipShape.contours, element.clipShape.fillRule, element.worldMatrix)
@@ -305,6 +483,7 @@ export function prepareCanvasScene(
       ...(element.visualHits ? { visualHits: element.visualHits } : {}),
     };
   });
+  const imageNodes = [...imageNodeSet];
   const reconnectPorts = engine.getConnections ? order.flatMap((id) => {
     const element = elements[id];
     if (element.status !== 'ready' || element.locked) return [];
@@ -326,7 +505,10 @@ export function prepareCanvasScene(
     cache.pictures = pictures;
     cache.strokes = strokes;
     cache.policyPictures = policyPictures;
-  } else if (policyPictures.size || previousPolicyPictures) implicitPolicyPictures.set(engine, policyPictures);
+  } else if (policyPictures.size || previousPolicyPictures) {
+    if (policyPictures.size) implicitPolicyPictures.set(engine, policyPictures);
+    else implicitPolicyPictures.delete(engine);
+  }
   report?.({ pictureBuilds, strokeBuilds, visualPictureBuilds, visualPicturesReused, policyPicturesReused });
   const animatedImages = nodes.flatMap((node, index) => {
     const media = elements[node.id].media;

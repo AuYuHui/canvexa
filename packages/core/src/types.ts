@@ -158,10 +158,40 @@ export type ShapeGradient = { readonly stops: readonly ShapeGradientStop[]; read
   | { readonly kind: 'radial'; readonly center: Point; readonly radius: number }
 );
 
-export interface ShapeMask {
+export type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion';
+
+export type ContainerIsolation = 'auto' | 'isolate';
+export type BitmapMaskMode = 'alpha' | 'luminance';
+
+export interface VectorShapeMask {
+  readonly kind?: 'vector';
   readonly contours: readonly ShapeContour[];
   readonly fillRule: 'nonzero' | 'evenodd';
 }
+
+export interface BitmapShapeMask {
+  readonly kind: 'bitmap';
+  readonly assetId: string;
+  readonly mode?: BitmapMaskMode;
+  readonly bounds?: Rect;
+  /** Always empty on bitmap masks so vector contour-walking callers stay type-safe. */
+  readonly contours: readonly ShapeContour[];
+  readonly fillRule: 'nonzero' | 'evenodd';
+}
+
+export type ShapeMask = VectorShapeMask | BitmapShapeMask;
 
 export interface ShapeEffects {
   readonly blur?: number;
@@ -169,7 +199,7 @@ export interface ShapeEffects {
   readonly filter?: 'grayscale' | 'invert';
   /** A row-major 4 × 5 color matrix with an unchanged alpha row. */
   readonly colorMatrix?: readonly number[];
-  readonly blend?: 'multiply' | 'screen';
+  readonly blend?: BlendMode;
 }
 
 export interface ShapeDraw {
@@ -268,6 +298,9 @@ export interface PreparedElement {
   readonly clip?: Rect;
   readonly clipShape?: ShapeMask;
   readonly opacity?: number;
+  readonly isolation?: ContainerIsolation;
+  readonly blend?: BlendMode;
+  readonly mask?: ShapeMask;
   readonly ports?: readonly PortDefinition[];
   readonly semantics?: ElementSemantics;
   readonly media?: { readonly kind: 'video' | 'animated-image'; readonly assetId: string }
@@ -276,6 +309,33 @@ export interface PreparedElement {
 
 export type CanvasPictureCachePolicy = 'auto' | 'none' | 'picture';
 export type CanvasCachePolicy = CanvasPictureCachePolicy | 'raster';
+export type ElementExportPolicy = 'skia-fallback' | 'export-renderer' | 'unsupported';
+export type ElementRenderMode = 'skia' | 'native' | 'hybrid';
+export type NativeMountPolicy = 'always' | 'visible' | 'selected' | 'editing' | 'manual';
+
+export interface ElementCapabilities {
+  readonly selectable?: boolean;
+  readonly draggable?: boolean;
+  readonly resizable?: boolean;
+  readonly rotatable?: boolean;
+  readonly connectable?: boolean;
+  readonly editable?: boolean;
+  readonly groupable?: boolean;
+  readonly exportable?: boolean;
+}
+
+export interface PreparedCostEnvelope {
+  readonly maxPathPoints?: number;
+  readonly maxSubtreeNodes?: number;
+  readonly maxHitPrimitives?: number;
+  readonly maxResources?: number;
+  readonly maxRealtimeDurationMs?: number;
+}
+
+export interface CameraConstraints {
+  readonly minZoom: number;
+  readonly maxZoom: number;
+}
 
 export interface CanvasLodThresholds {
   readonly enterBelowDp: number;
@@ -303,6 +363,11 @@ export interface ElementDefinition<P extends JsonValue> {
   readonly defaults: P;
   readonly schema: (value: JsonValue) => value is P;
   readonly prepare: (props: P, context: PreparationContext) => PreparedElement;
+  readonly capabilities?: ElementCapabilities;
+  readonly renderMode?: ElementRenderMode;
+  readonly nativeMount?: NativeMountPolicy;
+  readonly exportPolicy?: ElementExportPolicy;
+  readonly cost?: PreparedCostEnvelope;
   readonly renderPolicy?: CanvasRenderPolicy<P>;
   readonly inspector?: import('./inspector.js').CanvasInspectorDefinition<Extract<keyof P, string>>;
   readonly migrate?: (props: JsonValue, fromVersion: number) => P;
@@ -337,6 +402,11 @@ export interface SceneStamp {
 export interface SceneElement extends PreparedElement {
   readonly id: string;
   readonly parentId: string | null;
+  readonly capabilities?: ElementCapabilities;
+  readonly renderMode?: ElementRenderMode;
+  readonly nativeMount?: NativeMountPolicy;
+  readonly exportPolicy?: ElementExportPolicy;
+  readonly cost?: PreparedCostEnvelope;
   readonly renderPolicy?: PreparedCanvasRenderPolicy;
   readonly inspector?: import('./inspector.js').CanvasInspectorDefinition;
   readonly runtimeHit?: import('./definition-install.js').RuntimeHitDescriptor;
@@ -402,6 +472,30 @@ export interface ElementInput {
   readonly props?: JsonValue;
 }
 
+export interface CreateElementSugarInput {
+  readonly id?: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly parentId?: string | null;
+  readonly order?: string;
+  readonly transform?: TransformData;
+  readonly layout?: ElementLayout;
+  readonly animation?: import('./transform-timeline.js').TransformTimeline;
+  readonly appearanceAnimation?: import('./appearance-timeline.js').CanvasAppearanceTimeline;
+  readonly effect?: import('./effect-plugin.js').ElementEffect;
+  readonly locked?: boolean;
+  readonly collapsed?: boolean;
+  readonly props?: JsonValue;
+  readonly [prop: string]: unknown;
+}
+
+export interface ConnectSugarInput extends ConnectorOptions {
+  readonly id?: string;
+  readonly source: Endpoint;
+  readonly target: Endpoint;
+  readonly order?: string;
+}
+
 export interface DuplicateResult {
   readonly roots: readonly string[];
   readonly ids: Readonly<Record<string, string>>;
@@ -409,6 +503,7 @@ export interface DuplicateResult {
 
 export interface Transaction {
   create(element: ElementInput): void;
+  create(type: string, input?: CreateElementSugarInput): string;
   setProps(id: string, props: JsonValue): void;
   setTransform(id: string, transform: TransformData): void;
   setLayout(id: string, layout?: ElementLayout): void;
@@ -433,6 +528,7 @@ export interface Transaction {
   /** Removes the selected subtrees and connectors attached to their deleted elements. */
   removeMany(elementIds: readonly string[]): void;
   connect(id: string, source: Endpoint, target: Endpoint, order?: string, options?: ConnectorOptions): void;
+  connect(input: ConnectSugarInput): string;
   reconnect(id: string, side: 'source' | 'target', next: Endpoint): void;
   putAsset(asset: AssetRecord): void;
   removeAsset(id: string): void;
@@ -460,11 +556,19 @@ export interface TransformGuard {
   }[];
 }
 
+export type TransformOperation =
+  | { readonly kind: 'translate'; readonly delta: Point }
+  | { readonly kind: 'scale'; readonly sx: number; readonly sy: number; readonly pivot?: Point }
+  | { readonly kind: 'rotate'; readonly radians: number; readonly pivot?: Point }
+  | { readonly kind: 'matrix'; readonly matrix: Matrix2D; readonly pivot?: Point };
+
 export interface TransformCommand {
   readonly originId: string;
   readonly sequence: number;
   readonly guard: TransformGuard;
-  readonly delta: Point;
+  readonly guards?: readonly TransformGuard[];
+  readonly delta?: Point;
+  readonly operation?: TransformOperation;
 }
 
 export type ConnectorSide = 'source' | 'target';
@@ -503,7 +607,12 @@ export interface CommandIdentity {
 }
 
 export type TransformReceipt = CommandIdentity & { readonly commandId: string } & (
-  | { readonly status: 'accepted' | 'rebased'; readonly stamp: SceneStamp; readonly target: TransformGuard }
+  | {
+    readonly status: 'accepted' | 'rebased';
+    readonly stamp: SceneStamp;
+    readonly target: TransformGuard;
+    readonly targets?: readonly TransformGuard[];
+  }
   | { readonly status: 'rejected'; readonly reason: string }
 );
 

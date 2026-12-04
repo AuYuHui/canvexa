@@ -1,6 +1,7 @@
 import type { DrawInstruction, Rect, SceneSnapshot, TextSpanStyle } from '@canvexa/core';
 import { ClipOp, FontSlant, Skia, TextAlign, TextDecoration, TextDirection,
   type SkCanvas, type SkParagraph, type SkTypefaceFontProvider } from 'react-native-skia';
+import type { CanvasFontRegistry } from './font-registry.js';
 import type { CanvasTextFragment, CanvasTextSelectionLayout } from './sdk-text-selection.js';
 
 const paragraphAlign = { left: TextAlign.Left, center: TextAlign.Center, right: TextAlign.Right, start: TextAlign.Start, end: TextAlign.End };
@@ -8,8 +9,28 @@ const textDecoration = { none: TextDecoration.NoDecoration, underline: TextDecor
 
 type TextDraw = Extract<DrawInstruction, { kind: 'text' }>;
 
-function layoutParagraph(item: TextDraw, bounds: Rect | null, fonts?: SkTypefaceFontProvider): SkParagraph {
+export interface CanvasParagraphFontOptions {
+  readonly fonts?: SkTypefaceFontProvider;
+  readonly fontRegistry?: CanvasFontRegistry;
+  readonly fallbackChain?: string;
+}
+
+function resolveFontProvider(options?: CanvasParagraphFontOptions): SkTypefaceFontProvider | undefined {
+  return options?.fonts ?? options?.fontRegistry?.getFontProvider();
+}
+
+function resolveRunFamilies(
+  requested: readonly string[] | undefined,
+  options?: CanvasParagraphFontOptions,
+): readonly string[] | undefined {
+  if (!options?.fontRegistry) return requested;
+  const resolved = options.fontRegistry.resolveFontFamilies(requested, { fallbackChain: options.fallbackChain });
+  return resolved.length ? resolved : requested;
+}
+
+function layoutParagraph(item: TextDraw, bounds: Rect | null, options?: CanvasParagraphFontOptions): SkParagraph {
   const { at: [x], paragraph: style, text, color, size, spans } = item;
+  const fonts = resolveFontProvider(options);
   const paragraphStyle = {
     maxLines: style ? style.maxLines ?? 128 : 1, ellipsis: '…',
     ...(style ? { textAlign: paragraphAlign[style.align ?? (style.direction ? 'start' : 'left')] } : {}),
@@ -19,16 +40,18 @@ function layoutParagraph(item: TextDraw, bounds: Rect | null, fonts?: SkTypeface
   try {
     const append = (value: string, run?: TextSpanStyle) => {
       const fontSize = run?.size ?? size;
-      const fontFamilies = run?.fontFamilies ?? style?.fontFamilies;
+      const fontFamilies = resolveRunFamilies(run?.fontFamilies ?? style?.fontFamilies, options);
       const weight = run?.fontWeight ?? style?.fontWeight;
       const slant = run?.fontSlant === undefined ? undefined : run.fontSlant === 'italic' ? FontSlant.Italic : FontSlant.Upright;
+      const resolvedColor = Skia.Color(run?.color ?? color);
+      const decoration = run?.decoration ? textDecoration[run.decoration] : undefined;
       builder.pushStyle({
-        color: Skia.Color(run?.color ?? color), fontSize,
+        color: resolvedColor, fontSize,
         ...(fontFamilies ? { fontFamilies: [...fontFamilies] } : {}),
         ...(weight !== undefined || slant !== undefined ? { fontStyle: {
           ...(weight === undefined ? {} : { weight }), ...(slant === undefined ? {} : { slant }),
         } } : {}),
-        ...(run?.decoration ? { decoration: textDecoration[run.decoration] } : {}),
+        ...(decoration !== undefined ? { decoration, decorationColor: resolvedColor } : {}),
         ...(style?.lineHeight ? { heightMultiplier: style.lineHeight / fontSize, halfLeading: true } : {}),
       }).addText(value).pop();
     };
@@ -52,8 +75,7 @@ function layoutParagraph(item: TextDraw, bounds: Rect | null, fonts?: SkTypeface
   }
 }
 
-export interface CanvasParagraphPaintOptions {
-  readonly fonts?: SkTypefaceFontProvider;
+export interface CanvasParagraphPaintOptions extends CanvasParagraphFontOptions {
   /** The paragraph is borrowed for this synchronous callback. */
   readonly onPainted?: (paragraph: SkParagraph, timing: { readonly layoutMs: number; readonly paintMs: number }) => void;
 }
@@ -61,7 +83,7 @@ export interface CanvasParagraphPaintOptions {
 export function paintCanvasParagraph(canvas: SkCanvas, item: TextDraw, bounds: Rect | null, options?: CanvasParagraphPaintOptions) {
   const report = options?.onPainted;
   const started = report ? performance.now() : 0;
-  const paragraph = layoutParagraph(item, bounds, options?.fonts);
+  const paragraph = layoutParagraph(item, bounds, options);
   const laidOut = report ? performance.now() : 0;
   const { at: [x, y], paragraph: style } = item;
   try {
@@ -83,14 +105,19 @@ export function paintCanvasParagraph(canvas: SkCanvas, item: TextDraw, bounds: R
 }
 
 /** Prepares the visible text geometry for one transient selection. Native Paragraphs stay on the author's runtime. */
-export function prepareCanvasTextSelection(scene: SceneSnapshot, elementId: string, drawIndex?: number): CanvasTextSelectionLayout | null {
+export function prepareCanvasTextSelection(
+  scene: SceneSnapshot,
+  elementId: string,
+  drawIndex?: number,
+  options?: CanvasParagraphFontOptions,
+): CanvasTextSelectionLayout | null {
   const element = scene.elements[elementId];
   if (element?.status !== 'ready' || element.effectiveOpacity === 0) return null;
   const item = drawIndex === undefined ? element.draw.find((draw) => draw.kind === 'text' && !!draw.paragraph) : element.draw[drawIndex];
   if (item?.kind !== 'text' || !item.paragraph) return null;
   const { width, height } = item.paragraph;
   const [originX, originY] = item.at;
-  const paragraph = layoutParagraph(item, element.bounds);
+  const paragraph = layoutParagraph(item, element.bounds, options);
   try {
     const metrics = paragraph.getLineMetrics();
     const rows: CanvasTextFragment[][] = metrics.map(() => []);

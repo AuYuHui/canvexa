@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from './types.js';
 
 export class CanvasError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly details?: JsonValue) {
     super(message);
     this.name = 'CanvasError';
   }

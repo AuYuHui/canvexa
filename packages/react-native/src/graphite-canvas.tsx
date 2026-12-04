@@ -1,25 +1,45 @@
-import type { CameraPose } from '@canvexa/core';
-import { useEffect, useMemo, useRef } from 'react';
-import { PixelRatio, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import type { CameraPose, SceneStamp } from '@canvexa/core';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { Skia, SkiaGraphiteView, type SkFont, type SkGraphiteContext, type SkGraphiteRecording, type SkiaGraphiteViewRef } from 'react-native-skia';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useCanvasAnimatedImageAtlas, type CanvasAnimatedImageOptions } from './animated-image-atlas.js';
-import { recordGraphiteFrame } from './graphite-recording.js';
-import { drawSdkScene, visibleCanvasAnimatedImages, type SdkRenderFrame } from './sdk-scene.js';
+import { GraphiteRecordingTracker, recordGraphiteFrame } from './graphite-recording.js';
+import { computeFloatingOrigin, drawSdkScene } from './sdk-scene-draw.js';
+import { visibleCanvasAnimatedImages, type SdkRenderFrame } from './sdk-scene.js';
 import { advanceCanvasLod, type CanvasLodState } from './sdk-render-lod.js';
-import { useCanvasRasterWorker, type CanvasRasterCacheOptions } from './sdk-raster-cache.js';
-import { advanceCanvasRasterCache, CANVAS_RASTER_LIMITS, emptyCanvasRasterState, type CanvasRasterState } from './sdk-raster-plan.js';
+import { disposeRasterEntries, disposeRasterReply, useCanvasRasterWorker, type CanvasRasterCacheOptions } from './sdk-raster-cache.js';
+import { advanceCanvasRasterCache, CANVAS_RASTER_LIMITS, emptyCanvasRasterState, type CanvasRasterEntries, type CanvasRasterState } from './sdk-raster-plan.js';
 import { drawCanvasRulers } from './canvas-rulers.js';
-import { activeGraphiteDevice, useCanvasGpuGeneration } from './graphite-device.js';
-import { describeCanvasContent, drawCanvasPasses, scheduleCanvasFrame, type CanvasFramePlan } from './render-scheduler.js';
+import {
+  activeGraphiteDevice, buildGpuUnavailableInfo, useCanvasGpuStatus,
+  type CanvasGpuFault, type CanvasGpuUnavailableInfo,
+} from './graphite-device.js';
+import {
+  buildScenePresentationUnits, describeCanvasContent, drawCanvasPasses, scheduleCanvasFrame,
+  type CanvasFramePlan, type ReadyPresentationUnit, type UnitCommitCoverage,
+} from './render-scheduler.js';
+import type { CanvasResourceLedger } from './resource-ledger.js';
+import { sameCanvasSceneStamp } from './scene-delta.js';
 import { sampleCanvasResources, type CanvasResourceSample } from './canvas-resource-sample.js';
 import { useCanvasImageDemand, type CanvasImageDemandOptions } from './canvas-image-demand.js';
+import {
+  advanceQualityEnvelope, canvasImagePressure, initialQualityEnvelope, qualityEnvelopePolicy,
+  type QualityEnvelopeState, type QualityEnvelopeThresholds,
+} from './sdk-image-quality.js';
 
 export interface CanvasGraphiteFrame {
   readonly camera: CameraPose;
   readonly content: SdkRenderFrame;
   readonly ready?: false;
+  readonly commitCoverage?: readonly UnitCommitCoverage[];
+}
+
+export interface CanvasGpuFallbackContext extends CanvasGpuUnavailableInfo {
+  readonly retry: () => void;
+  readonly onAccessDocument?: () => void;
+  readonly onExportDocument?: () => void;
 }
 
 export interface GraphiteCanvasProps {
@@ -30,20 +50,146 @@ export interface GraphiteCanvasProps {
   readonly animatedImages?: CanvasAnimatedImageOptions;
   readonly rasterCache?: CanvasRasterCacheOptions;
   readonly imageDemand?: CanvasImageDemandOptions;
+  readonly resourceLedger?: CanvasResourceLedger;
+  readonly qualityThresholds?: Partial<QualityEnvelopeThresholds>;
+  readonly onQualityChange?: (state: QualityEnvelopeState) => void;
+  readonly onFramePlan?: (plan: CanvasFramePlan) => void;
   readonly onResourceSample?: (sample: CanvasResourceSample) => void;
+  readonly renderGpuUnavailable?: (info: CanvasGpuFallbackContext) => ReactNode;
+  readonly onAccessDocument?: () => void;
+  readonly onExportDocument?: () => void;
   readonly style?: StyleProp<ViewStyle>;
 }
 
 const androidSurface = { backingView: 'TextureView' } as const;
 
-export function GraphiteCanvas(props: GraphiteCanvasProps) {
-  const gpuGeneration = useCanvasGpuGeneration();
-  return gpuGeneration === null ? null : <GraphiteProducer key={gpuGeneration} {...props} gpuGeneration={gpuGeneration} />;
+function fallbackTitle(status: CanvasGpuUnavailableInfo['status']): string {
+  switch (status) {
+    case 'device-lost':
+      return 'Graphics Device Lost';
+    case 'context-failed':
+      return 'Canvas Renderer Interrupted';
+    case 'unavailable':
+      return 'Canvas GPU Unavailable';
+  }
 }
 
-function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, animatedImages, rasterCache, imageDemand,
-  onResourceSample, style, gpuGeneration }: GraphiteCanvasProps & { gpuGeneration: number }) {
+export function DefaultGpuUnavailableView({
+  status, reason, backend, faultStage, canRetry, retry, onAccessDocument, onExportDocument, style,
+}: CanvasGpuFallbackContext & { readonly style?: StyleProp<ViewStyle> }) {
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[StyleSheet.absoluteFill, fallbackStyles.container, style]}
+      testID="canvexa-gpu-fallback"
+    >
+      <View style={fallbackStyles.card}>
+        <Text style={fallbackStyles.badge} testID="canvexa-gpu-fallback-status">
+          {status.toUpperCase()}
+          {backend ? ` · ${backend}` : ''}
+          {faultStage ? ` · ${faultStage}` : ''}
+        </Text>
+        <Text style={fallbackStyles.title}>{fallbackTitle(status)}</Text>
+        <Text style={fallbackStyles.reason} testID="canvexa-gpu-fallback-reason">{reason}</Text>
+        <Text style={fallbackStyles.hint}>
+          Your document data remains intact on CPU and can still be inspected or exported safely.
+        </Text>
+        <View style={fallbackStyles.actions}>
+          {canRetry ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={retry}
+              style={[fallbackStyles.button, fallbackStyles.primaryButton]}
+              testID="canvexa-gpu-fallback-retry"
+            >
+              <Text style={fallbackStyles.primaryButtonText}>Retry Renderer</Text>
+            </Pressable>
+          ) : null}
+          {onAccessDocument ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onAccessDocument}
+              style={fallbackStyles.button}
+              testID="canvexa-gpu-fallback-access-document"
+            >
+              <Text style={fallbackStyles.buttonText}>Open Document Data</Text>
+            </Pressable>
+          ) : null}
+          {onExportDocument ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onExportDocument}
+              style={fallbackStyles.button}
+              testID="canvexa-gpu-fallback-export-document"
+            >
+              <Text style={fallbackStyles.buttonText}>Export Recovery Copy</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function GraphiteCanvas(props: GraphiteCanvasProps) {
+  const gpu = useCanvasGpuStatus();
+  const [retryEpoch, setRetryEpoch] = useState(0);
+  const [fault, setFault] = useState<CanvasGpuFault | null>(null);
+
+  const activeFault = fault && (fault.generation === null || fault.generation === gpu.generation) ? fault : null;
+
+  const handleFault = useCallback((stage: string, message: string) => {
+    setFault({ stage, message, generation: gpu.generation });
+    props.onFault(stage, message);
+  }, [gpu.generation, props]);
+
+  const retry = useCallback(() => {
+    setFault(null);
+    setRetryEpoch((epoch) => epoch + 1);
+  }, []);
+
+  const unavailable = buildGpuUnavailableInfo(gpu, activeFault);
+  if (unavailable || gpu.generation === null) {
+    const fallbackContext: CanvasGpuFallbackContext = {
+      ...(unavailable ?? {
+        status: 'unavailable',
+        reason: gpu.reason ?? 'Graphics device is unavailable.',
+        backend: gpu.backend,
+        gpuGeneration: null,
+        canRetry: true,
+      }),
+      retry,
+      onAccessDocument: props.onAccessDocument,
+      onExportDocument: props.onExportDocument,
+    };
+    return props.renderGpuUnavailable
+      ? <>{props.renderGpuUnavailable(fallbackContext)}</>
+      : <DefaultGpuUnavailableView {...fallbackContext} style={props.style} />;
+  }
+
+  return (
+    <GraphiteProducer
+      key={`${gpu.generation}:${retryEpoch}`}
+      {...props}
+      gpuGeneration={gpu.generation}
+      onFault={handleFault}
+    />
+  );
+}
+
+type CachedUnits = {
+  readonly stamp: SceneStamp;
+  readonly gpuGeneration: number;
+  readonly surfaceGeneration: number;
+  readonly units: readonly ReadyPresentationUnit[];
+};
+
+function GraphiteProducer({
+  frame, onFault, background = '#101722', rulerFont, animatedImages, rasterCache, imageDemand,
+  resourceLedger, qualityThresholds, onQualityChange, onFramePlan, onResourceSample, style, gpuGeneration,
+}: GraphiteCanvasProps & { readonly gpuGeneration: number }) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
+  const ledger = resourceLedger ?? rasterCache?.ledger;
   const context = useSharedValue<{ context: SkGraphiteContext; device: string } | null>(null);
   const unsettled = useSharedValue<SkGraphiteRecording | null>(null);
   const failed = useSharedValue(false);
@@ -53,7 +199,7 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
   const constrainedAnimation = useSharedValue(false);
   const lodState = useSharedValue<CanvasLodState | undefined>(undefined);
   const rasterState = useSharedValue<CanvasRasterState>(emptyCanvasRasterState);
-  const { mail, build } = useCanvasRasterWorker();
+  const { mail, build, syncLedger: syncRasterLedger, retireAll: retireRasterLedger } = useCanvasRasterWorker(ledger);
   const imagePlan = useCanvasImageDemand(imageDemand?.onDemand, imageDemand?.onDrawTier);
   const adaptiveImages = !!imageDemand;
   const rasterReport = rasterCache?.onReport;
@@ -63,8 +209,36 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
   const previousFont = useSharedValue(rulerFont);
   const previousRasterDraws = useSharedValue<number | undefined>(undefined);
   const resourceSample = useSharedValue<CanvasResourceSample | null>(null);
+  const qualityEnvelope = useSharedValue<QualityEnvelopeState>(initialQualityEnvelope);
+  const surfaceGeneration = useSharedValue(0);
+  const surfaceDims = useSharedValue<readonly [number, number] | null>(null);
+  const cachedUnits = useSharedValue<CachedUnits | null>(null);
   const clearColor = useMemo(() => Skia.Color(background), [background]);
   const pixelRatio = PixelRatio.get();
+  const recordingTrackerRef = useRef<GraphiteRecordingTracker | null>(null);
+
+  useEffect(() => {
+    recordingTrackerRef.current?.retireAll('recording tracker replaced', false);
+    recordingTrackerRef.current = ledger ? new GraphiteRecordingTracker(ledger) : null;
+    return () => {
+      recordingTrackerRef.current?.retireAll('graphite producer unmounted', !Skia.gpu.isAvailable);
+      recordingTrackerRef.current = null;
+    };
+  }, [ledger]);
+
+  const trackRecordingPending = useCallback((pending: number, documentGeneration: number, surfGen: number) => {
+    recordingTrackerRef.current?.syncPending(pending, { documentGeneration, surfaceGeneration: surfGen, gpuGeneration });
+  }, [gpuGeneration]);
+
+  const trackUnsettledRecording = useCallback((recording: SkGraphiteRecording | null, documentGeneration: number, surfGen: number) => {
+    if (recording) {
+      recordingTrackerRef.current?.trackUnsettled(recording, { documentGeneration, surfaceGeneration: surfGen, gpuGeneration });
+    }
+  }, [gpuGeneration]);
+
+  const syncRasters = useCallback((entries: CanvasRasterEntries, documentGeneration: number, surfGen: number) => {
+    syncRasterLedger(entries, { documentGeneration, surfaceGeneration: surfGen, gpuGeneration });
+  }, [gpuGeneration, syncRasterLedger]);
 
   useEffect(() => {
     try {
@@ -73,17 +247,41 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
     } catch (error) {
       onFault('context', String(error));
     }
-    return () => context.set(null);
+    return () => {
+      context.set(null);
+    };
   }, [context, onFault]);
 
   useEffect(() => () => {
+    // Stop production first, then deterministically dispose all owned raster/mail handles and clear worklet references.
+    failed.set(true);
+    context.set(null);
+    const currentRasters = rasterState.get();
+    if (currentRasters.bytes > 0 || Object.keys(currentRasters.entries).length > 0) {
+      disposeRasterEntries(currentRasters.entries);
+    }
+    rasterState.set(emptyCanvasRasterState);
+    const pendingMail = mail.get();
+    if (pendingMail) {
+      disposeRasterReply(pendingMail);
+      mail.set(null);
+    }
+    retireRasterLedger('graphite producer unmounted', false);
+    recordingTrackerRef.current?.retireAll('graphite producer unmounted', !Skia.gpu.isAvailable);
+    if (demandedAnimations.get().length) {
+      demandedAnimations.set([]);
+      retain([]);
+    }
     unsettled.set(null);
     previous.set(null);
     demandPlan.set(null);
     lodState.set(undefined);
-    rasterState.set(emptyCanvasRasterState);
-    mail.set(null);
-  }, [demandPlan, lodState, mail, previous, rasterState, unsettled]);
+    cachedUnits.set(null);
+    resourceSample.set(null);
+  }, [
+    cachedUnits, context, demandPlan, demandedAnimations, failed, lodState, mail,
+    previous, rasterState, retireRasterLedger, resourceSample, retain, unsettled,
+  ]);
 
   useFrameCallback(({ timestamp }) => {
     'worklet';
@@ -94,25 +292,76 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
     if (width <= 0 || height <= 0) return;
     const next = frame.get();
     if (next.ready === false) return;
+
+    const dims = surfaceDims.get();
+    let surfGen = surfaceGeneration.get();
+    if (!dims || dims[0] !== width || dims[1] !== height) {
+      surfGen += 1;
+      surfaceGeneration.set(surfGen);
+      surfaceDims.set([width, height]);
+    }
+
     const last = previous.get();
     const { camera, content } = next;
     const viewport = content.viewport ?? [-camera.x / camera.zoom, -camera.y / camera.zoom,
       width / camera.zoom, height / camera.zoom] as const;
     const pendingFrames = active.pendingFrames;
-    const thumbnailsFirst = adaptiveImages && imagePlan.advance(content, viewport, pendingFrames, timestamp);
-    const constrainMedia = animationEnabled && thumbnailsFirst;
+
+    const pressure = canvasImagePressure(pendingFrames, content.imageAtlas);
+    const beforeEnvelope = qualityEnvelope.get();
+    const envelope = advanceQualityEnvelope(beforeEnvelope, pressure, timestamp, qualityThresholds);
+    if (envelope !== beforeEnvelope) {
+      qualityEnvelope.set(envelope);
+      if (onQualityChange && envelope.state !== beforeEnvelope.state) {
+        scheduleOnRN(onQualityChange, envelope);
+      }
+    }
+    const policy = qualityEnvelopePolicy(envelope.state);
+
+    const demandThumbnails = adaptiveImages && imagePlan.advance(content, viewport, pendingFrames, timestamp);
+    const thumbnailsFirst = demandThumbnails || !policy.allowOriginalImages;
+    const constrainMedia = animationEnabled && (thumbnailsFirst || policy.constrainMedia);
     if (constrainMedia !== constrainedAnimation.get()) {
       constrainedAnimation.set(constrainMedia);
       scheduleOnRN(setConstrained, constrainMedia);
     }
+
     const beforeLod = lodState.get();
     const lod = advanceCanvasLod(beforeLod, content, camera.zoom, timestamp);
     if (lod !== beforeLod) lodState.set(lod);
     const lodRevision = lod?.revision ?? 0;
     const live = animationEnabled ? atlas.get() : undefined;
     const source = describeCanvasContent(content, true);
-    const base = { width, height, pixelRatio, camera, source, background: [background],
-      content: [animationEnabled, thumbnailsFirst, lodRevision, live?.revision], interaction: [!!rulerFont] };
+
+    const prevUnitsCache = cachedUnits.get();
+    let units: readonly ReadyPresentationUnit[];
+    if (prevUnitsCache && prevUnitsCache.gpuGeneration === gpuGeneration && prevUnitsCache.surfaceGeneration === surfGen
+      && sameCanvasSceneStamp(prevUnitsCache.stamp, content.scene.stamp)) {
+      units = prevUnitsCache.units;
+    } else {
+      units = buildScenePresentationUnits(content, {
+        commitCoverage: next.commitCoverage,
+        gpuGeneration,
+        surfaceGeneration: surfGen,
+        previousUnits: prevUnitsCache?.units,
+      });
+      cachedUnits.set({ stamp: content.scene.stamp, gpuGeneration, surfaceGeneration: surfGen, units });
+    }
+
+    const base: CanvasFramePlan = {
+      width,
+      height,
+      pixelRatio,
+      camera,
+      source,
+      quality: envelope.state,
+      gpuGeneration,
+      surfaceGeneration: surfGen,
+      units,
+      background: [background],
+      content: [animationEnabled, thumbnailsFirst, lodRevision, live?.revision, envelope.state],
+      interaction: [!!rulerFont],
+    };
     const priorDemand = demandPlan.get();
     if (scheduleCanvasFrame(priorDemand, base, 0) === 'record') {
       demandPlan.set(base);
@@ -123,22 +372,30 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
         scheduleOnRN(retain, visible);
       }
     }
+
     let rasters = rasterState.get();
     const cameraMoved = !!last && (last.camera.x !== camera.x || last.camera.y !== camera.y || last.camera.zoom !== camera.zoom);
-    if ((!thumbnailsFirst && !cameraMoved && !content.dragActive && pendingFrames === 0 && rasterBudget > 0)
+    if ((policy.allowRasterCacheBuild && !thumbnailsFirst && !cameraMoved && !content.dragActive && pendingFrames === 0 && rasterBudget > 0)
       || rasters.request || (rasters.scope && !rasterBudget)) {
       const update = advanceCanvasRasterCache(rasters, mail.get(), lod ? { ...content, lod } : content,
         camera, viewport, pixelRatio, rasterBudget, timestamp, pendingFrames === 0);
-      if (update.state !== rasters) rasterState.set(update.state);
+      if (update.state !== rasters) {
+        rasterState.set(update.state);
+        if (ledger && update.state.entries !== rasters.entries) {
+          scheduleOnRN(syncRasters, update.state.entries, content.scene.stamp.documentGeneration, surfGen);
+        }
+      }
       rasters = update.state;
       if (update.consume) mail.set(null);
       if (update.build) scheduleOnRN(build, rasters.serial, update.build);
       if (rasterReport && update.report) scheduleOnRN(rasterReport, update.report);
     }
+
     const raster = rasterBudget > 0 && rasters.bytes > 0 && rasters.bytes <= rasterBudget ? { camera, pixelRatio, entries: rasters.entries } : undefined;
     const rasterRevision = raster ? rasters.revision : 0;
-    const plan = { ...base, content: [...base.content, rasterRevision] };
+    const plan: CanvasFramePlan = { ...base, content: [...base.content, rasterRevision] };
     const admission = scheduleCanvasFrame(last, plan, pendingFrames, false, rulerFont !== previousFont.get());
+
     if (onResourceSample) {
       const sample = sampleCanvasResources(resourceSample.get(), gpuGeneration, width, height, timestamp,
         pendingFrames, rasters.bytes, content.imageAtlas, live, admission === 'backpressure');
@@ -148,25 +405,47 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
       }
     }
     if (admission !== 'record') return;
+
+    const floating = computeFloatingOrigin(camera, [width, height]);
     const result = recordGraphiteFrame(active, (canvas) => drawCanvasPasses(canvas, (canvas) => {
       canvas.clear(clearColor);
       canvas.save();
-      canvas.translate(camera.x, camera.y);
-      canvas.scale(camera.zoom, camera.zoom);
+      canvas.translate(floating.camera.x, floating.camera.y);
+      canvas.scale(floating.camera.zoom, floating.camera.zoom);
     }, (canvas) => {
-      const resolved = lod || live || raster || adaptiveImages ? { ...content, lod, raster, ...(live ? { animatedImageAtlas: live } : {}),
-        ...(adaptiveImages ? { viewport, preferImageThumbnails: thumbnailsFirst, imageDensityScale: camera.zoom * pixelRatio } : {}) } : content;
-      return drawSdkScene(canvas, resolved, !!rasterReport || adaptiveImages);
+      const resolved = lod || live || raster || adaptiveImages || thumbnailsFirst
+        ? {
+          ...content,
+          lod,
+          raster,
+          ...(live ? { animatedImageAtlas: live } : {}),
+          ...(adaptiveImages || thumbnailsFirst
+            ? { viewport, preferImageThumbnails: thumbnailsFirst, imageDensityScale: camera.zoom * pixelRatio }
+            : {}),
+        }
+        : content;
+      return drawSdkScene(canvas, resolved, !!rasterReport || adaptiveImages, undefined, floating.origin);
     }, (canvas) => {
       canvas.restore();
       if (rulerFont) drawCanvasRulers(canvas, camera, [width, height], rulerFont, pixelRatio);
     }));
+
     if (!result.ok) {
       failed.set(true);
       unsettled.set(result.unsettledRecording);
-      if (demandedAnimations.get().length) scheduleOnRN(retain, []);
+      if (ledger && result.unsettledRecording) {
+        scheduleOnRN(trackUnsettledRecording, result.unsettledRecording, content.scene.stamp.documentGeneration, surfGen);
+      }
+      if (demandedAnimations.get().length) {
+        demandedAnimations.set([]);
+        scheduleOnRN(retain, []);
+      }
       scheduleOnRN(onFault, result.stage, result.message);
       return;
+    }
+
+    if (ledger) {
+      scheduleOnRN(trackRecordingPending, active.pendingFrames, content.scene.stamp.documentGeneration, surfGen);
     }
     const rasterDraws = result.value?.rasterDraws ?? 0;
     if (rasterReport && rasterDraws !== previousRasterDraws.get()) {
@@ -176,8 +455,77 @@ function GraphiteProducer({ frame, onFault, background = '#101722', rulerFont, a
     if (adaptiveImages) imagePlan.observe(content, result.value);
     previousFont.set(rulerFont);
     previous.set(plan);
+    if (onFramePlan) scheduleOnRN(onFramePlan, plan);
   });
 
   return <SkiaGraphiteView ref={ref} android={androidSurface} colorSpace="srgb" deviceIndependentFonts={false}
     pointerEvents="none" style={[StyleSheet.absoluteFill, style]} />;
 }
+
+const fallbackStyles = StyleSheet.create({
+  container: {
+    backgroundColor: '#101722',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  card: {
+    maxWidth: 420,
+    width: '100%',
+    backgroundColor: '#182334',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2d3e57',
+    padding: 20,
+    gap: 10,
+  },
+  badge: {
+    color: '#ffb4a2',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
+  title: {
+    color: '#f3f7fc',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  reason: {
+    color: '#c7d5e8',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  hint: {
+    color: '#8da2be',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+  button: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#3b5170',
+    backgroundColor: '#213047',
+  },
+  primaryButton: {
+    backgroundColor: '#3189f5',
+    borderColor: '#58a3ff',
+  },
+  buttonText: {
+    color: '#e5eef9',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  primaryButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+});

@@ -54,6 +54,18 @@ export class History {
   get undo() { return this.past.at(-1); }
   get redo() { return this.next.at(-1); }
 
+  /** Asset records still reachable through undo/redo history (§13.5). */
+  referencedAssets(): ReadonlyMap<string, AssetRecord> {
+    const assets = new Map<string, AssetRecord>();
+    for (const entry of [...this.past, ...this.next]) {
+      for (const change of entry.assets) {
+        const record = change.before ?? change.after;
+        if (record && !assets.has(record.id)) assets.set(record.id, record);
+      }
+    }
+    return assets;
+  }
+
   record(entry: HistoryEntry) {
     this.next = [];
     this.past.push(entry);
@@ -68,6 +80,17 @@ export class History {
     const to = direction === 'undo' ? this.next : this.past;
     const entry = from.pop();
     if (entry) to.push(entry);
+  }
+
+  referencedAssetIds(): ReadonlySet<string> {
+    const ids = new Set<string>();
+    for (const entry of [...this.past, ...this.next]) {
+      for (const change of entry.assets) {
+        if (change.before) ids.add(change.before.id);
+        if (change.after) ids.add(change.after.id);
+      }
+    }
+    return ids;
   }
 
   rebaseElements(update: (record: ElementRecord) => ElementRecord): History {

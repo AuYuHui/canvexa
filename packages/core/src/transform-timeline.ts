@@ -1,7 +1,7 @@
-import { CONDITION_LIMIT, WORLD_LIMIT, identity, point } from './math.js';
+import { CONDITION_LIMIT, WORLD_LIMIT, identity, invert, multiply, point, transform } from './math.js';
 import { sampleTransformTransition, type TransformTransition } from './transform-motion.js';
 import type { Matrix2D, PathSegment, Point } from './types.js';
-import { check, copyJson, isObject } from './validation.js';
+import { check, copyJson, id, isObject } from './validation.js';
 
 export type TimelineEasing = 'linear' | 'ease-in-out';
 type TransformChannels = Partial<TransformTransition>;
@@ -245,4 +245,211 @@ export function sampleTransformTimeline(timeline: PreparedTransformTimeline, ela
   if (time === 0) return identity;
   return sampleTransformTransition({ translation: sampleTrack(timeline.tracks.translation, 'translation', time),
     rotation: sampleTrack(timeline.tracks.rotation, 'rotation', time)[0], scale: sampleTrack(timeline.tracks.scale, 'scale', time) }, 1);
+}
+
+export type TransformSlotInterruptReason = 'gesture' | 'external-edit' | 'cancel';
+export type TransformTimelineResumePolicy = 'from-current' | 'restart' | 'continue-remaining';
+export type TransformSlotStatus = 'playing' | 'interrupted' | 'completed' | 'cancelled';
+
+export interface TransformSlotInterruption {
+  readonly atMs: number;
+  readonly capturedMatrix: Matrix2D;
+  readonly reason: TransformSlotInterruptReason;
+}
+
+export interface TransformTimelineSlot {
+  readonly elementId: string;
+  readonly timeline: PreparedTransformTimeline;
+  readonly originMatrix: Matrix2D;
+  readonly elapsedMs: number;
+  readonly status: TransformSlotStatus;
+  /** Spec §4.5 / §8.4: interrupted animations never auto-resume on pointer-up. */
+  readonly autoResume: false;
+  readonly interrupted?: TransformSlotInterruption;
+  readonly resumedFromMs?: number;
+  readonly resumeAnchorInverse?: Matrix2D;
+  readonly resumePolicy?: TransformTimelineResumePolicy;
+}
+
+export interface ResumeTransformTimelineOptions {
+  readonly currentMatrix?: Matrix2D;
+  readonly elapsedMs?: number;
+}
+
+function isTransformTimelineSlot(value: PreparedTransformTimeline | TransformTimelineSlot): value is TransformTimelineSlot {
+  return isObject(value) && 'timeline' in value && 'elementId' in value && 'status' in value;
+}
+
+function assertValidMatrix(matrix: Matrix2D): Matrix2D {
+  return transform({ matrix }).matrix;
+}
+
+function assertNonNegativeFinite(value: number, label: string): number {
+  requireTimeline(typeof value === 'number' && Number.isFinite(value) && value >= 0, `${label} must be a non-negative finite number`);
+  return value;
+}
+
+/** Creates an active playback slot for a prepared transform timeline (§4.5, §8.4). */
+export function createTransformTimelineSlot(
+  timeline: PreparedTransformTimeline,
+  elementId: string,
+  originMatrix: Matrix2D = identity,
+  elapsedMs = 0,
+): TransformTimelineSlot {
+  id(elementId, 'element ID');
+  requireTimeline(isObject(timeline) && typeof timeline.durationMs === 'number' && isObject(timeline.tracks),
+    'Expected a prepared transform timeline');
+  const validatedOrigin = assertValidMatrix(originMatrix);
+  const clamped = Math.min(timeline.durationMs, assertNonNegativeFinite(elapsedMs, 'elapsedMs'));
+  return Object.freeze({
+    elementId,
+    timeline,
+    originMatrix: validatedOrigin,
+    elapsedMs: clamped,
+    status: clamped >= timeline.durationMs ? 'completed' : 'playing',
+    autoResume: false,
+  });
+}
+
+/**
+ * Cancels the active transform animation slot when a gesture or external edit takes over (§4.5, §8.4).
+ * Captures the currently visible matrix as the gesture origin and disables auto-resume (`autoResume: false`).
+ */
+export function interruptTransformSlot(
+  timelineOrSlot: PreparedTransformTimeline | TransformTimelineSlot,
+  elementId: string,
+  capturedMatrix: Matrix2D,
+  reason: TransformSlotInterruptReason = 'gesture',
+  atMs?: number,
+): TransformTimelineSlot {
+  id(elementId, 'element ID');
+  requireTimeline(reason === 'gesture' || reason === 'external-edit' || reason === 'cancel',
+    'Unsupported transform slot interruption reason');
+  const validatedCaptured = assertValidMatrix(capturedMatrix);
+  const isSlot = isTransformTimelineSlot(timelineOrSlot);
+  if (isSlot) {
+    requireTimeline(timelineOrSlot.elementId === elementId, 'Transform slot elementId mismatch');
+  }
+  const timeline = isSlot ? timelineOrSlot.timeline : timelineOrSlot;
+  requireTimeline(isObject(timeline) && typeof timeline.durationMs === 'number' && isObject(timeline.tracks),
+    'Expected a prepared transform timeline or slot');
+  const originMatrix = isSlot ? timelineOrSlot.originMatrix : identity;
+  const resolvedAtMs = Math.min(
+    timeline.durationMs,
+    assertNonNegativeFinite(atMs ?? (isSlot ? timelineOrSlot.elapsedMs : 0), 'interruption elapsedMs'),
+  );
+
+  return Object.freeze({
+    elementId,
+    timeline,
+    originMatrix,
+    elapsedMs: resolvedAtMs,
+    status: 'interrupted',
+    autoResume: false,
+    interrupted: Object.freeze({
+      atMs: resolvedAtMs,
+      capturedMatrix: validatedCaptured,
+      reason,
+    }),
+  });
+}
+
+/**
+ * Explicitly resumes a transform timeline using a declared policy (§4.5, §8.4).
+ * - `'from-current'`: plays the full authored relative timeline anchored at the current matrix (`elapsedMs = 0`).
+ * - `'restart'`: restarts from `elapsedMs = 0` at the original origin matrix (or `options.currentMatrix` if provided).
+ * - `'continue-remaining'`: continues from the interrupted timestamp over the remaining duration anchored continuously at the current matrix with zero jump.
+ */
+export function resumeTransformTimeline(
+  timelineOrSlot: PreparedTransformTimeline | TransformTimelineSlot,
+  elementId: string,
+  policy: TransformTimelineResumePolicy,
+  options?: ResumeTransformTimelineOptions,
+): TransformTimelineSlot {
+  id(elementId, 'element ID');
+  requireTimeline(policy === 'from-current' || policy === 'restart' || policy === 'continue-remaining',
+    'Expected resume policy to be from-current, restart, or continue-remaining');
+  const isSlot = isTransformTimelineSlot(timelineOrSlot);
+  if (isSlot) {
+    requireTimeline(timelineOrSlot.elementId === elementId, 'Transform slot elementId mismatch');
+  }
+  const timeline = isSlot ? timelineOrSlot.timeline : timelineOrSlot;
+  requireTimeline(isObject(timeline) && typeof timeline.durationMs === 'number' && isObject(timeline.tracks),
+    'Expected a prepared transform timeline or slot');
+
+  const priorOrigin = isSlot ? timelineOrSlot.originMatrix : identity;
+  const captured = isSlot ? (timelineOrSlot.interrupted?.capturedMatrix ?? priorOrigin) : priorOrigin;
+  const explicitCurrent = options?.currentMatrix === undefined ? undefined : assertValidMatrix(options.currentMatrix);
+
+  if (policy === 'restart') {
+    return Object.freeze({
+      elementId,
+      timeline,
+      originMatrix: explicitCurrent ?? priorOrigin,
+      elapsedMs: 0,
+      status: 'playing',
+      autoResume: false,
+      resumePolicy: policy,
+    });
+  }
+
+  if (policy === 'from-current') {
+    return Object.freeze({
+      elementId,
+      timeline,
+      originMatrix: explicitCurrent ?? captured,
+      elapsedMs: 0,
+      status: 'playing',
+      autoResume: false,
+      resumePolicy: policy,
+    });
+  }
+
+  // policy === 'continue-remaining'
+  const baseElapsed = options?.elapsedMs ?? (isSlot ? (timelineOrSlot.interrupted?.atMs ?? timelineOrSlot.elapsedMs) : 0);
+  const resumedFromMs = Math.min(timeline.durationMs, assertNonNegativeFinite(baseElapsed, 'resume elapsedMs'));
+  const anchorMatrix = explicitCurrent ?? captured;
+  const sampleAtResume = sampleTransformTimeline(timeline, resumedFromMs) ?? identity;
+  const resumeAnchorInverse = assertValidMatrix(invert(sampleAtResume));
+  return Object.freeze({
+    elementId,
+    timeline,
+    originMatrix: anchorMatrix,
+    elapsedMs: resumedFromMs,
+    status: resumedFromMs >= timeline.durationMs ? 'completed' : 'playing',
+    autoResume: false,
+    resumedFromMs,
+    resumeAnchorInverse,
+    resumePolicy: policy,
+  });
+}
+
+/**
+ * Advances a playing transform slot to `elapsedMs`.
+ * Interrupted or cancelled slots are returned unchanged (never auto-resuming on clock ticks).
+ */
+export function advanceTransformSlot(slot: TransformTimelineSlot, elapsedMs: number): TransformTimelineSlot {
+  if (slot.status !== 'playing') return slot;
+  const nextMs = Math.min(slot.timeline.durationMs, assertNonNegativeFinite(elapsedMs, 'elapsedMs'));
+  return Object.freeze({
+    ...slot,
+    elapsedMs: nextMs,
+    status: nextMs >= slot.timeline.durationMs ? 'completed' : 'playing',
+  });
+}
+
+/**
+ * Evaluates a transform slot's resolved matrix at `elapsedMs` (worklet-safe).
+ * For `'interrupted'` slots, always returns the captured interruption matrix and never advances.
+ */
+export function sampleTransformSlot(slot: TransformTimelineSlot, elapsedMs?: number): Matrix2D | null {
+  'worklet';
+  if (slot.status === 'interrupted') return slot.interrupted ? slot.interrupted.capturedMatrix : slot.originMatrix;
+  if (slot.status === 'cancelled') return slot.originMatrix;
+  const targetMs = elapsedMs === undefined ? slot.elapsedMs : elapsedMs;
+  if (!Number.isFinite(targetMs)) return null;
+  const sampled = sampleTransformTimeline(slot.timeline, targetMs);
+  if (!sampled) return null;
+  const relative = slot.resumeAnchorInverse ? multiply(sampled, slot.resumeAnchorInverse) : sampled;
+  return multiply(relative, slot.originMatrix);
 }

@@ -1,6 +1,7 @@
 import {
   connectorControlHandles, imageCropHandles, imageCropRect, multiplyMatrix2D, pathControlHandles,
-  type ConnectorControlHandle, type Matrix2D, type Point, type Rect, type ShapeDraw,
+  type CameraPose, type ConnectorControlHandle, type Matrix2D, type Point, type Rect, type ShapeDraw,
+  type StrokePath, type VectorShapeMask,
 } from '@canvexa/core';
 import { BlendMode, ClipOp, FilterMode, MipmapMode, Skia, type SkCanvas, type SkPaint } from 'react-native-skia';
 import { sameCanvasSceneStamp } from './scene-delta.js';
@@ -10,9 +11,82 @@ import { canvasLodLevel } from './sdk-render-lod.js';
 import { mapSelectionPoint, selectionControls, selectionSkewHandles, type SelectionAffine } from './sdk-selection-transform.js';
 import { overlapsView, queryViewIndex } from './sdk-view-index.js';
 import { type Node, type SdkDrawCounts, type SdkRenderFrame, type SdkScene } from './sdk-scene-types.js';
-import { createSdkPaints, drawImageParts, drawShape, drawStroke } from './sdk-scene-paint.js';
+import {
+  applyBitmapMask, createSdkPaints, drawImageParts, drawShape, drawStroke, drawWithEffectsLayer,
+  prepareShapePath, toSkiaBlendMode, type PreparedContainerLayer, type PreparedPaintNode,
+} from './sdk-scene-paint.js';
 import { noClips } from './sdk-scene-prepare.js';
 import { effectiveConnectorPath, effectiveDecorations, effectiveNodeMatrix, insideClips, position, textSelectionNode } from './sdk-scene-query.js';
+
+export const FLOATING_ORIGIN_THRESHOLD = 1024;
+
+export interface FloatingOriginTransform {
+  readonly origin: Point;
+  readonly camera: CameraPose;
+}
+
+/**
+ * Computes a camera-relative floating origin anchor in JS float64 precision.
+ * Subtracting `origin` from world coordinates and folding `origin * zoom` into
+ * `camera.x / camera.y` keeps Skia float32 transforms near zero across ±1,000,000
+ * world coordinates and zoom 1/64..32 (visual error <= 0.5 dp) without mutating Document/Scene.
+ */
+export function computeFloatingOrigin(
+  camera: CameraPose,
+  viewportSize: readonly [number, number],
+  threshold?: number,
+): FloatingOriginTransform {
+  'worklet';
+  const zoom = camera.zoom;
+  if (!Number.isFinite(zoom) || zoom <= 0) {
+    return { origin: [0, 0], camera };
+  }
+  const limit = threshold !== undefined ? threshold : 1024;
+  const centerX = (viewportSize[0] * 0.5 - camera.x) / zoom;
+  const centerY = (viewportSize[1] * 0.5 - camera.y) / zoom;
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY)
+    || (Math.abs(centerX) < limit && Math.abs(centerY) < limit)) {
+    return { origin: [0, 0], camera };
+  }
+  const ox = Math.round(centerX);
+  const oy = Math.round(centerY);
+  return {
+    origin: [ox, oy],
+    camera: {
+      x: camera.x + ox * zoom,
+      y: camera.y + oy * zoom,
+      zoom,
+    },
+  };
+}
+
+/** Relocates a StrokePath into camera-relative floating-origin space in float64 precision. */
+export function relocateStrokePath(stroke: StrokePath, ox: number, oy: number): StrokePath {
+  'worklet';
+  if (ox === 0 && oy === 0) return stroke;
+  return {
+    from: [stroke.from[0] - ox, stroke.from[1] - oy],
+    segments: stroke.segments.map((segment) => {
+      switch (segment.kind) {
+        case 'line':
+          return { kind: 'line', to: [segment.to[0] - ox, segment.to[1] - oy] };
+        case 'quad':
+          return {
+            kind: 'quad',
+            control: [segment.control[0] - ox, segment.control[1] - oy],
+            to: [segment.to[0] - ox, segment.to[1] - oy],
+          };
+        case 'cubic':
+          return {
+            kind: 'cubic',
+            control1: [segment.control1[0] - ox, segment.control1[1] - oy],
+            control2: [segment.control2[0] - ox, segment.control2[1] - oy],
+            to: [segment.to[0] - ox, segment.to[1] - oy],
+          };
+      }
+    }),
+  };
+}
 
 const selectedLineColor = Skia.Color('#8db7ff');
 const validReconnectColor = Skia.Color('#59dfa2');
@@ -21,37 +95,238 @@ const invalidReconnectColor = Skia.Color('#ff856e');
 
 const interactionPaints = createSdkPaints(Skia);
 
+type AncestorLayer = {
+  readonly index: number;
+  readonly clip: boolean;
+  readonly isolate: boolean;
+};
+
 function concatAffine(canvas: SkCanvas, [a, b, c, d, x, y]: Matrix2D) {
   'worklet';
   canvas.concat([a, c, x, b, d, y, 0, 0, 1]);
 }
 
-function pushNodeClip(canvas: SkCanvas, node: Node, moved: boolean, delta: Point, affine?: SelectionAffine) {
+function invertAffine([a, b, c, d, e, f]: Matrix2D): Matrix2D | null {
+  'worklet';
+  const det = a * d - b * c;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}
+
+function pushNodeClip(canvas: SkCanvas, node: Node, moved: boolean, delta: Point, affine?: SelectionAffine, ox = 0, oy = 0) {
   'worklet';
   canvas.save();
   if (!node.clip) return;
-  if (moved && affine) {
-    concatAffine(canvas, affine.matrix);
+  if (ox === 0 && oy === 0) {
+    if (moved && affine) {
+      concatAffine(canvas, affine.matrix);
+      canvas.clipPath(node.clip.path, ClipOp.Intersect, true);
+      concatAffine(canvas, affine.inverse);
+      return;
+    }
+    if (moved) canvas.translate(delta[0], delta[1]);
     canvas.clipPath(node.clip.path, ClipOp.Intersect, true);
-    concatAffine(canvas, affine.inverse);
+    if (moved) canvas.translate(-delta[0], -delta[1]);
     return;
   }
-  if (moved) canvas.translate(delta[0], delta[1]);
-  canvas.clipPath(node.clip.path, ClipOp.Intersect, true);
-  if (moved) canvas.translate(-delta[0], -delta[1]);
+  const matrix = moved && affine ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
+  const [a, b, c, d, x, y] = matrix;
+  const [tx, ty] = position([x, y], moved && !affine, delta);
+  const relocated: Matrix2D = [a, b, c, d, tx - ox, ty - oy];
+  const inv = invertAffine(relocated);
+  if (!inv) {
+    canvas.translate(-ox, -oy);
+    if (moved) canvas.translate(delta[0], delta[1]);
+    canvas.clipPath(node.clip.path, ClipOp.Intersect, true);
+    if (moved) canvas.translate(-delta[0], -delta[1]);
+    canvas.translate(ox, oy);
+    return;
+  }
+  concatAffine(canvas, relocated);
+  if (node.clip.shape && node.clip.shape.kind !== 'bitmap') {
+    const localPath = prepareShapePath(node.clip.shape.contours, node.clip.shape.fillRule);
+    try {
+      canvas.clipPath(localPath, ClipOp.Intersect, true);
+    } finally {
+      localPath.dispose();
+    }
+  } else {
+    canvas.clipRect(Skia.XYWHRect(...node.clip.bounds), ClipOp.Intersect, true);
+  }
+  concatAffine(canvas, inv);
 }
 
-function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handlePaint: SkPaint, affine?: SelectionAffine, skew = false) {
+function pushContainerVectorMask(
+  canvas: SkCanvas,
+  node: Node,
+  vectorMask: NonNullable<PreparedContainerLayer['vectorMask']>,
+  moved: boolean,
+  delta: Point,
+  affine: SelectionAffine | undefined,
+  ox: number,
+  oy: number,
+) {
+  'worklet';
+  canvas.save();
+  if (ox === 0 && oy === 0) {
+    if (moved && affine) {
+      concatAffine(canvas, affine.matrix);
+      canvas.clipPath(vectorMask.path, ClipOp.Intersect, true);
+      concatAffine(canvas, affine.inverse);
+      return;
+    }
+    if (moved) canvas.translate(delta[0], delta[1]);
+    canvas.clipPath(vectorMask.path, ClipOp.Intersect, true);
+    if (moved) canvas.translate(-delta[0], -delta[1]);
+    return;
+  }
+  const matrix = moved && affine ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
+  const [a, b, c, d, x, y] = matrix;
+  const [tx, ty] = position([x, y], moved && !affine, delta);
+  const relocated: Matrix2D = [a, b, c, d, tx - ox, ty - oy];
+  const inv = invertAffine(relocated);
+  if (!inv) {
+    canvas.translate(-ox, -oy);
+    if (moved) canvas.translate(delta[0], delta[1]);
+    canvas.clipPath(vectorMask.path, ClipOp.Intersect, true);
+    if (moved) canvas.translate(-delta[0], -delta[1]);
+    canvas.translate(ox, oy);
+    return;
+  }
+  concatAffine(canvas, relocated);
+  const localPath = prepareShapePath(vectorMask.mask.contours, vectorMask.mask.fillRule);
+  try {
+    canvas.clipPath(localPath, ClipOp.Intersect, true);
+  } finally {
+    localPath.dispose();
+  }
+  concatAffine(canvas, inv);
+}
+
+function mergeAncestorLayers(clipChain: readonly number[], isolationChain: readonly number[] | undefined): AncestorLayer[] {
+  'worklet';
+  if (!isolationChain?.length) {
+    const layers: AncestorLayer[] = [];
+    for (let i = 0; i < clipChain.length; i += 1) {
+      layers.push({ index: clipChain[i], clip: true, isolate: false });
+    }
+    return layers;
+  }
+  const layers: AncestorLayer[] = [];
+  let ci = 0;
+  let ii = 0;
+  while (ci < clipChain.length || ii < isolationChain.length) {
+    const cVal = ci < clipChain.length ? clipChain[ci] : Infinity;
+    const iVal = ii < isolationChain.length ? isolationChain[ii] : Infinity;
+    if (cVal === iVal) {
+      layers.push({ index: cVal, clip: true, isolate: true });
+      ci += 1;
+      ii += 1;
+    } else if (cVal < iVal) {
+      layers.push({ index: cVal, clip: true, isolate: false });
+      ci += 1;
+    } else {
+      layers.push({ index: iVal, clip: false, isolate: true });
+      ii += 1;
+    }
+  }
+  return layers;
+}
+
+function pushAncestorLayer(
+  canvas: SkCanvas,
+  scene: SdkScene,
+  entry: AncestorLayer,
+  moved: readonly boolean[],
+  delta: Point,
+  affine: SelectionAffine | undefined,
+  ox: number,
+  oy: number,
+) {
+  'worklet';
+  const owner = scene.nodes[entry.index] as PreparedPaintNode;
+  if (entry.clip) {
+    pushNodeClip(canvas, owner, moved[entry.index], delta, affine, ox, oy);
+  }
+  if (entry.isolate && owner.containerLayer) {
+    const layer = owner.containerLayer;
+    if (layer.vectorMask) {
+      pushContainerVectorMask(canvas, owner, layer.vectorMask, moved[entry.index], delta, affine, ox, oy);
+    }
+    const layerPaint = Skia.Paint();
+    try {
+      layerPaint.setAlphaf(layer.opacity);
+      layerPaint.setBlendMode(toSkiaBlendMode(layer.blend));
+      const wb = owner.worldBounds;
+      const boundsRect = wb && !moved[entry.index] && !affine && owner.clip
+        ? Skia.XYWHRect(wb[0] - ox, wb[1] - oy, wb[2], wb[3])
+        : undefined;
+      canvas.saveLayer(layerPaint, boundsRect);
+    } finally {
+      layerPaint.dispose();
+    }
+  }
+}
+
+function popAncestorLayer(
+  canvas: SkCanvas,
+  scene: SdkScene,
+  entry: AncestorLayer,
+  frame: SdkRenderFrame,
+  ox: number,
+  oy: number,
+) {
+  'worklet';
+  const owner = scene.nodes[entry.index] as PreparedPaintNode;
+  if (entry.isolate && owner.containerLayer) {
+    const layer = owner.containerLayer;
+    if (layer.bitmapMask) {
+      const matrix = frame.affine && frame.moved[entry.index]
+        ? multiplyMatrix2D(frame.affine.matrix, owner.matrix)
+        : owner.matrix;
+      const [a, b, c, d, x, y] = matrix;
+      const [tx, ty] = position([x, y], frame.moved[entry.index] && !frame.affine, frame.delta);
+      canvas.save();
+      try {
+        concatAffine(canvas, [a, b, c, d, tx - ox, ty - oy]);
+        applyBitmapMask(canvas, layer.bitmapMask, frame.imageAtlas, frame.preferImageThumbnails);
+      } finally {
+        canvas.restore();
+      }
+    }
+    canvas.restore();
+    if (layer.vectorMask) canvas.restore();
+  }
+  if (entry.clip) {
+    canvas.restore();
+  }
+}
+
+function applyVectorShapeMask(canvas: SkCanvas, mask: VectorShapeMask) {
+  'worklet';
+  const maskPath = prepareShapePath(mask.contours, mask.fillRule);
+  try {
+    canvas.save();
+    canvas.clipPath(maskPath, ClipOp.Intersect, true);
+  } finally {
+    maskPath.dispose();
+  }
+}
+
+function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handlePaint: SkPaint, affine?: SelectionAffine, skew = false,
+  ox = 0, oy = 0) {
   'worklet';
   const controls = selectionControls(rect, zoom);
-  const corners = affine ? controls.corners.map((point) => mapSelectionPoint(affine.matrix, point)) : controls.corners;
+  const corners = (affine ? controls.corners.map((point) => mapSelectionPoint(affine.matrix, point)) : controls.corners)
+    .map(([x, y]): Point => [x - ox, y - oy]);
   handlePaint.setColor(selectedLineColor);
   handlePaint.setStrokeWidth(1.5 / zoom);
   for (let i = 0; i < corners.length; i += 1) canvas.drawLine(...corners[i], ...corners[(i + 1) % corners.length], handlePaint);
   if (skew) {
     const radius = 5 / zoom;
     for (const { handle: grip } of selectionSkewHandles(rect)) {
-      const [x, y] = affine ? mapSelectionPoint(affine.matrix, grip) : grip;
+      const [wx, wy] = affine ? mapSelectionPoint(affine.matrix, grip) : grip;
+      const x = wx - ox, y = wy - oy;
       canvas.drawLine(x - radius, y, x, y - radius, handlePaint);
       canvas.drawLine(x, y - radius, x + radius, y, handlePaint);
       canvas.drawLine(x + radius, y, x, y + radius, handlePaint);
@@ -63,40 +338,51 @@ function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handl
     const side = 8 / zoom;
     for (const [x, y] of corners) canvas.drawRect(Skia.XYWHRect(x - side / 2, y - side / 2, side, side), handlePaint);
   }
-  const stem = affine ? mapSelectionPoint(affine.matrix, controls.middleTop) : controls.middleTop;
-  const rotate = affine ? mapSelectionPoint(affine.matrix, controls.rotate) : controls.rotate;
+  const stemRaw = affine ? mapSelectionPoint(affine.matrix, controls.middleTop) : controls.middleTop;
+  const rotateRaw = affine ? mapSelectionPoint(affine.matrix, controls.rotate) : controls.rotate;
+  const stem: Point = [stemRaw[0] - ox, stemRaw[1] - oy];
+  const rotate: Point = [rotateRaw[0] - ox, rotateRaw[1] - oy];
   canvas.drawLine(...stem, ...rotate, handlePaint);
   canvas.drawCircle(...rotate, 5 / zoom, handlePaint);
 }
 
-function drawPathControls(canvas: SkCanvas, scene: SdkScene, index: number, shape: ShapeDraw, zoom: number, paint: SkPaint) {
+function drawPathControls(canvas: SkCanvas, scene: SdkScene, index: number, shape: ShapeDraw, zoom: number, paint: SkPaint,
+  ox = 0, oy = 0) {
   'worklet';
   const node = scene.nodes[index];
-  for (const owner of node.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, [0, 0]);
+  for (const owner of node.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, [0, 0], undefined, ox, oy);
   const handles = pathControlHandles(shape, node.matrix, node.pathControls);
   paint.setColor(selectedLineColor);
   paint.setStrokeWidth(1 / zoom);
-  for (const { anchor, world } of handles) if (anchor) canvas.drawLine(...anchor, ...world, paint);
+  for (const { anchor, world } of handles) {
+    if (anchor) canvas.drawLine(anchor[0] - ox, anchor[1] - oy, world[0] - ox, world[1] - oy, paint);
+  }
   paint.setStrokeWidth(2 / zoom);
-  for (const { anchor, world: [x, y] } of handles) {
+  for (const { anchor, world: [wx, wy] } of handles) {
+    const x = wx - ox, y = wy - oy;
     if (anchor) canvas.drawCircle(x, y, 5 / zoom, paint);
     else canvas.drawRect(Skia.XYWHRect(x - 4 / zoom, y - 4 / zoom, 8 / zoom, 8 / zoom), paint);
   }
   for (let exit = node.clipChain.length; exit > 0; exit -= 1) canvas.restore();
 }
 
-function drawCropControls(canvas: SkCanvas, scene: SdkScene, index: number, crop: Rect, zoom: number, paint: SkPaint) {
+function drawCropControls(canvas: SkCanvas, scene: SdkScene, index: number, crop: Rect, zoom: number, paint: SkPaint,
+  ox = 0, oy = 0) {
   'worklet';
   const node = scene.nodes[index];
   if (!node.imageCrop) return;
-  for (const owner of node.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, [0, 0]);
+  for (const owner of node.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, [0, 0], undefined, ox, oy);
   const handles = imageCropHandles(imageCropRect(node.imageCrop.rect, crop), node.matrix);
   paint.setColor(selectedLineColor);
   paint.setStrokeWidth(1.5 / zoom);
   const size = 7 / zoom;
   for (let index = 0; index < handles.length; index += 1) {
-    const [x, y] = handles[index].world;
-    if (index % 2 === 0) canvas.drawLine(x, y, ...handles[(index + 2) % handles.length].world, paint);
+    const x = handles[index].world[0] - ox;
+    const y = handles[index].world[1] - oy;
+    if (index % 2 === 0) {
+      const next = handles[(index + 2) % handles.length].world;
+      canvas.drawLine(x, y, next[0] - ox, next[1] - oy, paint);
+    }
     canvas.drawRect(Skia.XYWHRect(x - size / 2, y - size / 2, size, size), paint);
   }
   for (let exit = node.clipChain.length; exit > 0; exit -= 1) canvas.restore();
@@ -104,7 +390,7 @@ function drawCropControls(canvas: SkCanvas, scene: SdkScene, index: number, crop
 
 function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedIndices: readonly number[],
   handles: readonly [Point | null, Point | null] | null, routeHandles: readonly ConnectorControlHandle[] | undefined,
-  { linePaint, handlePaint, marqueePaint, pathEditPaint }: ReturnType<typeof createSdkPaints>) {
+  { linePaint, handlePaint, marqueePaint, pathEditPaint }: ReturnType<typeof createSdkPaints>, ox = 0, oy = 0) {
   'worklet';
   const { scene, moved, delta, marquee, transformBox, affine, reconnect, connecting, zoom, viewport,
     snapGuides, snapGuideSegments, penPreview, contentOnly, skewHandles } = frame;
@@ -115,16 +401,18 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
     const source = connecting.source.anchor.position;
     linePaint.setColor(color);
     linePaint.setStrokeWidth(2 / zoom);
-    canvas.drawLine(...source, ...connecting.anchor.position, linePaint);
+    canvas.drawLine(source[0] - ox, source[1] - oy, connecting.anchor.position[0] - ox, connecting.anchor.position[1] - oy, linePaint);
     handlePaint.setColor(color);
     handlePaint.setStrokeWidth(2 / zoom);
-    canvas.drawCircle(...source, 8 / zoom, handlePaint);
-    if (connecting.candidate) canvas.drawCircle(...connecting.candidate.anchor.position, 8 / zoom, handlePaint);
+    canvas.drawCircle(source[0] - ox, source[1] - oy, 8 / zoom, handlePaint);
+    if (connecting.candidate) {
+      canvas.drawCircle(connecting.candidate.anchor.position[0] - ox, connecting.candidate.anchor.position[1] - oy, 8 / zoom, handlePaint);
+    }
   }
   if (penPreview && !contentOnly) {
     canvas.save();
     try {
-      canvas.translate(...penPreview.origin);
+      canvas.translate(penPreview.origin[0] - ox, penPreview.origin[1] - oy);
       if ('shape' in penPreview) drawShape(canvas, penPreview.shape, pathEditPaint);
       else {
         linePaint.setColor(Skia.Color(penPreview.color));
@@ -137,10 +425,11 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
   }
   const hovered = !contentOnly && frame.hoveredIndex !== undefined ? scene.nodes[frame.hoveredIndex] : null;
   if (hovered?.worldBounds && !frame.selectedElements?.[hovered.id]) {
-    for (const owner of hovered.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, delta);
+    for (const owner of hovered.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, delta, undefined, ox, oy);
     handlePaint.setColor(Skia.Color('#ffcd66'));
     handlePaint.setStrokeWidth(1.5 / zoom);
-    canvas.drawRect(Skia.XYWHRect(...hovered.worldBounds), handlePaint);
+    const [hx, hy, hw, hh] = hovered.worldBounds;
+    canvas.drawRect(Skia.XYWHRect(hx - ox, hy - oy, hw, hh), handlePaint);
     for (let exit = hovered.clipChain.length; exit > 0; exit -= 1) canvas.restore();
   }
   if (selectedIndices.length) {
@@ -151,22 +440,22 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       if (!selectedNode.worldBounds) continue;
       const [x, y, width, height] = selectedNode.worldBounds;
       const [left, top] = position([x, y], moved[selectedIndex], delta);
-      for (const owner of selectedNode.clipChain) pushNodeClip(canvas, scene.nodes[owner], moved[owner], delta);
-      canvas.drawRect(Skia.XYWHRect(left, top, width, height), handlePaint);
+      for (const owner of selectedNode.clipChain) pushNodeClip(canvas, scene.nodes[owner], moved[owner], delta, undefined, ox, oy);
+      canvas.drawRect(Skia.XYWHRect(left - ox, top - oy, width, height), handlePaint);
       for (let exit = selectedNode.clipChain.length; exit > 0; exit -= 1) canvas.restore();
     }
   }
   if (handles) {
     handlePaint.setColor(reconnect?.candidate ? (reconnect.valid ? validReconnectColor : invalidReconnectColor) : selectedLineColor);
     handlePaint.setStrokeWidth(2 / zoom);
-    for (const point of handles) if (point) canvas.drawCircle(...point, 8 / zoom, handlePaint);
+    for (const point of handles) if (point) canvas.drawCircle(point[0] - ox, point[1] - oy, 8 / zoom, handlePaint);
   }
   if (routeHandles?.length) {
     handlePaint.setColor(selectedLineColor);
     handlePaint.setStrokeWidth(2 / zoom);
     const size = 8 / zoom;
-    for (const { world: [x, y] } of routeHandles) {
-      canvas.drawRect(Skia.XYWHRect(x - size / 2, y - size / 2, size, size), handlePaint);
+    for (const { world: [wx, wy] } of routeHandles) {
+      canvas.drawRect(Skia.XYWHRect(wx - ox - size / 2, wy - oy - size / 2, size, size), handlePaint);
     }
   }
   if (snapGuides && viewport) {
@@ -174,32 +463,35 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
     const [left, top, width, height] = viewport;
     handlePaint.setColor(validReconnectColor);
     handlePaint.setStrokeWidth(1 / zoom);
-    if (x !== null) canvas.drawLine(x, top, x, top + height, handlePaint);
-    if (y !== null) canvas.drawLine(left, y, left + width, y, handlePaint);
+    if (x !== null) canvas.drawLine(x - ox, top - oy, x - ox, top - oy + height, handlePaint);
+    if (y !== null) canvas.drawLine(left - ox, y - oy, left - ox + width, y - oy, handlePaint);
   }
   if (snapGuideSegments?.length) {
     const tick = 4 / zoom;
     handlePaint.setStrokeWidth(1 / zoom);
     for (const { start, end, kind } of snapGuideSegments) {
       handlePaint.setColor(kind === 'spacing' ? spacingGuideColor : validReconnectColor);
-      canvas.drawLine(...start, ...end, handlePaint);
+      const sx = start[0] - ox, sy = start[1] - oy;
+      const ex = end[0] - ox, ey = end[1] - oy;
+      canvas.drawLine(sx, sy, ex, ey, handlePaint);
       if (kind === 'spacing') {
         const [dx, dy] = start[0] === end[0] ? [tick, 0] : [0, tick];
-        for (const [x, y] of [start, end]) canvas.drawLine(x - dx, y - dy, x + dx, y + dy, handlePaint);
+        canvas.drawLine(sx - dx, sy - dy, sx + dx, sy + dy, handlePaint);
+        canvas.drawLine(ex - dx, ey - dy, ex + dx, ey + dy, handlePaint);
       }
     }
   }
-  if (transformBox) drawSelectionControls(canvas, transformBox, zoom, handlePaint, affine, skewHandles);
+  if (transformBox) drawSelectionControls(canvas, transformBox, zoom, handlePaint, affine, skewHandles, ox, oy);
   if (editing) {
     const shape = editing.preview?.shape ?? scene.nodes[editing.index].shape;
-    if (shape) drawPathControls(canvas, scene, editing.index, shape, zoom, handlePaint);
+    if (shape) drawPathControls(canvas, scene, editing.index, shape, zoom, handlePaint, ox, oy);
   }
   if (cropping) {
     const crop = cropping.preview?.crop ?? scene.nodes[cropping.index].imageCrop?.crop;
-    if (crop) drawCropControls(canvas, scene, cropping.index, crop, zoom, handlePaint);
+    if (crop) drawCropControls(canvas, scene, cropping.index, crop, zoom, handlePaint, ox, oy);
   }
   if (marquee) {
-    const rect = Skia.XYWHRect(...marquee);
+    const rect = Skia.XYWHRect(marquee[0] - ox, marquee[1] - oy, marquee[2], marquee[3]);
     canvas.drawRect(rect, marqueePaint);
     handlePaint.setColor(selectedLineColor);
     handlePaint.setStrokeWidth(1 / zoom);
@@ -211,8 +503,11 @@ export function drawSdkScene(
   canvas: SkCanvas, frame: SdkRenderFrame,
   countRoutes: boolean,
   paints?: ReturnType<typeof createSdkPaints>,
+  origin?: Point,
 ): SdkDrawCounts | null {
   'worklet';
+  const ox = origin ? origin[0] : 0;
+  const oy = origin ? origin[1] : 0;
   const { scene, moved, movedIndices, delta, selectedConnection, selectedElements, transformBox, affine, reconnect,
     zoom, imageAtlas, animatedImageAtlas, viewport, imageDensityScale, contentOnly, pathControls,
     cropControls, connectorControls, textSelection, showPorts = true } = frame;
@@ -229,7 +524,7 @@ export function drawSdkScene(
   let placeholderDraws = 0;
   let rasterDraws = 0;
   const imageDensities: Record<string, number> | undefined = imageDensityScale === undefined ? undefined : {};
-  let clips = noClips;
+  let activeLayers: AncestorLayer[] = [];
   const editing = contentOnly ? undefined : pathControls;
   const cropping = contentOnly ? undefined : cropControls;
   const selectingText = !contentOnly && textSelection && textSelectionNode(scene, textSelection.layout) ? textSelection : undefined;
@@ -240,6 +535,7 @@ export function drawSdkScene(
   for (let offset = 0; offset < total; offset += 1) {
     const index = candidates ? candidates[offset] : offset;
     const node = scene.nodes[index];
+    const paintNode = node as PreparedPaintNode;
     const preview = editing?.index === index ? editing.preview : undefined;
     if (!node.opacity) continue;
     if (viewport && node.cullBounds && !preview && !(affine && moved[index])
@@ -248,17 +544,27 @@ export function drawSdkScene(
       && selectedElements?.[node.id] === true
       && !node.connection && node.opacity > 0 && node.worldBounds) selectedIndices.push(index);
     if (countRoutes && (node.connection || node.picture || node.imageParts || node.ports.length)) paintedNodes += 1;
-    const chain = node.clipChain;
-    if (clips[clips.length - 1] !== chain[chain.length - 1]) {
-      let common = 0;
-      while (common < clips.length && common < chain.length && clips[common] === chain[common]) common += 1;
-      for (let exit = clips.length; exit > common; exit -= 1) canvas.restore();
-      for (let enter = common; enter < chain.length; enter += 1) {
-        const ownerIndex = chain[enter];
-        pushNodeClip(canvas, scene.nodes[ownerIndex], moved[ownerIndex], delta, affine);
-      }
-      clips = chain;
+
+    const nextLayers = node.clipChain.length || paintNode.isolationChain?.length
+      ? mergeAncestorLayers(node.clipChain, paintNode.isolationChain)
+      : [];
+    let common = 0;
+    while (common < activeLayers.length && common < nextLayers.length
+      && activeLayers[common].index === nextLayers[common].index
+      && activeLayers[common].clip === nextLayers[common].clip
+      && activeLayers[common].isolate === nextLayers[common].isolate) {
+      common += 1;
     }
+    if (common !== activeLayers.length || common !== nextLayers.length) {
+      for (let exit = activeLayers.length - 1; exit >= common; exit -= 1) {
+        popAncestorLayer(canvas, scene, activeLayers[exit], frame, ox, oy);
+      }
+      for (let enter = common; enter < nextLayers.length; enter += 1) {
+        pushAncestorLayer(canvas, scene, nextLayers[enter], moved, delta, affine, ox, oy);
+      }
+      activeLayers = nextLayers;
+    }
+
     if (node.connection) {
       const { route, color, style, labelPicture } = node.connection;
       const selected = selectedElements?.[node.id] === true || selectedConnection === node.id;
@@ -287,19 +593,23 @@ export function drawSdkScene(
         ];
       }
       linePaint.setStrokeWidth(style.width);
-      if (route === 'straight') canvas.drawLine(...stroke.from, ...stroke.segments[0].to, linePaint);
-      else if (stroke === node.connection.path && node.connection.preparedPath) canvas.drawPath(node.connection.preparedPath, linePaint);
-      else drawStroke(canvas, stroke, linePaint);
+      if (route === 'straight') {
+        canvas.drawLine(stroke.from[0] - ox, stroke.from[1] - oy, stroke.segments[0].to[0] - ox, stroke.segments[0].to[1] - oy, linePaint);
+      } else if (ox === 0 && oy === 0 && stroke === node.connection.path && node.connection.preparedPath) {
+        canvas.drawPath(node.connection.preparedPath, linePaint);
+      } else {
+        drawStroke(canvas, ox === 0 && oy === 0 ? stroke : relocateStrokePath(stroke, ox, oy), linePaint);
+      }
       for (const [left, tip, right] of arrows) {
-        canvas.drawLine(...left, ...tip, linePaint);
-        canvas.drawLine(...tip, ...right, linePaint);
+        canvas.drawLine(left[0] - ox, left[1] - oy, tip[0] - ox, tip[1] - oy, linePaint);
+        canvas.drawLine(tip[0] - ox, tip[1] - oy, right[0] - ox, right[1] - oy, linePaint);
       }
       if (labelPicture && labelBounds) {
         canvas.save();
-        canvas.translate(labelBounds[0], labelBounds[1]);
+        canvas.translate(labelBounds[0] - ox, labelBounds[1] - oy);
         canvas.drawPicture(labelPicture);
         canvas.restore();
-        if (selected) canvas.drawRect(Skia.XYWHRect(...labelBounds), linePaint);
+        if (selected) canvas.drawRect(Skia.XYWHRect(labelBounds[0] - ox, labelBounds[1] - oy, labelBounds[2], labelBounds[3]), linePaint);
       }
     }
     if (node.picture || node.imageParts) {
@@ -312,18 +622,22 @@ export function drawSdkScene(
       const matrix = affine && moved[index] ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
       const [a, b, c, d, x, y] = matrix;
       const [tx, ty] = position([x, y], moved[index] && !affine, delta);
+      const drawOpacity = paintNode.layerOpacity ?? node.opacity;
+      const hasBlend = !!node.blend && node.blend !== 'normal';
+      const bitmapMask = paintNode.shapeBitmapMask;
+      const needsOuterLayer = hasBlend || !!bitmapMask;
       canvas.save();
-      canvas.concat([a, c, tx, b, d, ty, 0, 0, 1]);
-      if (node.blend) {
-        blendPaint.setAlphaf(node.opacity);
-        blendPaint.setBlendMode(node.blend === 'multiply' ? BlendMode.Multiply : BlendMode.Screen);
+      canvas.concat([a, c, tx - ox, b, d, ty - oy, 0, 0, 1]);
+      if (needsOuterLayer) {
+        blendPaint.setAlphaf(drawOpacity);
+        blendPaint.setBlendMode(toSkiaBlendMode(node.blend));
         const bounds = preview?.bounds ?? node.bounds;
         canvas.saveLayer(blendPaint, bounds ? Skia.XYWHRect(...bounds) : undefined);
       }
       if (preview) {
-        const layer = !node.blend && node.opacity < 1;
+        const layer = !needsOuterLayer && drawOpacity < 1;
         if (layer) {
-          imageLayerPaint.setAlphaf(node.opacity);
+          imageLayerPaint.setAlphaf(drawOpacity);
           canvas.saveLayer(imageLayerPaint, Skia.XYWHRect(...preview.bounds));
         }
         drawShape(canvas, preview.shape, pathEditPaint, node.previewShader);
@@ -335,21 +649,38 @@ export function drawSdkScene(
         rasterDraws += 1;
       } else if (lodPicture || node.picture) canvas.drawPicture((lodPicture ?? node.picture)!);
       if (node.imageParts && !lodPicture && !raster && !animated) {
-        if (!node.blend && node.opacity < 1) {
-          imageLayerPaint.setAlphaf(node.opacity);
-          canvas.saveLayer(imageLayerPaint, node.bounds ? Skia.XYWHRect(...node.bounds) : undefined);
+        const vectorMask = paintNode.shapeVectorMask;
+        if (vectorMask) applyVectorShapeMask(canvas, vectorMask);
+        const paintParts = () => {
+          if (!needsOuterLayer && drawOpacity < 1) {
+            imageLayerPaint.setAlphaf(drawOpacity);
+            canvas.saveLayer(imageLayerPaint, node.bounds ? Skia.XYWHRect(...node.bounds) : undefined);
+          }
+          const density = imageDensities && imageDensityScale !== undefined
+            ? { scale: [Math.hypot(a, b) * imageDensityScale, Math.hypot(c, d) * imageDensityScale] as Point, values: imageDensities } : null;
+          const crop = cropping?.index === index ? cropping.preview?.crop ?? node.imageCrop?.crop : undefined;
+          const counts = drawImageParts(canvas, node.imageParts!, imageAtlas, animatedImageAtlas, density, imagePaint, imageBackingPaint,
+            crop ? { crop, shade: cropShade } : undefined, frame.preferImageThumbnails);
+          imageDraws += counts[0];
+          originalDraws += counts[1];
+          placeholderDraws += counts[2];
+          if (!needsOuterLayer && drawOpacity < 1) canvas.restore();
+        };
+        if (paintNode.shapeEffects) {
+          drawWithEffectsLayer(canvas, paintNode.shapeEffects, node.bounds, paintParts);
+        } else {
+          paintParts();
         }
-        const density = imageDensities && imageDensityScale !== undefined
-          ? { scale: [Math.hypot(a, b) * imageDensityScale, Math.hypot(c, d) * imageDensityScale] as Point, values: imageDensities } : null;
-        const crop = cropping?.index === index ? cropping.preview?.crop ?? node.imageCrop?.crop : undefined;
-        const counts = drawImageParts(canvas, node.imageParts, imageAtlas, animatedImageAtlas, density, imagePaint, imageBackingPaint,
-          crop ? { crop, shade: cropShade } : undefined, frame.preferImageThumbnails);
-        imageDraws += counts[0];
-        originalDraws += counts[1];
-        placeholderDraws += counts[2];
-        if (!node.blend && node.opacity < 1) canvas.restore();
+        if (vectorMask) canvas.restore();
       }
-      if (node.blend) canvas.restore();
+      if (bitmapMask) {
+        applyBitmapMask(canvas, bitmapMask, imageAtlas, frame.preferImageThumbnails);
+      }
+      if (needsOuterLayer) {
+        canvas.restore();
+        blendPaint.setBlendMode(BlendMode.SrcOver);
+        blendPaint.setAlphaf(1);
+      }
       if (selectingText?.layout.nodeIndex === index && selectingText.range) {
         for (const rect of selectingText.range.rects) canvas.drawRect(Skia.XYWHRect(...rect), textHighlight);
       }
@@ -362,10 +693,12 @@ export function drawSdkScene(
       if (start === end) {
         linePaint.setColor(selectedLineColor);
         linePaint.setStrokeWidth(1.5 / zoom);
-        canvas.drawLine(...mapSelectionPoint(matrix, [focus.x, focus.top]), ...caret, linePaint);
+        const top = mapSelectionPoint(matrix, [focus.x, focus.top]);
+        canvas.drawLine(top[0] - ox, top[1] - oy, caret[0] - ox, caret[1] - oy, linePaint);
       } else {
-        canvas.drawCircle(...mapSelectionPoint(matrix, [anchor.x, anchor.bottom]), 3.5 / zoom, textHandle);
-        canvas.drawCircle(...caret, 3.5 / zoom, textHandle);
+        const anchorPt = mapSelectionPoint(matrix, [anchor.x, anchor.bottom]);
+        canvas.drawCircle(anchorPt[0] - ox, anchorPt[1] - oy, 3.5 / zoom, textHandle);
+        canvas.drawCircle(caret[0] - ox, caret[1] - oy, 3.5 / zoom, textHandle);
       }
     }
     if (!contentOnly && showPorts && node.opacity > 0 && node.ports.length) {
@@ -373,12 +706,16 @@ export function drawSdkScene(
       if (paint === translucentPortPaint) paint.setAlphaf(node.opacity);
       for (const port of node.ports) {
         const point = position(port, moved[index], delta, affine);
-        if (!chain.length || insideClips(scene, chain, point, moved, delta, affine)) canvas.drawCircle(...point, 5, paint);
+        if (!node.clipChain.length || insideClips(scene, node.clipChain, point, moved, delta, affine)) {
+          canvas.drawCircle(point[0] - ox, point[1] - oy, 5, paint);
+        }
       }
     }
   }
-  for (let exit = clips.length; exit > 0; exit -= 1) canvas.restore();
-  drawTopInteraction(canvas, frame, selectedIndices, handles, routeHandles, paints ?? interactionPaints);
+  for (let exit = activeLayers.length - 1; exit >= 0; exit -= 1) {
+    popAncestorLayer(canvas, scene, activeLayers[exit], frame, ox, oy);
+  }
+  drawTopInteraction(canvas, frame, selectedIndices, handles, routeHandles, paints ?? interactionPaints, ox, oy);
   return countRoutes ? { rebuiltRoutes, reusedRoutes, candidateNodes: total, paintedNodes, imageDraws, originalDraws, placeholderDraws, rasterDraws,
     imageDensities } : null;
 }
