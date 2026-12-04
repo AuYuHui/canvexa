@@ -7,7 +7,7 @@ import { useSceneHandoffMailbox, type RecordingTimings } from '@canvexa/react-na
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PixelRatio } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
-import type { SkImage, SkTypefaceFontProvider } from 'react-native-skia';
+import { Skia, type SkImage, type SkTypefaceFontProvider } from 'react-native-skia';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './fixtures/scene';
 import type { PreparedB10Effect } from './probes/b10';
@@ -21,8 +21,8 @@ import {
 } from '@canvexa/react-native/interaction';
 import { gridLevel } from './sdk-grid';
 import {
-  canPreview, movedNodes, noMovedNodes, prepareSdkScene, selectionLayout, type SdkPreparationCache,
-  type SdkRenderFrame, type SdkScene,
+  canPreview, clearImplicitPolicyPictures, disposePreparationCache, movedNodes, noMovedNodes, prepareSdkScene, selectionLayout,
+  type SdkPreparationCache, type SdkRenderFrame, type SdkScene,
 } from './sdk-scene';
 import { canvasGroupAllows, resolveCanvasGroupScope, sameCanvasGroupPath, type CanvasGroupPath } from '@canvexa/react-native/interaction';
 import { useSdkImages } from './sdk-images';
@@ -138,15 +138,53 @@ export function useSdkInteraction(
       queueMicrotask(() => {
         if (epoch !== scope.epoch) return;
         if (pressureTimer.current !== undefined) clearTimeout(pressureTimer.current);
-        closePublications();
+        if (pendingDefinition.current !== null) {
+          clearTimeout(pendingDefinition.current.timeout);
+          pendingDefinition.current = null;
+        }
         closeMailbox();
         consumedPublication.set(null);
         installedDefinition.set(null);
+        active.set(null);
+        pinch.set(null);
+        lodRun.set(null);
+        pressureTarget.set(null);
+        requestedRecovery.set(null);
+        grid.set(null);
+        const retiredCache = preparationCache.current;
         preparationCache.current = { pictures: new Map(), strokes: new Map() };
-        state.set(initialInteractionState(initialStamp));
+        const resetState = initialInteractionState(initialStamp);
+        state.set(resetState);
+        const finishDispose = () => {
+          closePublications();
+          disposePreparationCache(retiredCache);
+          clearImplicitPolicyPictures(engine, true);
+          if (typeof scheduleOnUI === 'function') {
+            scheduleOnUI(() => {
+              'worklet';
+              try {
+                if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+              } catch {
+                // Ignore when GPU is unavailable.
+              }
+            });
+          }
+        };
+        if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
+          scheduleOnUI(() => {
+            'worklet';
+            state.set(resetState);
+            scheduleOnRN(finishDispose);
+          });
+        } else {
+          finishDispose();
+        }
       });
     };
-  }, [closeMailbox, closePublications, consumedPublication, handoff, initialStamp, installedDefinition, prepare, state]);
+  }, [
+    active, closeMailbox, closePublications, consumedPublication, engine, grid, handoff, initialStamp,
+    installedDefinition, lodRun, pinch, prepare, pressureTarget, requestedRecovery, state,
+  ]);
 
   const runProjectionBurst = useCallback((probe: ProjectionProbe) => {
     const expireDelta = probe === 'expired-delta';

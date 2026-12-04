@@ -9,7 +9,7 @@ import { drawCanvasAppearance } from './sdk-appearance-playback.js';
 import { canvasNodeRaster } from './sdk-raster-plan.js';
 import { canvasLodLevel } from './sdk-render-lod.js';
 import { mapSelectionPoint, selectionControls, selectionSkewHandles, type SelectionAffine } from './sdk-selection-transform.js';
-import { overlapsView, queryViewIndex } from './sdk-view-index.js';
+import { queryViewIndex } from './sdk-view-index.js';
 import { type Node, type SdkDrawCounts, type SdkRenderFrame, type SdkScene } from './sdk-scene-types.js';
 import {
   applyBitmapMask, createSdkPaints, drawImageParts, drawShape, drawStroke, drawWithEffectsLayer,
@@ -532,37 +532,98 @@ export function drawSdkScene(
   const candidates = viewport && scene.viewIndex ? queryViewIndex(scene.viewIndex, viewport,
     editing?.preview ? [...movedIndices, editing.index] : movedIndices) : null;
   const total = candidates?.length ?? scene.nodes.length;
+  const staticBatches = scene.staticBatches;
+  let dirtyBatches: Record<number, true> | null = null;
+  let drawnBatches: Record<number, true> | null = null;
+  if (staticBatches?.length) {
+    drawnBatches = {};
+    if (movedIndices.length) {
+      dirtyBatches = {};
+      for (let i = 0; i < movedIndices.length; i += 1) {
+        const bid = scene.nodes[movedIndices[i]]?.batchId;
+        if (bid !== undefined) dirtyBatches[bid] = true;
+      }
+    }
+    if (editing !== undefined) {
+      const bid = scene.nodes[editing.index]?.batchId;
+      if (bid !== undefined) (dirtyBatches ??= {})[bid] = true;
+    }
+    if (cropping !== undefined) {
+      const bid = scene.nodes[cropping.index]?.batchId;
+      if (bid !== undefined) (dirtyBatches ??= {})[bid] = true;
+    }
+    if (selectingText !== undefined) {
+      const bid = scene.nodes[selectingText.layout.nodeIndex]?.batchId;
+      if (bid !== undefined) (dirtyBatches ??= {})[bid] = true;
+    }
+    if (appearance !== undefined || frame.raster !== undefined) {
+      dirtyBatches = {};
+      for (let b = 0; b < staticBatches.length; b += 1) dirtyBatches[b] = true;
+    }
+  }
+  const vLeft = viewport ? viewport[0] : 0;
+  const vTop = viewport ? viewport[1] : 0;
+  const vRight = viewport ? viewport[0] + viewport[2] : 0;
+  const vBottom = viewport ? viewport[1] + viewport[3] : 0;
+  const dxGlobal = delta[0];
+  const dyGlobal = delta[1];
   for (let offset = 0; offset < total; offset += 1) {
     const index = candidates ? candidates[offset] : offset;
     const node = scene.nodes[index];
     const paintNode = node as PreparedPaintNode;
     const preview = editing?.index === index ? editing.preview : undefined;
     if (!node.opacity) continue;
-    if (viewport && node.cullBounds && !preview && !(affine && moved[index])
-      && !overlapsView(node.cullBounds, viewport, moved[index] ? delta : [0, 0])) continue;
+    const isMoved = moved[index] === true;
+    if (viewport && node.cullBounds && !preview && !(affine && isMoved)) {
+      const cb = node.cullBounds;
+      const nx = cb[0] + (isMoved ? dxGlobal : 0);
+      const ny = cb[1] + (isMoved ? dyGlobal : 0);
+      if (nx + cb[2] < vLeft || nx > vRight || ny + cb[3] < vTop || ny > vBottom) continue;
+    }
     if (!transformBox && editing?.index !== index && cropping?.index !== index && selectingText?.layout.nodeIndex !== index
       && selectedElements?.[node.id] === true
       && !node.connection && node.opacity > 0 && node.worldBounds) selectedIndices.push(index);
     if (countRoutes && (node.connection || node.picture || node.imageParts || node.ports.length)) paintedNodes += 1;
 
-    const nextLayers = node.clipChain.length || paintNode.isolationChain?.length
-      ? mergeAncestorLayers(node.clipChain, paintNode.isolationChain)
-      : [];
-    let common = 0;
-    while (common < activeLayers.length && common < nextLayers.length
-      && activeLayers[common].index === nextLayers[common].index
-      && activeLayers[common].clip === nextLayers[common].clip
-      && activeLayers[common].isolate === nextLayers[common].isolate) {
-      common += 1;
+    if (node.clipChain.length === 0 && !paintNode.isolationChain?.length) {
+      if (activeLayers.length > 0) {
+        for (let exit = activeLayers.length - 1; exit >= 0; exit -= 1) {
+          popAncestorLayer(canvas, scene, activeLayers[exit], frame, ox, oy);
+        }
+        activeLayers = [];
+      }
+    } else {
+      const nextLayers = mergeAncestorLayers(node.clipChain, paintNode.isolationChain);
+      let common = 0;
+      while (common < activeLayers.length && common < nextLayers.length
+        && activeLayers[common].index === nextLayers[common].index
+        && activeLayers[common].clip === nextLayers[common].clip
+        && activeLayers[common].isolate === nextLayers[common].isolate) {
+        common += 1;
+      }
+      if (common !== activeLayers.length || common !== nextLayers.length) {
+        for (let exit = activeLayers.length - 1; exit >= common; exit -= 1) {
+          popAncestorLayer(canvas, scene, activeLayers[exit], frame, ox, oy);
+        }
+        for (let enter = common; enter < nextLayers.length; enter += 1) {
+          pushAncestorLayer(canvas, scene, nextLayers[enter], moved, delta, affine, ox, oy);
+        }
+        activeLayers = nextLayers;
+      }
     }
-    if (common !== activeLayers.length || common !== nextLayers.length) {
-      for (let exit = activeLayers.length - 1; exit >= common; exit -= 1) {
-        popAncestorLayer(canvas, scene, activeLayers[exit], frame, ox, oy);
+
+    if (staticBatches && node.batchId !== undefined && !dirtyBatches?.[node.batchId]) {
+      const batch = staticBatches[node.batchId];
+      if (batch) {
+        if (!drawnBatches![node.batchId]) {
+          drawnBatches![node.batchId] = true;
+          canvas.save();
+          canvas.translate(batch.origin[0] - ox, batch.origin[1] - oy);
+          canvas.drawPicture(batch.picture);
+          canvas.restore();
+        }
+        continue;
       }
-      for (let enter = common; enter < nextLayers.length; enter += 1) {
-        pushAncestorLayer(canvas, scene, nextLayers[enter], moved, delta, affine, ox, oy);
-      }
-      activeLayers = nextLayers;
     }
 
     if (node.connection) {
@@ -619,15 +680,20 @@ export function drawSdkScene(
       const placement = frame.raster && !preview && !lodPicture && !animated
         ? canvasNodeRaster(frame, node, index, frame.raster.camera, frame.raster.pixelRatio) : null;
       const raster = placement && frame.raster?.entries[placement.key];
-      const matrix = affine && moved[index] ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
-      const [a, b, c, d, x, y] = matrix;
-      const [tx, ty] = position([x, y], moved[index] && !affine, delta);
+      const matrix = affine && isMoved ? multiplyMatrix2D(affine.matrix, node.matrix) : node.matrix;
+      const a = matrix[0], b = matrix[1], c = matrix[2], d = matrix[3];
+      const tx = matrix[4] + (isMoved && !affine ? dxGlobal : 0) - ox;
+      const ty = matrix[5] + (isMoved && !affine ? dyGlobal : 0) - oy;
       const drawOpacity = paintNode.layerOpacity ?? node.opacity;
       const hasBlend = !!node.blend && node.blend !== 'normal';
       const bitmapMask = paintNode.shapeBitmapMask;
       const needsOuterLayer = hasBlend || !!bitmapMask;
       canvas.save();
-      canvas.concat([a, c, tx - ox, b, d, ty - oy, 0, 0, 1]);
+      if (a === 1 && b === 0 && c === 0 && d === 1) {
+        canvas.translate(tx, ty);
+      } else {
+        canvas.concat([a, c, tx, b, d, ty, 0, 0, 1]);
+      }
       if (needsOuterLayer) {
         blendPaint.setAlphaf(drawOpacity);
         blendPaint.setBlendMode(toSkiaBlendMode(node.blend));

@@ -4,6 +4,11 @@ import type { ImageRasterAdmission, LoadedImage } from './sdk-image-cache.js';
 
 type Encoded = string | Uint8Array;
 
+interface WorkerEncodedStore {
+  __canvexaEncodedImages?: Map<number, SkImage>;
+  __canvexaNextEncodedToken?: number;
+}
+
 function rasterBytes(image: SkImage): number {
   'worklet';
   const { width, height, colorType } = image.getImageInfo();
@@ -14,7 +19,7 @@ function rasterBytes(image: SkImage): number {
   return width * height * (wide ? 8 : 4);
 }
 
-function inspectEncodedImage(api: typeof Skia, bytes: Encoded, finish: (image: SkImage | null, rasterSize: number) => void) {
+function inspectEncodedImage(api: typeof Skia, bytes: Encoded, finish: (token: number, rasterSize: number) => void) {
   'worklet';
   let encoded: SkImage | null = null;
   let rasterSize = 0;
@@ -29,16 +34,46 @@ function inspectEncodedImage(api: typeof Skia, bytes: Encoded, finish: (image: S
   } catch {
     rasterSize = 0;
   }
-  if (!rasterSize) {
+  if (!encoded || !rasterSize) {
     encoded?.dispose();
-    encoded = null;
+    scheduleOnRN(finish, 0, 0);
+    return;
   }
-  scheduleOnRN(finish, encoded, rasterSize);
+  const host = globalThis as unknown as WorkerEncodedStore;
+  const store = (host.__canvexaEncodedImages ??= new Map<number, SkImage>());
+  const token = (host.__canvexaNextEncodedToken ?? 0) + 1;
+  host.__canvexaNextEncodedToken = token;
+  store.set(token, encoded);
+  scheduleOnRN(finish, token, rasterSize);
 }
 
-async function rasterizeEncodedImage(encoded: SkImage,
+function releaseEncodedImage(token: number) {
+  'worklet';
+  const host = globalThis as unknown as WorkerEncodedStore;
+  const store = host.__canvexaEncodedImages;
+  if (!store) return;
+  const encoded = store.get(token);
+  if (encoded) {
+    store.delete(token);
+    try {
+      encoded.dispose();
+    } catch {
+      // Ignore already-disposed encoded handle.
+    }
+  }
+}
+
+async function rasterizeEncodedImage(token: number,
   finish: (image: SkImage | null, bytes: number, elapsedMs: number) => void) {
   'worklet';
+  const host = globalThis as unknown as WorkerEncodedStore;
+  const store = host.__canvexaEncodedImages;
+  const encoded = store?.get(token) ?? null;
+  if (encoded) store!.delete(token);
+  if (!encoded) {
+    scheduleOnRN(finish, null, 0, 0);
+    return;
+  }
   const started = performance.now();
   let raster: SkImage | null = null;
   let bytes = 0;
@@ -48,27 +83,36 @@ async function rasterizeEncodedImage(encoded: SkImage,
   } catch {
     raster?.dispose();
     raster = null;
+  } finally {
+    try {
+      encoded.dispose();
+    } catch {
+      // Ignore already-disposed encoded handle.
+    }
   }
   scheduleOnRN(finish, raster, bytes, performance.now() - started);
 }
 
 /**
  * Inspect an encoded image on the supplied Worklet Runtime, then decode only after raster
- * admission. A string represents base64 data. The caller supplies the fetch and fallback policy.
+ * admission. Keeping the deferred encoded SkImage inside the decode runtime avoids extra
+ * cross-runtime JSI Shareable wrappers on every decoded image.
  */
 export async function decodeCanvasImage(runtime: WorkletRuntime, source: Encoded,
   admit: ImageRasterAdmission<SkImage>, signal?: AbortSignal): Promise<LoadedImage<SkImage> | null> {
   if (signal?.aborted) return null;
-  const { encoded, budget } = await new Promise<{ encoded: SkImage | null; budget: number }>((resolve) => {
-    scheduleOnRuntime(runtime, inspectEncodedImage, Skia, source, (encoded, budget) => resolve({ encoded, budget }));
+  const { token, budget } = await new Promise<{ token: number; budget: number }>((resolve) => {
+    scheduleOnRuntime(runtime, inspectEncodedImage, Skia, source, (token, budget) => resolve({ token, budget }));
   });
-  if (!encoded) return null;
+  if (!token || !budget) return null;
+  let consumed = false;
   try {
     if (signal?.aborted) return null;
     return await admit(budget, async () => {
       if (signal?.aborted) return null;
+      consumed = true;
       const { image, bytes, decodeMs } = await new Promise<{ image: SkImage | null; bytes: number; decodeMs: number }>((resolve) => {
-        scheduleOnRuntime(runtime, rasterizeEncodedImage, encoded, (image, bytes, decodeMs) => resolve({ image, bytes, decodeMs }));
+        scheduleOnRuntime(runtime, rasterizeEncodedImage, token, (image, bytes, decodeMs) => resolve({ image, bytes, decodeMs }));
       });
       if (signal?.aborted) {
         image?.dispose();
@@ -77,7 +121,8 @@ export async function decodeCanvasImage(runtime: WorkletRuntime, source: Encoded
       return image && { image, bytes, decodeMs, discard: () => image.dispose() };
     });
   } finally {
-    // MakeFromEncoded creates a deferred image. Its raster conversion owns a separate handle.
-    encoded.dispose();
+    if (!consumed) {
+      scheduleOnRuntime(runtime, releaseEncodedImage, token);
+    }
   }
 }

@@ -1,6 +1,7 @@
 import type { Point, Rect } from '@canvexa/core';
 
-const cellSize = 128;
+export const VIEW_INDEX_CELL_SIZE = 128;
+const cellSize = VIEW_INDEX_CELL_SIZE;
 const maxCells = 128;
 
 export interface ViewIndex {
@@ -8,6 +9,16 @@ export interface ViewIndex {
   readonly always: readonly number[];
   readonly all: readonly number[];
 }
+
+interface CachedViewQuery {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly result: readonly number[];
+}
+
+type MutableViewIndex = ViewIndex & { _q?: CachedViewQuery };
 
 type Entry = { readonly index: number; readonly bounds: Rect | null };
 
@@ -35,17 +46,33 @@ export function buildViewIndex(entries: readonly Entry[]): ViewIndex {
 
 export function queryViewIndex(index: ViewIndex, view: Rect, moved: readonly number[]): readonly number[] {
   'worklet';
-  const [left, top, right, bottom] = cellRange(view);
+  const left = Math.floor(view[0] / cellSize);
+  const top = Math.floor(view[1] / cellSize);
+  const right = Math.floor((view[0] + view[2]) / cellSize);
+  const bottom = Math.floor((view[1] + view[3]) / cellSize);
   if ((right - left + 1) * (bottom - top + 1) > maxCells) return index.all;
+  const mutable = index as MutableViewIndex;
+  if (moved.length === 0) {
+    const cached = mutable._q;
+    if (cached && cached.left === left && cached.top === top && cached.right === right && cached.bottom === bottom) {
+      return cached.result;
+    }
+  }
   const candidates = new Set(index.always);
-  for (const item of moved) candidates.add(item);
+  for (let i = 0; i < moved.length; i += 1) candidates.add(moved[i]);
   for (let x = left; x <= right; x += 1) {
     for (let y = top; y <= bottom; y += 1) {
       const cell = index.cells[x + ',' + y];
-      if (cell) for (const item of cell) candidates.add(item);
+      if (cell) {
+        for (let i = 0; i < cell.length; i += 1) candidates.add(cell[i]);
+      }
     }
   }
-  return [...candidates].sort((a, b) => a - b);
+  const result = [...candidates].sort((a, b) => a - b);
+  if (moved.length === 0 && Object.isExtensible(index)) {
+    mutable._q = { left, top, right, bottom, result };
+  }
+  return result;
 }
 
 export function overlapsView([x, y, width, height]: Rect, [left, top, w, h]: Rect, [dx, dy]: Point): boolean {

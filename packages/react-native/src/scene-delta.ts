@@ -142,9 +142,28 @@ export function applyCanvasSceneDelta(active: SdkScene, delta: CanvasSceneDelta)
     || delta.stamp.sceneRevision <= delta.base.sceneRevision || delta.stamp.documentRevision < delta.base.documentRevision
     || active.nodes.length !== delta.nodeCount || !active.viewIndex) return null;
   const nodes = active.nodes.slice();
-  for (const [index, node] of delta.nodes) {
+  let staticBatches = active.staticBatches;
+  let batchesCopied = false;
+  for (let i = 0; i < delta.nodes.length; i += 1) {
+    const [index, node] = delta.nodes[i];
     if (nodes[index]?.id !== node.id) return null;
-    nodes[index] = node;
+    const oldBatchId = nodes[index].batchId;
+    if (oldBatchId !== undefined && staticBatches && staticBatches[oldBatchId] !== null) {
+      if (!batchesCopied) {
+        staticBatches = staticBatches.slice();
+        batchesCopied = true;
+      }
+      (staticBatches as (typeof staticBatches[number])[])[oldBatchId] = null;
+    }
+    const newBatchId = node.batchId;
+    if (newBatchId !== undefined && staticBatches && staticBatches[newBatchId] !== null) {
+      if (!batchesCopied) {
+        staticBatches = staticBatches.slice();
+        batchesCopied = true;
+      }
+      (staticBatches as (typeof staticBatches[number])[])[newBatchId] = null;
+    }
+    nodes[index] = node.batchId === undefined ? node : { ...node, batchId: undefined };
   }
   const cells = { ...active.viewIndex.cells };
   for (const [key, entries] of delta.cells) {
@@ -152,6 +171,7 @@ export function applyCanvasSceneDelta(active: SdkScene, delta: CanvasSceneDelta)
     else delete cells[key];
   }
   return { ...active, stamp: delta.stamp, nodes, viewIndex: { ...active.viewIndex, cells },
+    ...(staticBatches ? { staticBatches } : {}),
     reconnectPorts: delta.reconnectPorts, hasVisualRegions: delta.hasVisualRegions, lodNodes: delta.lodNodes,
     rasterNodes: delta.rasterNodes, imageNodes: delta.imageNodes };
 }

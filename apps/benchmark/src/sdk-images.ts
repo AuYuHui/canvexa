@@ -2,8 +2,8 @@ import type { AssetRecord, CanvasDocument, CanvasEngine } from '@canvexa/core';
 import { fetch } from 'expo/fetch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSharedValue } from 'react-native-reanimated';
-import type { SkImage } from 'react-native-skia';
-import { createWorkletRuntime } from 'react-native-worklets';
+import { Skia, type SkImage } from 'react-native-skia';
+import { createWorkletRuntime, scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { decodeCanvasImage, type CanvasImageDemand } from '@canvexa/react-native';
 import { packagedImageSource } from './sdk-transfer';
 
@@ -139,6 +139,15 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
   const pinImages = useCallback((requests: readonly ImageRequest[]) => cache.current?.pin(requests) ?? null, []);
   useEffect(() => {
     let mounted = true;
+    let pendingSnapshot: ImageSnapshot<SkImage> | null = null;
+    let publishTimer: ReturnType<typeof setTimeout> | null = null;
+    const flushSnapshot = (snapshot: ImageSnapshot<SkImage>) => {
+      if (!mounted) return;
+      atlas.set(snapshot);
+      const keys = Object.keys(snapshot.images);
+      const originals = keys.filter(isOriginalImageKey).length;
+      setStatus({ ready: keys.length - originals, originals, pending: snapshot.pending, failed: snapshot.failed, prefetch: snapshot.prefetch ?? emptyPrefetch });
+    };
     const store = new ImageCache<SkImage>(async (asset, signal, admit, admitEncoded, priority): Promise<LoadedImage<SkImage>> => {
       const candidates = priority === 'prefetch' ? (asset.thumbnailUri ? [asset.thumbnailUri] : [])
         : [...new Set(asset.thumbnailUri ? [asset.thumbnailUri, asset.uri] : [asset.uri])];
@@ -164,17 +173,63 @@ export function useSdkImages(engine: CanvasEngine, document: CanvasDocument, til
       throw new Error('Image data is unavailable');
     }, (snapshot) => {
       if (!mounted) return;
-      atlas.set(snapshot);
-      const keys = Object.keys(snapshot.images);
-      const originals = keys.filter(isOriginalImageKey).length;
-      setStatus({ ready: keys.length - originals, originals, pending: snapshot.pending, failed: snapshot.failed, prefetch: snapshot.prefetch ?? emptyPrefetch });
+      // Coalesce burst decode completions so large image loads (e.g. B03 100 images) do not
+      // serialize O(N^2) intermediate Shareable SkImage atlases across runtimes.
+      if (snapshot.pending === 0) {
+        if (publishTimer !== null) {
+          clearTimeout(publishTimer);
+          publishTimer = null;
+        }
+        pendingSnapshot = null;
+        flushSnapshot(snapshot);
+        return;
+      }
+      pendingSnapshot = snapshot;
+      if (publishTimer === null) {
+        publishTimer = setTimeout(() => {
+          publishTimer = null;
+          const next = pendingSnapshot;
+          pendingSnapshot = null;
+          if (next) flushSnapshot(next);
+        }, 32);
+      }
     }, { ...IMAGE_CACHE_LIMITS, bytes: bytes ?? IMAGE_CACHE_LIMITS.bytes, encodedBytes }, ledger);
     cache.current = store;
     return () => {
       mounted = false;
+      pendingSnapshot = null;
+      if (publishTimer !== null) {
+        clearTimeout(publishTimer);
+        publishTimer = null;
+      }
+      cache.current = null;
       store.sync([]);
       atlas.set(empty);
-      cache.current = null;
+      let disposed = false;
+      const disposeStore = () => {
+        if (disposed) return;
+        disposed = true;
+        store.dispose();
+        if (typeof scheduleOnUI === 'function') {
+          scheduleOnUI(() => {
+            'worklet';
+            try {
+              if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+            } catch {
+              // Ignore when GPU is unavailable.
+            }
+          });
+        }
+      };
+      if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
+        scheduleOnUI(() => {
+          'worklet';
+          atlas.set(empty);
+          scheduleOnRN(disposeStore);
+        });
+      } else {
+        disposeStore();
+      }
     };
   }, [atlas, tile, bytes, encodedBytes, ledger]);
   useEffect(sync, [document, bytes, encodedBytes, sync, tile]);

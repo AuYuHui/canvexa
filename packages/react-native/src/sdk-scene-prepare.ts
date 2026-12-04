@@ -10,9 +10,12 @@ import { hasDistinctThumbnail, imageKey, originalImageKey } from './sdk-image-ca
 import { paintCanvasParagraph } from './sdk-paragraph.js';
 import { type CanvasAppearanceProgram } from './sdk-appearance-playback.js';
 import { prepareCanvasRasterSource } from './sdk-raster-source.js';
-import { buildViewIndex } from './sdk-view-index.js';
+import { buildViewIndex, VIEW_INDEX_CELL_SIZE, type ViewIndex } from './sdk-view-index.js';
 import { createCanvasShapeShader } from './shader-effect.js';
-import { type CanvasSceneOptions, type CanvasSceneSource, type ImagePart, type SdkPreparationCache, type SdkScene } from './sdk-scene-types.js';
+import {
+  type CanvasSceneOptions, type CanvasSceneSource, type ImagePart, type SdkPreparationCache,
+  type SdkScene, type StaticCellBatch,
+} from './sdk-scene-types.js';
 import {
   drawShape, drawStroke, getPreviewShader, prepareClip, prepareShapePath, prepareStroke,
   type PreparedBitmapMask, type PreparedContainerLayer, type PreparedPaintNode,
@@ -54,6 +57,9 @@ export function collectOwnedSceneHandles(scene: SdkScene): Set<DisposableHandle>
       if (part.kind === 'picture') add(part.picture);
       else add(part.clip);
     }
+  }
+  for (const batch of scene.staticBatches ?? []) {
+    if (batch) add(batch.picture);
   }
   return handles;
 }
@@ -252,6 +258,109 @@ function prepareElementParts(
   }
   flush();
   return parts;
+}
+
+function buildStaticCellBatches(nodes: PreparedPaintNode[], viewIndex: ViewIndex): StaticCellBatch[] | undefined {
+  if (typeof Skia.PictureRecorder !== 'function') return undefined;
+  const batches: StaticCellBatch[] = [];
+  const always = viewIndex.always;
+  for (const key of Object.keys(viewIndex.cells)) {
+    const members = viewIndex.cells[key];
+    if (members.length < 4) continue;
+    const sep = key.indexOf(',');
+    if (sep < 0) continue;
+    const cx = Number(key.slice(0, sep));
+    const cy = Number(key.slice(sep + 1));
+    const cellLeft = cx * VIEW_INDEX_CELL_SIZE;
+    const cellTop = cy * VIEW_INDEX_CELL_SIZE;
+    const eligible: number[] = [];
+    let firstEligiblePos = -1;
+    let lastEligiblePos = -1;
+    let contiguous = true;
+    for (let pos = 0; pos < members.length; pos += 1) {
+      const nodeIndex = members[pos];
+      const node = nodes[nodeIndex];
+      const cb = node.cullBounds;
+      const isStaticLeaf = cb !== null
+        && node.picture !== null
+        && !node.imageParts
+        && !node.connection
+        && node.ports.length === 0
+        && !node.clip
+        && node.clipChain.length === 0
+        && !node.isolationChain?.length
+        && !node.lod
+        && !node.rasterSource
+        && (!node.blend || node.blend === 'normal')
+        && !node.shapeBitmapMask
+        && node.opacity > 0
+        && Math.floor(cb[0] / VIEW_INDEX_CELL_SIZE) === cx
+        && Math.floor((cb[0] + cb[2]) / VIEW_INDEX_CELL_SIZE) === cx
+        && Math.floor(cb[1] / VIEW_INDEX_CELL_SIZE) === cy
+        && Math.floor((cb[1] + cb[3]) / VIEW_INDEX_CELL_SIZE) === cy;
+      if (isStaticLeaf) {
+        if (firstEligiblePos === -1) firstEligiblePos = pos;
+        else if (pos !== lastEligiblePos + 1) {
+          contiguous = false;
+          break;
+        }
+        lastEligiblePos = pos;
+        eligible.push(nodeIndex);
+      }
+    }
+    if (!contiguous || eligible.length < 4) continue;
+    const minIdx = eligible[0];
+    const maxIdx = eligible[eligible.length - 1];
+    let interleaved = false;
+    for (let i = 0; i < always.length; i += 1) {
+      const idx = always[i];
+      if (idx > minIdx && idx < maxIdx) {
+        interleaved = true;
+        break;
+      }
+    }
+    if (interleaved) continue;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < eligible.length; i += 1) {
+      const cb = nodes[eligible[i]].cullBounds!;
+      if (cb[0] < minX) minX = cb[0];
+      if (cb[1] < minY) minY = cb[1];
+      if (cb[0] + cb[2] > maxX) maxX = cb[0] + cb[2];
+      if (cb[1] + cb[3] > maxY) maxY = cb[1] + cb[3];
+    }
+    const recorder = Skia.PictureRecorder();
+    let picture: SkPicture | null = null;
+    try {
+      const canvas = recorder.beginRecording(Skia.XYWHRect(minX - cellLeft, minY - cellTop, maxX - minX, maxY - minY));
+      for (let i = 0; i < eligible.length; i += 1) {
+        const node = nodes[eligible[i]];
+        const [a, b, c, d, x, y] = node.matrix;
+        canvas.save();
+        if (a === 1 && b === 0 && c === 0 && d === 1) {
+          canvas.translate(x - cellLeft, y - cellTop);
+        } else {
+          canvas.concat([a, c, x - cellLeft, b, d, y - cellTop, 0, 0, 1]);
+        }
+        canvas.drawPicture(node.picture!);
+        canvas.restore();
+      }
+      picture = recorder.finishRecordingAsPicture();
+    } finally {
+      recorder.dispose();
+    }
+    if (!picture) continue;
+    const batchId = batches.length;
+    batches.push({
+      origin: [cellLeft, cellTop],
+      bounds: [minX, minY, maxX - minX, maxY - minY],
+      picture,
+      nodeIndices: eligible,
+    });
+    for (let i = 0; i < eligible.length; i += 1) {
+      nodes[eligible[i]] = { ...nodes[eligible[i]], batchId };
+    }
+  }
+  return batches.length ? batches : undefined;
 }
 
 export function prepareCanvasScene(
@@ -501,6 +610,7 @@ export function prepareCanvasScene(
   }).sort((a, b) => a.anchor.position[0] - b.anchor.position[0]) : [];
   const viewIndex = indexViewport ? buildViewIndex(nodes.flatMap((node, index) =>
     node.picture || node.imageParts || node.connection || node.ports.length ? [{ index, bounds: node.cullBounds }] : [])) : undefined;
+  const staticBatches = viewIndex ? buildStaticCellBatches(nodes, viewIndex) : undefined;
   if (cache) {
     cache.pictures = pictures;
     cache.strokes = strokes;
@@ -520,6 +630,8 @@ export function prepareCanvasScene(
     ...(lodNodes.length ? { lodNodes } : {}),
     ...(rasterNodes.length ? { rasterNodes } : {}),
     ...(imageNodes.length ? { imageNodes } : {}),
-    ...(viewIndex ? { viewIndex } : {}), ...(animatedImages.length ? { animatedImages } : {}),
+    ...(viewIndex ? { viewIndex } : {}),
+    ...(staticBatches ? { staticBatches } : {}),
+    ...(animatedImages.length ? { animatedImages } : {}),
     ...(scene.runtimeHits ? { runtimeHits: scene.runtimeHits } : {}) };
 }

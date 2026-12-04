@@ -206,6 +206,8 @@ vi.mock('react-native-skia', () => ({
         drawRect: () => recordedOps.push('rect'),
         drawLine: () => recordedOps.push('line'),
         drawPath: () => recordedOps.push('path'),
+        drawPicture: () => recordedOps.push('picture'),
+        concat: () => {},
       };
       return {
         beginRecording: () => recCanvas,
@@ -276,7 +278,9 @@ function createMockCanvas() {
       },
       restore: () => { depth -= 1; ops.push({ op: 'restore' }); },
       concat: (matrix: readonly number[]) => { ops.push({ op: 'concat', matrix }); },
-      translate: () => { ops.push({ op: 'translate' }); },
+      translate: (x?: number, y?: number) => {
+        ops.push({ op: 'translate', ...(x !== undefined && y !== undefined ? { matrix: [1, 0, x, 0, 1, y, 0, 0, 1] } : {}) });
+      },
       clipPath: () => { ops.push({ op: 'clipPath' }); },
       clipRect: (bounds: unknown) => { ops.push({ op: 'clipRect', bounds }); },
       drawPicture: () => { ops.push({ op: 'drawPicture' }); },
@@ -500,8 +504,8 @@ describe('Skia V3 P1 Paint: BlendMode mapping, bitmap masks, group isolation & e
     expect(mock.ops.some((o) => o.op === 'drawImageRect' && o.imageId === 'card-mask-img')).toBe(true);
     // Container bitmap mask applied before closing group layer.
     expect(mock.ops.some((o) => o.op === 'drawImageRect' && o.imageId === 'grp-mask-img')).toBe(true);
-    // Floating origin relocated child-1 matrix to small coordinates [20, 15] instead of ±1,000,000.
-    expect(mock.ops.some((o) => o.op === 'concat' && o.matrix?.[2] === 20 && o.matrix?.[5] === 15)).toBe(true);
+    // Floating origin relocated child-1 transform to small coordinates [20, 15] instead of ±1,000,000.
+    expect(mock.ops.some((o) => (o.op === 'translate' || o.op === 'concat') && o.matrix?.[2] === 20 && o.matrix?.[5] === 15)).toBe(true);
 
     // Dispose scene & shared paints -> ZERO leaked Skia objects!
     for (const paint of Object.values(paints)) paint.dispose();

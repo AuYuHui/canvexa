@@ -17,7 +17,7 @@
 |---|---|---|
 | iPhone 18 Pro Max 模拟器 · iOS 27.0 | Stage 1–4 全量 P0/P1 Release 模拟器回归、四阶段 Graphite 恢复、20 轮总账零泄漏探针、P1 遮罩/组隔离/PNG `568×440`、`±1,000,000` Floating Origin、独立 Consumer `.tgz` Expo 打包 | 真机呈现因果延迟、物理 IME / Apple Pencil / VoiceOver、30 min `phys_footprint` 长稳、B10 5× 硬件冷启 |
 | SDK 58 ARM64 模拟器 · Android API 36 | Stage 1–4 全量 P0/P1 Release 模拟器回归（模拟器声明 Vulkan 1.3）、四阶段 Graphite 恢复、20 轮总账零泄漏探针、P1 遮罩/组隔离/PNG `568×440`、`±1,000,000` Floating Origin、独立 Consumer `.tgz` Expo 打包 | 真机 FrameTimeline 因果呈现、修复后 30 min E12 PSS / `heapprofd` 重测（关闭历史 `FAIL`）、物理 IME / TalkBack、B10 5× 硬件冷启 |
-| iOS 支持域 | Metal，目标从 iOS 16.4 起 | 支持边界机型、60 Hz / 120 Hz 真机档位与真实驱动异常 |
-| Android 支持域 | Vulkan 1.1 或以上，APK manifest 声明 API 26 起 | 支持边界机型、60 Hz / 90/120 Hz、驱动 `gpu.lost` 及不同 GPU |
+| iOS 支持域 | Metal，目标从 iOS 16.4 起；2026-12-04 已在 iPhone 18 Pro（iOS 27.2.1）真机实测通过 B01/B02/B06 120 Hz（`p95 = 8.339–8.341 ms`）、B05 `0.146 dp` 原位交接、B10 5× 冷启及独立 `.tgz` Consumer | 支持边界机型、60 Hz 档位、物理 IME/VoiceOver 与 30 min `phys_footprint` 长稳 |
+| Android 支持域 | Vulkan 1.1 或以上（API 26 起）；2026-12-04 已在 Redmi `23049RAD8C`（Android 15 / API 35 / Adreno 725）真机通过四阶段恢复、20 轮总账零泄漏、P1 遮罩/PNG `568×440`、Floating Origin `±1M @ 32×` 及 B02/B03 4 轮暖态 PSS 收敛（`< 32 MiB`） | 支持边界机型、30 min E12 重测、独立 Consumer 真机安装复验、真实驱动 `gpu.lost` 与物理 IME/TalkBack |
 
 构建过程及 Android 按进程传入 HTTP 代理的方法见 [M0 复现步骤](wp/WP01/P0/reproduction.md)。当前设备与真机验证见 [M0 验收记录](wp/WP01/P0/acceptance.md) 与 [架构收敛与生产强化](releases/architecture-hardening.md)。

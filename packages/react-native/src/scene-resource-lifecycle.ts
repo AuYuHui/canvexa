@@ -1,5 +1,6 @@
 import { CanvasResourceLedger, type CanvasResourceHolder, type CanvasResourceKind, type CanvasResourceLease } from './resource-ledger.js';
 import type { CanvasSceneSnapshotTransfer } from './scene-snapshot-transfer.js';
+import type { PreparedPaintNode } from './sdk-scene-paint.js';
 import type { SdkScene } from './sdk-scene-types.js';
 
 interface DisposableHandle {
@@ -94,8 +95,10 @@ export class SceneResourceLifecycle {
       links.push({ lease, disposable });
     };
     for (const node of scene.nodes) {
+      const paintNode = node as PreparedPaintNode;
       retain(node.picture, 'picture', true);
       retain(node.clip?.path, 'path', true);
+      retain(paintNode.containerLayer?.vectorMask?.path, 'path', true);
       retain(node.connection?.preparedPath, 'path', true);
       retain(node.connection?.labelPicture, 'picture', true);
       for (const variant of node.lod ?? []) retain(variant.picture, 'picture', true);
@@ -109,6 +112,9 @@ export class SceneResourceLifecycle {
       }
     }
     for (const program of scene.uiHitPrograms ?? []) retain(program, 'worklet-capture', false);
+    for (const batch of scene.staticBatches ?? []) {
+      if (batch) retain(batch.picture, 'picture', true);
+    }
     return links;
   }
 

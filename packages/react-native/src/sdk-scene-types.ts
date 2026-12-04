@@ -56,6 +56,7 @@ export interface Node {
   readonly blend?: ShapeEffects['blend'];
   readonly clip: { readonly bounds: Rect; readonly worldBounds: Rect; readonly path: SkPath; readonly shape?: ShapeMask } | null;
   readonly picture: SkPicture | null;
+  readonly batchId?: number;
   readonly lod?: readonly (CanvasLodThresholds & { readonly picture: SkPicture })[];
   readonly rasterSource?: CanvasRasterSource;
   readonly imageParts: readonly ImagePart[] | null;
@@ -81,6 +82,13 @@ export type ImagePart = { readonly kind: 'picture'; readonly picture: SkPicture 
   readonly crop?: Rect; readonly placeholder: SkColor;
 };
 
+export interface StaticCellBatch {
+  readonly origin: Point;
+  readonly bounds: Rect;
+  readonly picture: SkPicture;
+  readonly nodeIndices: readonly number[];
+}
+
 export interface SdkScene {
   readonly stamp: SceneStamp;
   readonly nodes: readonly Node[];
@@ -90,6 +98,7 @@ export interface SdkScene {
   readonly rasterNodes?: readonly number[];
   readonly imageNodes?: readonly number[];
   readonly viewIndex?: ViewIndex;
+  readonly staticBatches?: readonly (StaticCellBatch | null)[];
   readonly animatedImages?: readonly { readonly index: number; readonly source: AnimatedImageSource }[];
   readonly runtimeHits?: readonly RuntimeHitDescriptor[];
   readonly uiHitPrograms?: readonly UiHitProgram[];
