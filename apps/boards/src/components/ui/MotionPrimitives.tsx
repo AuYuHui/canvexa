@@ -6,10 +6,13 @@ import {
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
+import { FREEFORM_MOTION_TOKENS } from './motion-tokens';
 import { glassPanelStyle, glassPillStyle, useBoardLayout, type BoardsTheme } from './theme';
 
 const SPRING_SNAPPY = { damping: 18, stiffness: 320, mass: 0.75 };
 const SPRING_BOUNCE = { damping: 12, stiffness: 280, mass: 0.7 };
+const POPOVER_OPEN_SPRING = FREEFORM_MOTION_TOKENS.popover.openSpring;
+const POPOVER_DISMISS_EASING = Easing.bezier(...FREEFORM_MOTION_TOKENS.popover.dismiss.easing);
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface AnimatedPillButtonProps {
@@ -190,24 +193,39 @@ export function AdaptiveSheet({
   const layout = useBoardLayout();
   const reducedMotion = useReducedMotion();
   const progress = useSharedValue(0);
+  const opacity = useSharedValue(0);
 
   useEffect(() => {
     if (!visible) {
-      progress.set(0);
+      if (reducedMotion) {
+        progress.set(0);
+        opacity.set(0);
+      } else {
+        progress.set(withTiming(0, {
+          duration: FREEFORM_MOTION_TOKENS.popover.dismiss.durationMs,
+          easing: POPOVER_DISMISS_EASING,
+        }));
+        opacity.set(withTiming(0, {
+          duration: FREEFORM_MOTION_TOKENS.popover.dismiss.durationMs,
+          easing: POPOVER_DISMISS_EASING,
+        }));
+      }
       return;
     }
     if (reducedMotion) {
       progress.set(1);
+      opacity.set(1);
       return;
     }
-    progress.set(withSpring(1, SPRING_SNAPPY));
-  }, [progress, reducedMotion, visible]);
+    progress.set(withSpring(1, POPOVER_OPEN_SPRING));
+    opacity.set(withTiming(1, { duration: FREEFORM_MOTION_TOKENS.popover.openOpacityDurationMs }));
+  }, [opacity, progress, reducedMotion, visible]);
 
   const panelAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: progress.get(),
+    opacity: opacity.get(),
     transform: layout.isRegular
-      ? [{ scale: 0.94 + progress.get() * 0.06 }]
-      : [{ translateY: (1 - progress.get()) * 36 }],
+      ? [{ scale: FREEFORM_MOTION_TOKENS.popover.openFromScale + progress.get() * (1 - FREEFORM_MOTION_TOKENS.popover.openFromScale) }]
+      : [{ translateY: (1 - progress.get()) * 32 }],
   }));
 
   if (!visible) return null;
@@ -263,14 +281,23 @@ export interface UndoToastProps {
   readonly message: string | null;
   readonly theme: BoardsTheme;
   readonly onUndo?: () => void;
+  readonly actionLabel?: string;
+  readonly onAction?: () => void;
   readonly topOffset?: number;
 }
 
 /** Lightweight top floating status/undo toast pill. Unmounts cleanly when hidden to avoid Android elevation artifacts. */
-export function UndoToast({ message, theme, onUndo, topOffset = 72 }: UndoToastProps) {
+export function UndoToast({ message, theme, onUndo, actionLabel, onAction, topOffset = 72 }: UndoToastProps) {
   if (!message) return null;
   return (
-    <UndoToastPill message={message} theme={theme} onUndo={onUndo} topOffset={topOffset} />
+    <UndoToastPill
+      message={message}
+      theme={theme}
+      onUndo={onUndo}
+      actionLabel={actionLabel}
+      onAction={onAction}
+      topOffset={topOffset}
+    />
   );
 }
 
@@ -278,11 +305,15 @@ function UndoToastPill({
   message,
   theme,
   onUndo,
+  actionLabel,
+  onAction,
   topOffset,
 }: {
   readonly message: string;
   readonly theme: BoardsTheme;
   readonly onUndo?: () => void;
+  readonly actionLabel?: string;
+  readonly onAction?: () => void;
   readonly topOffset: number;
 }) {
   const reducedMotion = useReducedMotion();
@@ -293,20 +324,35 @@ function UndoToastPill({
       progress.set(1);
       return;
     }
-    progress.set(withTiming(1, { duration: 170, easing: Easing.out(Easing.cubic) }));
+    progress.set(withTiming(1, {
+      duration: FREEFORM_MOTION_TOKENS.floatingBar.appear.durationMs,
+      easing: Easing.bezier(...FREEFORM_MOTION_TOKENS.floatingBar.appear.easing),
+    }));
   }, [progress, reducedMotion]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
-    transform: [{ translateY: (1 - progress.get()) * -10 }],
+    transform: [{ translateY: (1 - progress.get()) * -8 }],
   }));
 
   return (
     <Animated.View pointerEvents="box-none" style={[styles.toastAnchor, { top: topOffset }, animatedStyle]}>
-      <View style={[glassPillStyle(theme), styles.toastPill]}>
+      <View style={[glassPillStyle(theme), styles.toastPill]} testID="board-toast-pill">
         <Text style={[styles.toastText, { color: theme.textPrimary }]} numberOfLines={1}>
           {message}
         </Text>
+        {actionLabel && onAction ? (
+          <Pressable
+            onPress={onAction}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            testID="board-toast-action"
+            style={[styles.toastActionChip, { backgroundColor: theme.accentSoft }]}
+          >
+            <Text style={[styles.toastUndo, { color: theme.accent }]}>{actionLabel}</Text>
+          </Pressable>
+        ) : null}
         {onUndo ? (
           <Pressable onPress={onUndo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Undo">
             <Text style={[styles.toastUndo, { color: theme.accent }]}>Undo</Text>
@@ -391,5 +437,10 @@ const styles = StyleSheet.create({
   toastUndo: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  toastActionChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
 });

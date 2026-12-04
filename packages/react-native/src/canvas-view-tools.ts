@@ -20,6 +20,14 @@ export const DEFAULT_PEN_STYLE: CanvasPenStyle = Object.freeze({
   pressure: false,
 });
 
+export type CanvasCameraTransitionPreset = 'zoom-step' | 'scene-flight';
+
+export const CAMERA_ZOOM_STEP_MS = 195;
+export const CAMERA_SCENE_FLIGHT_MS = 580;
+export const CAMERA_SCENE_FLIGHT_STIFFNESS = 178;
+export const CAMERA_SCENE_FLIGHT_DAMPING = 27.2;
+const CAMERA_SCENE_FLIGHT_OMEGA = Math.sqrt(CAMERA_SCENE_FLIGHT_STIFFNESS);
+
 export type CanvasCameraMotion =
   | ({ readonly kind: 'inertia'; readonly startedAt: number } & CameraInertia)
   | {
@@ -28,6 +36,7 @@ export type CanvasCameraMotion =
     readonly durationMs: number;
     readonly from: CameraPose;
     readonly to: CameraPose;
+    readonly preset?: CanvasCameraTransitionPreset;
   };
 
 function easeInOutCubic(t: number): number {
@@ -36,6 +45,63 @@ function easeInOutCubic(t: number): number {
   return clamped < 0.5
     ? 4 * clamped * clamped * clamped
     : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+}
+
+export function cubicBezierEase(t: number, x1: number, y1: number, x2: number, y2: number): number {
+  'worklet';
+  const u = Math.max(0, Math.min(1, t));
+  if (u === 0 || u === 1) return u;
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  let s = u;
+  for (let i = 0; i < 5; i += 1) {
+    const x = ((ax * s + bx) * s + cx) * s - u;
+    const dx = (3 * ax * s + 2 * bx) * s + cx;
+    if (Math.abs(x) < 1e-5 || Math.abs(dx) < 1e-6) break;
+    s = Math.max(0, Math.min(1, s - x / dx));
+  }
+  return ((ay * s + by) * s + cy) * s;
+}
+
+export function criticallyDampedSpringProgress(elapsedMs: number, durationMs: number): number {
+  'worklet';
+  if (elapsedMs <= 0) return 0;
+  if (elapsedMs >= durationMs) return 1;
+  const wt = CAMERA_SCENE_FLIGHT_OMEGA * (elapsedMs / 1000);
+  const endWt = CAMERA_SCENE_FLIGHT_OMEGA * (durationMs / 1000);
+  const raw = 1 - (1 + wt) * Math.exp(-wt);
+  const endRaw = 1 - (1 + endWt) * Math.exp(-endWt);
+  return endRaw > 1e-6 ? Math.min(1, raw / endRaw) : 1;
+}
+
+export function createCameraTransitionMotion(
+  from: CameraPose,
+  to: CameraPose,
+  viewport: Point,
+  startedAt = -1,
+): Extract<CanvasCameraMotion, { readonly kind: 'transition' }> {
+  'worklet';
+  const vw = Math.max(1, viewport[0]);
+  const vh = Math.max(1, viewport[1]);
+  const fromCx = (vw * 0.5 - from.x) / Math.max(1e-6, from.zoom);
+  const fromCy = (vh * 0.5 - from.y) / Math.max(1e-6, from.zoom);
+  const toCx = (vw * 0.5 - to.x) / Math.max(1e-6, to.zoom);
+  const toCy = (vh * 0.5 - to.y) / Math.max(1e-6, to.zoom);
+  const centerShiftScreen = Math.hypot(toCx - fromCx, toCy - fromCy) * Math.min(from.zoom, to.zoom);
+  const zoomChanged = Math.abs(to.zoom - from.zoom) > 1e-4;
+  const isZoomStep = zoomChanged && centerShiftScreen <= 16;
+  return {
+    kind: 'transition',
+    startedAt,
+    durationMs: isZoomStep ? CAMERA_ZOOM_STEP_MS : CAMERA_SCENE_FLIGHT_MS,
+    from,
+    to,
+    preset: isZoomStep ? 'zoom-step' : 'scene-flight',
+  };
 }
 
 export function stepCameraMotion(
@@ -50,7 +116,13 @@ export function stepCameraMotion(
     return { pose: sampleCameraInertia(motion, elapsed, viewport), done };
   }
   const done = elapsed >= motion.durationMs;
-  const progress = done ? 1 : easeInOutCubic(elapsed / motion.durationMs);
+  const progress = done
+    ? 1
+    : motion.preset === 'zoom-step'
+      ? cubicBezierEase(elapsed / motion.durationMs, 0.37, 0.0, 0.63, 1.0)
+      : motion.preset === 'scene-flight'
+        ? criticallyDampedSpringProgress(elapsed, motion.durationMs)
+        : easeInOutCubic(elapsed / motion.durationMs);
   return { pose: interpolateCamera(motion.from, motion.to, progress, viewport), done };
 }
 

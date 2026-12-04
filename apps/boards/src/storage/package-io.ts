@@ -162,6 +162,10 @@ export function buildTboardEnvelope(
   canvasPackage: string,
   exportedAt: number,
 ): string {
+  const portableScenes = meta.scenes.map((scene) => {
+    const { thumbnailUri: _localThumb, ...rest } = scene;
+    return rest;
+  });
   const envelope: TboardPackageEnvelope = {
     format: TBOARD_PACKAGE_FORMAT,
     version: TBOARD_PACKAGE_VERSION,
@@ -171,7 +175,7 @@ export function buildTboardEnvelope(
       backgroundPreset: meta.backgroundPreset,
       gridVariant: meta.gridVariant,
       snapEnabled: meta.snapEnabled,
-      scenes: meta.scenes,
+      scenes: portableScenes,
     },
     canvasPackage,
   };

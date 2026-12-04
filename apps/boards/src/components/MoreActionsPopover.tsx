@@ -16,6 +16,8 @@ export interface MoreActionsPopoverProps {
   readonly anyLocked: boolean;
   readonly editActionLabel?: string;
   readonly showChangeShape?: boolean;
+  readonly showResetRotation?: boolean;
+  readonly rotationDegrees?: number;
   readonly onCopyStyle: () => void;
   readonly onPasteStyle: () => void;
   readonly onSaveInsertStyle: () => void;
@@ -23,6 +25,7 @@ export interface MoreActionsPopoverProps {
   readonly onToggleShadow: (shadow: boolean) => void;
   readonly onToggleConstrainProportions: (constrain: boolean) => void;
   readonly onFlip: (axis: CanvasFlipAxis) => void;
+  readonly onResetRotation?: () => void;
   readonly onToggleLock: (locked: boolean) => void;
   readonly onEditAction?: () => void;
   readonly onChangeShape?: () => void;
@@ -48,6 +51,8 @@ export function MoreActionsPopover({
   anyLocked,
   editActionLabel,
   showChangeShape = false,
+  showResetRotation = false,
+  rotationDegrees = 0,
   onCopyStyle,
   onPasteStyle,
   onSaveInsertStyle,
@@ -55,6 +60,7 @@ export function MoreActionsPopover({
   onToggleShadow,
   onToggleConstrainProportions,
   onFlip,
+  onResetRotation,
   onToggleLock,
   onEditAction,
   onChangeShape,
@@ -177,6 +183,21 @@ export function MoreActionsPopover({
               <Text style={[styles.btnText, { color: theme.textPrimary }]}>Flip Vertical</Text>
             </AnimatedPillButton>
           </View>
+
+          {showResetRotation && onResetRotation ? (
+            <AnimatedPillButton
+              onPress={() => {
+                onResetRotation();
+                onClose();
+              }}
+              testID="more-reset-rotation"
+              style={[styles.fullBtn, { backgroundColor: theme.accentSoft, marginTop: 8 }]}
+            >
+              <Text style={[styles.btnText, { color: theme.accent }]}>
+                Reset Rotation ({Math.round(rotationDegrees)}° → 0°)
+              </Text>
+            </AnimatedPillButton>
+          ) : null}
         </View>
 
         <View style={[styles.togglesCard, { borderTopColor: theme.divider }]}>

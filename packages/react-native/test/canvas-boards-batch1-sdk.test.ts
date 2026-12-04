@@ -464,8 +464,9 @@ describe('Batch 1 SDK: Rotation halo, 15-degree snap, two-finger twist, and cons
     pan.onUpdate({ x: 310, y: 240, changeX: 58, changeY: 28, translationX: 70, translationY: 40, velocityX: 0, velocityY: 0, pointerType: 0 } as never);
     pan.onDeactivate({ canceled: false, x: 310, y: 240, velocityX: 0, velocityY: 0, pointerType: 0 } as never);
 
-    // Must NOT enter rotation (no rotate previews) and MUST grow card-1 from 140x80 to 210x120!
-    expect(previews).toEqual([]);
+    // Must NOT enter rotation (no rotate previews), emits resize HUD preview, and MUST grow card-1 from 140x80 to 210x120!
+    expect(previews.some((p) => (p as { kind?: string } | null)?.kind === 'rotate')).toBe(false);
+    expect(previews.some((p) => (p as { kind?: string } | null)?.kind === 'resize')).toBe(true);
     const wb = engine.scene.elements['card-1'].worldBounds!;
     expect(wb[0]).toBeCloseTo(100, 1);
     expect(wb[1]).toBeCloseTo(120, 1);

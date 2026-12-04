@@ -1,5 +1,6 @@
 import type { Point, Rect } from '@canvexa/core';
-import type { CanvasElementHandleMode, SdkScene } from './sdk-scene-types.js';
+import type { CanvasGroupScope } from './sdk-group-editing.js';
+import type { CanvasElementHandleMode, Node, SdkScene } from './sdk-scene-types.js';
 import {
   previewAffine, rectsIntersect, type SelectionAffine, type SelectionGesture,
 } from './sdk-selection-transform.js';
@@ -12,9 +13,14 @@ export interface CanvasCornerRadiusInfo {
   readonly maxRadius: number;
 }
 
-export interface CanvasTransformPreview {
-  readonly kind: 'rotate';
-  readonly degrees: number;
+export type CanvasTransformPreview =
+  | { readonly kind: 'rotate'; readonly degrees: number }
+  | { readonly kind: 'drag'; readonly x: number; readonly y: number }
+  | { readonly kind: 'resize'; readonly width: number; readonly height: number };
+
+export interface CanvasPenStrokeMeta {
+  readonly held: boolean;
+  readonly origin: Point;
 }
 
 export interface CanvasConnectBlankSource {
@@ -41,6 +47,51 @@ export interface TextBoxScaleDragState {
 export const ROTATION_SNAP_STEP_DEG = 15;
 export const ROTATION_SNAP_THRESHOLD_DEG = 4;
 export const LONG_PRESS_MARQUEE_MS = 260;
+export const PEN_HOLD_SNAP_MS = 420;
+export const PEN_HOLD_MAX_DRIFT_DP = 4;
+export const EDGE_AUTOPAN_MARGIN_DP = 36;
+export const EDGE_AUTOPAN_MAX_SPEED_DP_S = 360;
+
+export function computeEdgeAutoPanDelta(
+  screenPoint: Point,
+  viewport: Point,
+  dtMs: number,
+): Point {
+  'worklet';
+  const [x, y] = screenPoint;
+  const [vw, vh] = viewport;
+  if (!(vw > 0 && vh > 0) || !(dtMs > 0)) return [0, 0];
+  const dt = Math.min(dtMs, 50) / 1000;
+  const margin = EDGE_AUTOPAN_MARGIN_DP;
+  const maxStep = EDGE_AUTOPAN_MAX_SPEED_DP_S * dt;
+  let vx = 0;
+  let vy = 0;
+  if (x < margin) vx = Math.min(1, Math.max(0, (margin - x) / margin));
+  else if (x > vw - margin) vx = -Math.min(1, Math.max(0, (x - (vw - margin)) / margin));
+  if (y < margin) vy = Math.min(1, Math.max(0, (margin - y) / margin));
+  else if (y > vh - margin) vy = -Math.min(1, Math.max(0, (y - (vh - margin)) / margin));
+  return [vx * maxStep, vy * maxStep];
+}
+
+export function resolveGroupSelectionTarget(
+  scene: SdkScene,
+  hit: Node | null,
+  scope: CanvasGroupScope | null,
+): Node | null {
+  'worklet';
+  if (!hit) return null;
+  const activeGroupId = scope && scope.groups.length > 0
+    ? scope.groups[scope.groups.length - 1].id
+    : null;
+  let current: Node = hit;
+  while (current.parentIndex >= 0) {
+    const parent = scene.nodes[current.parentIndex];
+    if (!parent || !parent.group) break;
+    if (activeGroupId !== null && parent.id === activeGroupId) break;
+    current = parent;
+  }
+  return current;
+}
 
 export function snapRotationRadians(radians: number): { readonly radians: number; readonly degrees: number } {
   'worklet';

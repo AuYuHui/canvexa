@@ -8,11 +8,12 @@ import {
   Background, CanvasAnchoredOverlay, CanvasMiniMap, CanvasProvider, CanvasView,
   useCanvas, useCommand, useHistory, useSelection, useViewport,
   type CanvasConnectBlankSource, type CanvasCursorKind, type CanvasFlipAxis,
-  type CanvasReorderOperation, type CanvasRuntimeTool, type CanvasTransformPreview,
+  type CanvasPenStrokeMeta, type CanvasReorderOperation, type CanvasRuntimeTool,
+  type CanvasTransformPreview,
 } from '@canvexa/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resetCanvasPointerCursor, setCanvasPointerCursor } from '../../modules/canvas-pointer-cursor';
-import { BOARD_ELEMENT_TYPES, boardsPlugin, type BoardShapeKind } from '../elements';
+import { BOARD_ELEMENT_TYPES, boardsPlugin, recognizeDrawnShape, type BoardShapeKind } from '../elements';
 import {
   createBoardAutosave,
   type BoardBackgroundPreset, type BoardGridVariant, type BoardMeta, type BoardRepository,
@@ -23,10 +24,15 @@ import {
   buildStickyInsertProps, buildTextBoxInsertProps, buildTextEditorDraft, buildTextSaveProps,
   commitShapeCornerRadius, commitTextBoxProportionalScale, computeSelectionWorldBounds,
   createQuickConnectedNode, nextFrontOrder, nudgeSelectedElements, pickAndReplacePhotoAsset,
-  resolveFacingEndpoints, resolveSelectedCornerRadiusInfo, toggleSelectionTypography,
+  recognizedShapeLabel, replacePenStrokeWithRecognized, resolveFacingEndpoints,
+  resolveSelectedCornerRadiusInfo, toggleSelectionTypography,
+  type NudgeCoalesceState,
 } from '../components/BoardHelpers';
 import { BoardKeyboardShortcuts, type BoardShortcutAction } from '../components/BoardKeyboardShortcuts';
 import { BoardSearchBar } from '../components/BoardSearchBar';
+import {
+  CanvasEdgeScrollbars, QuickCanvasToggles, TransformHudPill,
+} from '../components/CanvasEdgeScrollbars';
 import { ContextActionBar } from '../components/ContextActionBar';
 import { CreationPill } from '../components/CreationPill';
 import { DrawToolbar, resolveCanvasPenStyle, type DrawState } from '../components/DrawToolbar';
@@ -45,10 +51,13 @@ import {
   type CopiedElementStyle, type StyleSourceKind,
 } from '../components/StyleClipboard';
 import { TextEditorModal, type TextEditorDraft, type TextEditorResult } from '../components/TextEditorModal';
+import {
+  captureAndPersistBoardThumbnail, captureAndPersistSceneThumbnail,
+} from '../components/ThumbnailCapture';
 import { TopChrome } from '../components/TopChrome';
 import { AnimatedPillButton, FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
-import { ConnectIcon, DotsGridIcon } from '../components/ui/icons';
-import { CANVAS_PRESETS, getBoardTheme, glassPillStyle, useBoardLayout } from '../components/ui/theme';
+import { FREEFORM_VISUAL_TOKENS } from '../components/ui/motion-tokens';
+import { CANVAS_PRESETS, getBoardTheme, useBoardLayout } from '../components/ui/theme';
 
 export interface BoardScreenProps {
   readonly board: BoardMeta;
@@ -108,16 +117,26 @@ export function BoardScreen({
 
   const handleBack = useCallback(() => {
     const ctrl = autosaveRef.current;
-    if (ctrl) void ctrl.flush().catch(() => undefined).finally(() => onBack());
-    else onBack();
-  }, [onBack]);
+    const engineToSnap = session && session.boardId === board.id && session.status === 'ready'
+      ? session.engine
+      : null;
+    const thumbWork = engineToSnap
+      ? captureAndPersistBoardThumbnail(engineToSnap, repository, board.id, onBoardUpdated)
+      : Promise.resolve();
+    const flushWork = ctrl ? ctrl.flush().catch(() => undefined) : Promise.resolve();
+    void Promise.all([flushWork, thumbWork]).finally(() => onBack());
+  }, [board.id, onBack, onBoardUpdated, repository, session]);
 
-  const updateMeta = useCallback((patch: Parameters<BoardRepository['updateBoardMeta']>[1]) => {
+  const updateMeta = useCallback((patch: Parameters<BoardRepository['updateBoardMeta']>[1]): Promise<BoardMeta | null> => {
     setSaveIndicator('Saving...');
-    void repository.updateBoardMeta(board.id, patch).then((updated) => {
+    return repository.updateBoardMeta(board.id, patch).then((updated) => {
       onBoardUpdated(updated);
       setSaveIndicator('Saved');
-    }).catch(() => setSaveIndicator('Sync error'));
+      return updated;
+    }).catch(() => {
+      setSaveIndicator('Sync error');
+      return null;
+    });
   }, [board.id, onBoardUpdated, repository]);
 
   const theme = getBoardTheme(board.backgroundPreset);
@@ -150,6 +169,7 @@ export function BoardScreen({
         saveIndicator={saveIndicator}
         onBack={handleBack}
         onUpdateMeta={updateMeta}
+        onBoardUpdated={onBoardUpdated}
         onOpenBoard={onOpenBoard}
       />
     </CanvasProvider>
@@ -161,12 +181,13 @@ interface BoardWorkspaceProps {
   readonly repository: BoardRepository;
   readonly saveIndicator: string;
   readonly onBack: () => void;
-  readonly onUpdateMeta: (patch: Parameters<BoardRepository['updateBoardMeta']>[1]) => void;
+  readonly onUpdateMeta: (patch: Parameters<BoardRepository['updateBoardMeta']>[1]) => Promise<BoardMeta | null>;
+  readonly onBoardUpdated: (meta: BoardMeta) => void;
   readonly onOpenBoard: (meta: BoardMeta) => void;
 }
 
 function BoardWorkspace({
-  board, repository, saveIndicator, onBack, onUpdateMeta, onOpenBoard,
+  board, repository, saveIndicator, onBack, onUpdateMeta, onBoardUpdated, onOpenBoard,
 }: BoardWorkspaceProps) {
   const insets = useSafeAreaInsets();
   const layout = useBoardLayout();
@@ -204,18 +225,32 @@ function BoardWorkspace({
   const [transformPreview, setTransformPreview] = useState<CanvasTransformPreview | null>(null);
   const [quickConnectReq, setQuickConnectReq] = useState<QuickConnectRequest | null>(null);
   const [drawState, setDrawState] = useState<DrawState>({ brush: 'pen', color: '#1E293B', widthIndex: 1 });
-  const [toast, setToast] = useState<{ readonly message: string; readonly allowUndo?: boolean } | null>(null);
+  const [toast, setToast] = useState<{
+    readonly message: string;
+    readonly allowUndo?: boolean;
+    readonly actionLabel?: string;
+    readonly onAction?: () => void;
+  } | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const insertOffsetRef = useRef(0);
+  const nudgeCoalesceRef = useRef<NudgeCoalesceState | null>(null);
 
-  const showToast = useCallback((message: string, allowUndo = false) => {
+  const showToast = useCallback((
+    message: string,
+    allowUndo = false,
+    extra?: { readonly actionLabel: string; readonly onAction: () => void; readonly durationMs?: number },
+  ) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToast({ message, allowUndo });
+    setToast({
+      message,
+      allowUndo,
+      ...(extra ? { actionLabel: extra.actionLabel, onAction: extra.onAction } : {}),
+    });
     toastTimerRef.current = setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 2400);
+    }, extra?.durationMs ?? 2400);
   }, []);
 
   useEffect(() => () => {
@@ -425,29 +460,54 @@ function BoardWorkspace({
       case 'select-all': selection.selectAll(); return;
       case 'delete': if (selection.hasSelection) { dispatch({ kind: 'delete' }); showToast('Deleted', true); } return;
       case 'find': setSearchOpen(true); return;
-      case 'format': toggleSelectionTypography(engine, selection.ids, action.style); return;
-      case 'nudge': nudgeSelectedElements(engine, selection.ids, action.dx, action.dy); return;
+      case 'format': nudgeCoalesceRef.current = null; toggleSelectionTypography(engine, selection.ids, action.style); return;
+      case 'nudge':
+        nudgeCoalesceRef.current = nudgeSelectedElements(
+          engine, selection.ids, action.dx, action.dy, nudgeCoalesceRef.current,
+        );
+        return;
       case 'escape':
         if (quickConnectReq) setQuickConnectReq(null);
         else if (searchOpen) setSearchOpen(false);
         else clearSelection();
         return;
     }
-  }, [
-    clearSelection, copiedStyle, dispatch, engine, handleCopySelection, handlePasteClipboard,
-    history, quickConnectReq, searchOpen, selection, showToast,
-  ]);
+  }, [clearSelection, copiedStyle, dispatch, engine, handleCopySelection, handlePasteClipboard, history, quickConnectReq, searchOpen, selection, showToast]);
+
+  const handlePenStrokeCommitted = useCallback((elementId: string, points: readonly Point[], meta: CanvasPenStrokeMeta) => {
+    const recognized = recognizeDrawnShape(points, meta.origin);
+    if (!recognized) return;
+    if (meta.held) {
+      const createdId = replacePenStrokeWithRecognized(engine, elementId, recognized, preset.isDark);
+      if (createdId) showToast('Snapped to shape', true);
+      return;
+    }
+    showToast('Shape detected', false, {
+      actionLabel: recognizedShapeLabel(recognized),
+      durationMs: 3200,
+      onAction: () => {
+        const createdId = replacePenStrokeWithRecognized(engine, elementId, recognized, preset.isDark);
+        if (createdId) showToast('Snapped to shape', true);
+      },
+    });
+  }, [engine, preset.isDark, showToast]);
 
   const handleAddScene = useCallback(() => {
-    const nextScene: BoardScene = {
-      id: `scene-${Date.now()}`,
-      name: `Scene ${board.scenes.length + 1}`,
-      camera: { ...viewport.camera },
-      createdAt: Date.now(),
-    };
-    onUpdateMeta({ scenes: [...board.scenes, nextScene] });
+    const nextScene: BoardScene = { id: `scene-${Date.now()}`, name: `Scene ${board.scenes.length + 1}`, camera: { ...viewport.camera }, createdAt: Date.now() };
+    const region = viewport.bounds;
     showToast(`Saved "${nextScene.name}"`);
-  }, [board.scenes, onUpdateMeta, showToast, viewport.camera]);
+    void onUpdateMeta({ scenes: [...board.scenes, nextScene] }).then((updated) => {
+      if (updated) void captureAndPersistSceneThumbnail(engine, repository, board.id, nextScene.id, region, onBoardUpdated);
+    });
+  }, [board.id, board.scenes, engine, onBoardUpdated, onUpdateMeta, repository, showToast, viewport.bounds, viewport.camera]);
+
+  const handleUpdateSceneView = useCallback((sceneId: string) => {
+    const region = viewport.bounds;
+    showToast('Updated scene view');
+    void onUpdateMeta({ scenes: board.scenes.map((s) => (s.id === sceneId ? { ...s, camera: { ...viewport.camera } } : s)) }).then((updated) => {
+      if (updated) void captureAndPersistSceneThumbnail(engine, repository, board.id, sceneId, region, onBoardUpdated);
+    });
+  }, [board.id, board.scenes, engine, onBoardUpdated, onUpdateMeta, repository, showToast, viewport.bounds, viewport.camera]);
 
   const handleReorderScene = useCallback((sceneId: string, direction: 'up' | 'down') => {
     const idx = board.scenes.findIndex((s) => s.id === sceneId);
@@ -509,6 +569,7 @@ function BoardWorkspace({
         onTextBoxScaleCommit={(id, scale) => commitTextBoxProportionalScale(engine, id, scale)}
         onTransformPreview={setTransformPreview}
         onConnectToBlank={handleConnectToBlank}
+        onPenStrokeCommitted={handlePenStrokeCommitted}
         onCursorChange={handleCursorChange}
         renderCustomHoverCursor={Platform.OS === 'ios'}
         showPorts={portsVisible ? 'selected' : 'connect-only'}
@@ -527,10 +588,20 @@ function BoardWorkspace({
           variant={board.gridVariant}
           color={preset.gridColor}
           majorColor={preset.gridMajorColor}
-          gap={24}
-          dotRadius={1.05}
+          gap={FREEFORM_VISUAL_TOKENS.canvas.dotSpacingDp}
+          dotRadius={FREEFORM_VISUAL_TOKENS.canvas.dotRadiusDp}
         />
       </CanvasView>
+
+      <CanvasEdgeScrollbars
+        engine={engine}
+        viewportBounds={viewport.bounds}
+        viewportSize={viewport.viewport}
+        viewportVersion={viewport.version}
+        isDark={preset.isDark}
+        topInset={topPadding + 54}
+        bottomInset={bottomPadding + 54}
+      />
 
       <BoardKeyboardShortcuts enabled={shortcutsEnabled} onAction={handleKeyboardAction} />
 
@@ -593,15 +664,7 @@ function BoardWorkspace({
         onClose={() => setSearchOpen(false)}
       />
 
-      {transformPreview?.kind === 'rotate' ? (
-        <View pointerEvents="none" style={[styles.degreeAnchor, { top: topPadding + 56 }]}>
-          <View style={[glassPillStyle(theme), styles.degreePill]} testID="rotation-degree-pill">
-            <Text style={[styles.degreeText, { color: theme.accent }]}>
-              {Math.round(transformPreview.degrees)}°
-            </Text>
-          </View>
-        </View>
-      ) : null}
+      <TransformHudPill preview={transformPreview} topOffset={topPadding + 56} />
 
       <CanvasAnchoredOverlay
         bounds={selectionBounds}
@@ -659,6 +722,8 @@ function BoardWorkspace({
         message={toast?.message ?? null}
         theme={theme}
         topOffset={topPadding + (searchOpen ? 104 : 56)}
+        actionLabel={toast?.actionLabel}
+        onAction={toast?.onAction}
         onUndo={toast?.allowUndo && history.canUndo ? () => { history.undo(); setToast(null); } : undefined}
       />
 
@@ -716,7 +781,8 @@ function BoardWorkspace({
           hasSelection={selection.hasSelection}
           presentingIndex={presentingIndex}
           onAddScene={handleAddScene}
-          onSelectScene={(scene) => { viewport.setCamera(scene.camera, { immediate: true }); }}
+          onSelectScene={(scene) => { viewport.setCamera(scene.camera); }}
+          onUpdateSceneView={handleUpdateSceneView}
           onRenameScene={(sceneId, name) => {
             onUpdateMeta({ scenes: board.scenes.map((s) => (s.id === sceneId ? { ...s, name } : s)) });
           }}
@@ -729,13 +795,13 @@ function BoardWorkspace({
             const scene = board.scenes[index];
             if (!scene) return;
             setPresentingIndex(index);
-            viewport.setCamera(scene.camera, { immediate: true });
+            viewport.setCamera(scene.camera);
           }}
           onStopPresentation={() => setPresentingIndex(null)}
           onZoomIn={() => { viewport.zoomIn(1.25); }}
           onZoomOut={() => { viewport.zoomOut(0.8); }}
-          onZoomReset={() => { viewport.setCamera({ ...viewport.camera, zoom: 1 }, { immediate: true }); }}
-          onSetZoom={(zoom) => { viewport.setCamera({ ...viewport.camera, zoom }, { immediate: true }); }}
+          onZoomReset={() => { viewport.setCamera({ ...viewport.camera, zoom: 1 }); }}
+          onSetZoom={(zoom) => { viewport.setCamera({ ...viewport.camera, zoom }); }}
           onFitAll={() => { viewport.fitAll(48); }}
           onFitSelection={() => { viewport.fitSelection(48); }}
         />
@@ -765,41 +831,23 @@ function BoardWorkspace({
           { bottom: layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
         ]}
       >
-        <View style={[glassPillStyle(theme), styles.quickTogglePill]}>
-          <AnimatedPillButton
-            active={showConnectors}
-            theme={theme}
-            onPress={() => {
-              setShowConnectors((prev) => {
-                const next = !prev;
-                showToast(next ? 'Connector handles shown on selection' : 'Connector handles hidden');
-                return next;
-              });
-            }}
-            accessibilityLabel="Toggle connector handles"
-            testID="quick-toggle-connectors"
-            style={styles.quickToggleBtn}
-          >
-            <ConnectIcon size={16} color={showConnectors ? theme.accent : theme.textPrimary} />
-          </AnimatedPillButton>
-
-          <View style={[styles.quickDivider, { backgroundColor: theme.divider }]} />
-
-          <AnimatedPillButton
-            active={board.gridVariant !== 'none'}
-            theme={theme}
-            onPress={() => {
-              const nextGrid: BoardGridVariant = board.gridVariant === 'none' ? 'dots' : 'none';
-              onUpdateMeta({ gridVariant: nextGrid });
-              showToast(nextGrid === 'none' ? 'Grid hidden' : 'Dot grid enabled');
-            }}
-            accessibilityLabel="Toggle canvas dot grid"
-            testID="quick-toggle-grid"
-            style={styles.quickToggleBtn}
-          >
-            <DotsGridIcon size={15} color={board.gridVariant !== 'none' ? theme.accent : theme.textPrimary} />
-          </AnimatedPillButton>
-        </View>
+        <QuickCanvasToggles
+          theme={theme}
+          showConnectors={showConnectors}
+          gridEnabled={board.gridVariant !== 'none'}
+          onToggleConnectors={() => {
+            setShowConnectors((prev) => {
+              const next = !prev;
+              showToast(next ? 'Connector handles shown on selection' : 'Connector handles hidden');
+              return next;
+            });
+          }}
+          onToggleGrid={() => {
+            const nextGrid: BoardGridVariant = board.gridVariant === 'none' ? 'dots' : 'none';
+            void onUpdateMeta({ gridVariant: nextGrid });
+            showToast(nextGrid === 'none' ? 'Grid hidden' : 'Dot grid enabled');
+          }}
+        />
       </FadeSlideOverlay>
 
       <ShapePickerSheet
@@ -856,16 +904,10 @@ const styles = StyleSheet.create({
   errorBody: { fontSize: 14, textAlign: 'center' },
   topChromeLayer: { position: 'absolute', left: 14, right: 14, zIndex: 20 },
   tabletCreationOverlay: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center' },
-  degreeAnchor: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 32 },
-  degreePill: { paddingHorizontal: 14, paddingVertical: 6 },
-  degreeText: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   bottomCenter: { position: 'absolute', left: 14, right: 14, alignItems: 'center', zIndex: 22 },
   bottomLeft: { position: 'absolute', left: 14, zIndex: 20 },
   bottomRight: { position: 'absolute', right: 14, zIndex: 19 },
   miniMapFrame: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
-  quickTogglePill: { flexDirection: 'row', alignItems: 'center', height: 40, paddingHorizontal: 5 },
-  quickToggleBtn: { width: 34, height: 32 },
-  quickDivider: { width: 1, height: 18, marginHorizontal: 2 },
   cropDonePill: { paddingHorizontal: 22, paddingVertical: 11, borderRadius: 999 },
   cropDoneText: { fontSize: 14, fontWeight: '700' },
 });

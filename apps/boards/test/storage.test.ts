@@ -831,3 +831,70 @@ describe('M4 scenes PDF export and system sharing', () => {
     expect(missing.reason).toMatch(/Missing file URI/);
   });
 });
+
+describe('Board & Scene PNG thumbnail persistence', () => {
+  it('writes Expo binary thumbnails with cache-busting URIs, duplicates safely, and cleans up on delete', async () => {
+    mockExpoFsState.clear();
+    mockExpoDirs.clear();
+    mockExpoDirs.add('file:///mock-documents');
+
+    const adapter = createExpoBoardFileAdapter('thumb-test-root');
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('thumb') });
+    const board = await repo.createBoard({ title: 'Thumbnail Board', templateId: 'flowchart' });
+    const firstSceneId = board.scenes[0].id;
+
+    const png1 = Buffer.from('png-board-v1').toString('base64');
+    const png2 = Buffer.from('png-board-v2').toString('base64');
+    const scenePng = Buffer.from('png-scene-v1').toString('base64');
+
+    const uri1 = await repo.saveBoardThumbnail(board.id, `data:image/png;base64,${png1}`);
+    expect(uri1).toMatch(new RegExp(`/boards/${board.id}/thumb\\.png\\?v=`));
+    expect(await adapter.exists(`boards/${board.id}/thumb.png`)).toBe(true);
+
+    const uri2 = await repo.saveBoardThumbnail(board.id, png2);
+    expect(uri2).not.toBe(uri1);
+
+    const sceneUri = await repo.saveSceneThumbnail(board.id, firstSceneId, scenePng);
+    expect(sceneUri).toMatch(new RegExp(`/boards/${board.id}/scenes/${firstSceneId}\\.png\\?v=`));
+    expect(await adapter.exists(`boards/${board.id}/scenes/${firstSceneId}.png`)).toBe(true);
+
+    const refreshed = await repo.getBoardMeta(board.id);
+    expect(refreshed?.thumbnailUri).toBe(uri2);
+    expect(refreshed?.scenes[0].thumbnailUri).toBe(sceneUri);
+    expect(refreshed?.scenes[1].thumbnailUri).toBeUndefined();
+
+    // Duplicate copies thumbnails to the new board's own directory
+    const copy = await repo.duplicateBoard(board.id);
+    expect(copy.thumbnailUri).toMatch(new RegExp(`/boards/${copy.id}/thumb\\.png\\?v=`));
+    expect(copy.scenes[0].thumbnailUri).toMatch(new RegExp(`/boards/${copy.id}/scenes/${copy.scenes[0].id}\\.png\\?v=`));
+    expect(await adapter.exists(`boards/${copy.id}/thumb.png`)).toBe(true);
+    expect(await adapter.exists(`boards/${copy.id}/scenes/${copy.scenes[0].id}.png`)).toBe(true);
+
+    // Deleting source removes source thumbnails without touching duplicate's thumbnails
+    await repo.deleteBoard(board.id);
+    expect(await adapter.exists(`boards/${board.id}/thumb.png`)).toBe(false);
+    expect(await adapter.exists(`boards/${board.id}/scenes/${firstSceneId}.png`)).toBe(false);
+    expect(await adapter.exists(`boards/${copy.id}/thumb.png`)).toBe(true);
+    expect(await adapter.exists(`boards/${copy.id}/scenes/${copy.scenes[0].id}.png`)).toBe(true);
+  });
+
+  it('falls back to PNG data URI without binary writeBase64 and validates inputs', async () => {
+    const adapter = createMemoryBoardFileAdapter();
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('memthumb') });
+    const board = await repo.createBoard({ title: 'Memory Thumb', templateId: 'brainstorm' });
+    const sceneId = board.scenes[0].id;
+    const sample = Buffer.from('memory-thumb-png').toString('base64');
+
+    const boardUri = await repo.saveBoardThumbnail(board.id, sample);
+    expect(boardUri).toBe(`data:image/png;base64,${sample}`);
+    expect(await adapter.exists(`boards/${board.id}/thumb.png`)).toBe(true);
+
+    const sceneUri = await repo.saveSceneThumbnail(board.id, sceneId, sample);
+    expect(sceneUri).toBe(`data:image/png;base64,${sample}`);
+    expect((await repo.getBoardMeta(board.id))?.scenes[0].thumbnailUri).toBe(sceneUri);
+
+    await expect(repo.saveBoardThumbnail('missing-board', sample)).rejects.toThrow(/Board not found/);
+    await expect(repo.saveSceneThumbnail(board.id, 'missing-scene', sample)).rejects.toThrow(/Scene not found/);
+    await expect(repo.saveBoardThumbnail(board.id, '   ')).rejects.toThrow(/non-empty base64/);
+  });
+});

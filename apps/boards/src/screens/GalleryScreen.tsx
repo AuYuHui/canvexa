@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { CanvasEngine } from '@canvexa/core';
 import { getStringAsync, setStringAsync } from 'expo-clipboard';
@@ -181,12 +181,21 @@ export function GalleryScreen({
     const preset = CANVAS_PRESETS[board.backgroundPreset];
     return (
       <View style={[styles.cardPreview, { backgroundColor: preset.canvasBg, borderBottomColor: theme.cardBorder }]}>
-        <View style={styles.previewDotsRow}>
-          <View style={[styles.miniCard, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B55' }]} />
-          <View style={[styles.miniCardAlt, { backgroundColor: '#DBEAFE', borderColor: '#2563EB55' }]} />
-          <View style={[styles.miniPill, { backgroundColor: '#D1FAE5', borderColor: '#05966955' }]} />
-        </View>
-        <View style={[styles.previewBadge, { backgroundColor: preset.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.07)' }]}>
+        {board.thumbnailUri ? (
+          <Image
+            source={{ uri: board.thumbnailUri }}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFill}
+            testID={`board-thumb-${board.id}`}
+          />
+        ) : (
+          <View style={styles.previewDotsRow}>
+            <View style={[styles.miniCard, { backgroundColor: '#FEDC60', borderColor: '#CA8A0455' }]} />
+            <View style={[styles.miniCardAlt, { backgroundColor: '#DBEAFE', borderColor: '#2563EB55' }]} />
+            <View style={[styles.miniPill, { backgroundColor: '#D1FAE5', borderColor: '#05966955' }]} />
+          </View>
+        )}
+        <View style={[styles.previewBadge, { backgroundColor: preset.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.88)' }]}>
           <Text style={[styles.previewBadgeText, { color: preset.isDark ? '#E2E8F0' : '#334155' }]}>
             {board.elementCount} {board.elementCount === 1 ? 'item' : 'items'}
           </Text>

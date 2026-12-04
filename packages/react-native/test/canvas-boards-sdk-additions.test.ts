@@ -610,7 +610,7 @@ describe('CanvasView gesture worklets (pen, eraser, inertia, camera transition, 
     transitionTick({ timestamp: 130 });
     const halfwayCam = (transitionFrame() as { camera: CameraPose }).camera;
     expect(halfwayCam.zoom).toBeGreaterThan(Math.min(cam.zoom, nextPose.zoom));
-    transitionTick({ timestamp: 300 });
+    transitionTick({ timestamp: 600 });
     const finalCam = (transitionFrame() as { camera: CameraPose }).camera;
     expect(finalCam).toEqual(nextPose);
 

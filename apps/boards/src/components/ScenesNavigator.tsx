@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BoardScene } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { ChevronIcon, PlusIcon, ScenesIcon, StarIcon, TrashIcon } from './ui/icons';
@@ -15,6 +15,7 @@ export interface ScenesNavigatorProps {
   readonly presentingIndex: number | null;
   readonly onAddScene: () => void;
   readonly onSelectScene: (scene: BoardScene, index: number) => void;
+  readonly onUpdateSceneView?: (sceneId: string) => void;
   readonly onRenameScene: (sceneId: string, name: string) => void;
   readonly onReorderScene: (sceneId: string, direction: 'up' | 'down') => void;
   readonly onDeleteScene: (sceneId: string) => void;
@@ -36,6 +37,7 @@ export function ScenesNavigator({
   presentingIndex,
   onAddScene,
   onSelectScene,
+  onUpdateSceneView,
   onRenameScene,
   onReorderScene,
   onDeleteScene,
@@ -345,9 +347,18 @@ export function ScenesNavigator({
                     },
                   ]}
                 >
-                  <View style={[styles.sceneIndexBadge, { backgroundColor: theme.accentSoft }]}>
-                    <Text style={[styles.sceneIndexText, { color: theme.accent }]}>{index + 1}</Text>
-                  </View>
+                  {scene.thumbnailUri ? (
+                    <Image
+                      source={{ uri: scene.thumbnailUri }}
+                      resizeMode="cover"
+                      style={[styles.sceneThumb, { borderColor: theme.cardBorder }]}
+                      testID={`scene-thumb-${index}`}
+                    />
+                  ) : (
+                    <View style={[styles.sceneIndexBadge, { backgroundColor: theme.accentSoft }]}>
+                      <Text style={[styles.sceneIndexText, { color: theme.accent }]}>{index + 1}</Text>
+                    </View>
+                  )}
 
                   {isEditing ? (
                     <TextInput
@@ -383,6 +394,16 @@ export function ScenesNavigator({
                   )}
 
                   <View style={styles.rowControls}>
+                    {onUpdateSceneView ? (
+                      <AnimatedPillButton
+                        onPress={() => onUpdateSceneView(scene.id)}
+                        accessibilityLabel={`Update view for ${scene.name}`}
+                        testID={`scene-update-view-${index}`}
+                        style={[styles.updateViewBtn, { backgroundColor: theme.accentSoft }]}
+                      >
+                        <Text style={[styles.smallBtnText, { color: theme.accent }]}>Set</Text>
+                      </AnimatedPillButton>
+                    ) : null}
                     <AnimatedPillButton
                       onPress={() => {
                         setEditingId(scene.id);
@@ -612,6 +633,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sceneThumb: {
+    width: 48,
+    height: 32,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  updateViewBtn: {
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: 8,
   },
   sceneIndexText: {
     fontSize: 12,

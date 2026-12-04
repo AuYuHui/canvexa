@@ -56,7 +56,7 @@ export type CanvasDragMode =
   | { readonly kind: 'connector-control'; readonly control: ConnectorControlDragState }
   | { readonly kind: 'corner-radius'; readonly drag: CornerRadiusDragState }
   | { readonly kind: 'textbox-scale'; readonly drag: TextBoxScaleDragState }
-  | { readonly kind: 'drag'; readonly elementId: string }
+  | { readonly kind: 'drag'; readonly elementId: string; readonly origin?: Point }
   | { readonly kind: 'transform'; readonly gesture: SelectionGesture; readonly bounds: Rect; readonly ids: readonly string[] }
   | { readonly kind: 'connect'; readonly preview: ConnectPreview }
   | { readonly kind: 'reconnect'; readonly preview: ReconnectPreview; readonly connectorIndex: number };
@@ -259,7 +259,11 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
   const connectorControls = resolveConnectorControls(
     activeScene, selectedConnection, input.enableConnectorControls, input.connectorControlPreview, !!input.reconnect,
   );
-  let transformBox: Rect | undefined = !cropControls && layout && !primary?.connection ? layout.bounds : undefined;
+  const hideFreeformDragChrome = input.selectionStyle === 'freeform'
+    && (mode?.kind === 'drag' || (mode?.kind === 'transform' && mode.gesture.kind === 'move'));
+  let transformBox: Rect | undefined = !cropControls && !hideFreeformDragChrome && layout && !primary?.connection
+    ? layout.bounds
+    : undefined;
   if (transformBox && pendingDragId && (delta[0] !== 0 || delta[1] !== 0) && layout) {
     let allSelectedMoving = layout.moved.indices.length > 0;
     for (let i = 0; i < layout.moved.indices.length; i += 1) {
@@ -289,7 +293,7 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       showPorts,
       selectionStyle: input.selectionStyle,
       showRotationHandle: input.showRotationHandle,
-      selectionEdgeHandles: input.selectionStyle === 'freeform' && ids.length === 1,
+      selectionEdgeHandles: input.selectionStyle === 'freeform' && ids.length === 1 && !hideFreeformDragChrome,
       selectionHandleMode: input.selectionHandleMode,
       cornerRadiusKnob: input.cornerRadiusKnob,
       lassoPoints: input.lassoPoints,

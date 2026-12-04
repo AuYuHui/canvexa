@@ -70,4 +70,9 @@ export {
   type PhotoStylePatch,
   type PhotoStylePatchResult,
 } from './image-style';
+export {
+  recognizeDrawnShape,
+  type RecognizedDrawnShape,
+  type RecognizedShapeKind,
+} from './shape-recognition';
 export { boardsPlugin } from './plugin';

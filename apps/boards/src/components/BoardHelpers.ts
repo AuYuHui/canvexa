@@ -6,7 +6,8 @@ import * as ImagePicker from 'expo-image-picker';
 import {
   applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, createShapeProps,
   createStickyProps, createTextBoxProps, getSharedSelectionStyle, isPhotoElement, STICKY_COLORS,
-  type BoardShapeKind, type BoardShapeProps, type StickyNoteProps, type TextBoxProps,
+  type BoardShapeKind, type BoardShapeProps, type RecognizedDrawnShape, type StickyNoteProps,
+  type TextBoxProps,
 } from '../elements';
 import { importLocalMediaAsset } from '../storage';
 import type { QuickConnectNodeKind } from './QuickConnectPopover';
@@ -275,21 +276,93 @@ export function buildTextSaveProps(
   return next as JsonObject;
 }
 
-/** Translates unlocked selected elements by (dx, dy) in one atomic undoable transaction. */
+export interface NudgeCoalesceState {
+  readonly idsKey: string;
+  readonly timestamp: number;
+  readonly dx: number;
+  readonly dy: number;
+}
+
+const NUDGE_COALESCE_WINDOW_MS = 400;
+
+/**
+ * Translates unlocked selected elements by (dx, dy), coalescing rapid consecutive
+ * keyboard nudges (< 400ms on the same selection) into a single clean Undo step.
+ */
 export function nudgeSelectedElements(
   engine: CanvasEngine,
   selectedIds: readonly string[],
   dx: number,
   dy: number,
-): boolean {
+  coalesce?: NudgeCoalesceState | null,
+  now = Date.now(),
+): NudgeCoalesceState | null {
   const targets = selectedIds
     .map((id) => engine.document.elements[id])
     .filter((rec): rec is ElementRecord => Boolean(rec && !rec.locked));
-  if (targets.length === 0) return false;
+  if (targets.length === 0) return null;
+
+  const idsKey = targets.map((t) => t.id).join(',');
+  let totalDx = dx;
+  let totalDy = dy;
+  const shouldCoalesce = Boolean(
+    coalesce
+    && coalesce.idsKey === idsKey
+    && now - coalesce.timestamp < NUDGE_COALESCE_WINDOW_MS
+    && engine.canUndo,
+  );
+  if (shouldCoalesce && coalesce) {
+    engine.undo();
+    totalDx = coalesce.dx + dx;
+    totalDy = coalesce.dy + dy;
+  }
+
   engine.transaction('Nudge selection', (tx) => {
-    for (const rec of targets) {
+    for (const id of targets.map((t) => t.id)) {
+      const rec = engine.document.elements[id];
+      if (!rec || rec.locked) continue;
       const m = rec.transform.matrix;
-      tx.setTransform(rec.id, { matrix: [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy] });
+      tx.setTransform(rec.id, { matrix: [m[0], m[1], m[2], m[3], m[4] + totalDx, m[5] + totalDy] });
+    }
+  });
+  return { idsKey, timestamp: now, dx: totalDx, dy: totalDy };
+}
+
+/** Extracts normalized rotation angle in degrees (-180..180) from an element's transform matrix. */
+export function getElementRotationDegrees(record: ElementRecord | undefined): number {
+  if (!record) return 0;
+  const [a, b] = record.transform.matrix;
+  const deg = (Math.atan2(b, a) * 180) / Math.PI;
+  return Math.abs(deg) < 0.5 ? 0 : deg;
+}
+
+/** Resets rotation to 0 degrees around each selected element's visual center in one transaction. */
+export function resetSelectionRotation(engine: CanvasEngine, selectedIds: readonly string[]): boolean {
+  const targets = selectedIds
+    .map((id) => engine.document.elements[id])
+    .filter((rec): rec is ElementRecord => Boolean(rec && !rec.locked && Math.abs(getElementRotationDegrees(rec)) >= 0.5));
+  if (targets.length === 0) return false;
+
+  engine.transaction('Reset rotation', (tx) => {
+    for (const rec of targets) {
+      const [a, b, c, d, e, f] = rec.transform.matrix;
+      const scaleX = Math.hypot(a, b) || 1;
+      const scaleY = Math.hypot(c, d) || 1;
+      const signY = a * d - b * c < 0 ? -1 : 1;
+      const bounds = getElementDrawBounds(engine.scene, rec.id);
+      const localW = isJsonObject(rec.props) && typeof rec.props.width === 'number' ? rec.props.width : 0;
+      const localH = isJsonObject(rec.props) && typeof rec.props.height === 'number' ? rec.props.height : 0;
+      let nextE = e;
+      let nextF = f;
+      if (bounds && localW > 0 && localH > 0) {
+        const cx = bounds[0] + bounds[2] * 0.5;
+        const cy = bounds[1] + bounds[3] * 0.5;
+        nextE = cx - (localW * scaleX) * 0.5;
+        nextF = cy - (localH * scaleY * signY) * 0.5;
+      }
+      tx.setTransform(rec.id, {
+        matrix: [scaleX, 0, 0, scaleY * signY, nextE, nextF],
+      });
     }
   });
   return true;
@@ -417,4 +490,64 @@ export function createQuickConnectedNode(
     });
   });
   return createdNodeId;
+}
+
+/** Human-readable chip label for a recognized drawn geometric shape. */
+export function recognizedShapeLabel(recognized: RecognizedDrawnShape): string {
+  if (recognized.kind === 'line') return 'Snap to Line';
+  switch (recognized.shapeKind) {
+    case 'ellipse': return 'Snap to Circle';
+    case 'rounded-rect': return 'Snap to Box';
+    case 'diamond': return 'Snap to Diamond';
+    case 'triangle': return 'Snap to Triangle';
+  }
+}
+
+/** Replaces a hand-drawn pen stroke with a crisp vector shape or straight line in one Undo step. */
+export function replacePenStrokeWithRecognized(
+  engine: CanvasEngine,
+  strokeId: string,
+  recognized: RecognizedDrawnShape,
+  isDark: boolean,
+): string | null {
+  const strokeRec = engine.document.elements[strokeId];
+  if (!strokeRec) return null;
+  const rawStroke = isJsonObject(strokeRec.props) && isJsonObject(strokeRec.props.stroke)
+    ? strokeRec.props.stroke
+    : {};
+  const inkColor = typeof rawStroke.color === 'string' && rawStroke.color.startsWith('#')
+    ? rawStroke.color
+    : (isDark ? '#E2E8F0' : '#1E293B');
+
+  let createdId = '';
+  engine.transaction('Snap to shape', (tx) => {
+    if (recognized.kind === 'line') {
+      createdId = tx.create('connector', {
+        order: strokeRec.order,
+        props: {
+          source: { point: [Math.round(recognized.from[0]), Math.round(recognized.from[1])] },
+          target: { point: [Math.round(recognized.to[0]), Math.round(recognized.to[1])] },
+          route: 'straight',
+          style: { ...buildDefaultConnectorStyle(isDark, 'line'), color: inkColor },
+        } as JsonObject,
+      });
+    } else {
+      const props = createShapeProps(recognized.shapeKind, {
+        width: Math.max(24, Math.round(recognized.width)),
+        height: Math.max(24, Math.round(recognized.height)),
+        fill: 'transparent',
+        strokeStyle: 'solid',
+        strokeColor: inkColor,
+        strokeWidth: 3,
+      });
+      createdId = tx.create(BOARD_ELEMENT_TYPES.shape, {
+        x: Math.round(recognized.x),
+        y: Math.round(recognized.y),
+        order: strokeRec.order,
+        props,
+      });
+    }
+    tx.remove(strokeId);
+  });
+  return createdId || null;
 }

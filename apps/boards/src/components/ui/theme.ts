@@ -1,5 +1,6 @@
 import { Platform, useWindowDimensions, type ViewStyle } from 'react-native';
 import type { BoardBackgroundPreset } from '../../storage';
+import { FREEFORM_VISUAL_TOKENS } from './motion-tokens';
 
 export interface CanvasPresetPalette {
   readonly id: BoardBackgroundPreset;
@@ -15,10 +16,10 @@ export const CANVAS_PRESETS: Readonly<Record<BoardBackgroundPreset, CanvasPreset
   paper: {
     id: 'paper',
     label: 'White',
-    swatch: '#FFFFFF',
-    canvasBg: '#FFFFFF',
-    gridColor: '#D4D8E0',
-    gridMajorColor: '#D4D8E0',
+    swatch: FREEFORM_VISUAL_TOKENS.canvas.background,
+    canvasBg: FREEFORM_VISUAL_TOKENS.canvas.background,
+    gridColor: FREEFORM_VISUAL_TOKENS.canvas.dotColor,
+    gridMajorColor: FREEFORM_VISUAL_TOKENS.canvas.dotColor,
     isDark: false,
   },
   white: {
@@ -102,8 +103,8 @@ export const LIGHT_THEME: BoardsTheme = Object.freeze({
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
   surfaceMuted: '#F1F5F9',
-  pillBg: 'rgba(255, 255, 255, 0.94)',
-  pillBorder: 'rgba(15, 23, 42, 0.08)',
+  pillBg: FREEFORM_VISUAL_TOKENS.floatingPill.background,
+  pillBorder: FREEFORM_VISUAL_TOKENS.floatingPill.borderColor,
   divider: 'rgba(15, 23, 42, 0.09)',
   textPrimary: '#0F172A',
   textSecondary: '#475569',
@@ -148,24 +149,24 @@ export function getBoardTheme(preset: BoardBackgroundPreset): BoardsTheme {
 export function glassPillStyle(theme: BoardsTheme): ViewStyle {
   return {
     backgroundColor: theme.pillBg,
-    borderWidth: 1,
+    borderWidth: theme.isDark ? 1 : FREEFORM_VISUAL_TOKENS.floatingPill.borderWidthDp,
     borderColor: theme.pillBorder,
     borderRadius: 999,
     ...Platform.select({
       ios: {
         shadowColor: theme.shadowColor,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: theme.isDark ? 0.34 : 0.11,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: FREEFORM_VISUAL_TOKENS.floatingPill.shadowOffsetYDp },
+        shadowOpacity: theme.isDark ? 0.34 : FREEFORM_VISUAL_TOKENS.floatingPill.shadowOpacity,
+        shadowRadius: FREEFORM_VISUAL_TOKENS.floatingPill.shadowRadiusDp,
       },
       android: {
-        elevation: 6,
+        elevation: 5,
       },
       default: {
         shadowColor: theme.shadowColor,
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.12,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: FREEFORM_VISUAL_TOKENS.floatingPill.shadowOffsetYDp },
+        shadowOpacity: FREEFORM_VISUAL_TOKENS.floatingPill.shadowOpacity,
+        shadowRadius: FREEFORM_VISUAL_TOKENS.floatingPill.shadowRadiusDp,
       },
     }),
   };

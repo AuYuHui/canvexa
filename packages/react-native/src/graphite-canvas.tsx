@@ -12,6 +12,7 @@ import { visibleCanvasAnimatedImages, type SdkRenderFrame } from './sdk-scene.js
 import { advanceCanvasLod, type CanvasLodState } from './sdk-render-lod.js';
 import { disposeRasterEntries, disposeRasterReply, useCanvasRasterWorker, type CanvasRasterCacheOptions } from './sdk-raster-cache.js';
 import { advanceCanvasRasterCache, CANVAS_RASTER_LIMITS, emptyCanvasRasterState, type CanvasRasterEntries, type CanvasRasterState } from './sdk-raster-plan.js';
+import { drawCanvasBackground, gridLevel, type CanvasBackgroundConfig, type GridLOD } from './canvas-background.js';
 import { drawCanvasRulers } from './canvas-rulers.js';
 import {
   activeGraphiteDevice, buildGpuUnavailableInfo, useCanvasGpuStatus,
@@ -47,6 +48,7 @@ export interface GraphiteCanvasProps {
   readonly frame: Pick<SharedValue<CanvasGraphiteFrame>, 'get'>;
   readonly onFault: (stage: string, message: string) => void;
   readonly background?: string;
+  readonly backgroundGrid?: CanvasBackgroundConfig | null;
   readonly rulerFont?: SkFont | null;
   readonly animatedImages?: CanvasAnimatedImageOptions;
   readonly rasterCache?: CanvasRasterCacheOptions;
@@ -63,6 +65,21 @@ export interface GraphiteCanvasProps {
 }
 
 const androidSurface = { backingView: 'TextureView' } as const;
+
+function backgroundGridLodSignature(config: CanvasBackgroundConfig): string {
+  'worklet';
+  return `${config.gap ?? ''}|${config.minScreenSpacing ?? ''}|${config.maxScreenSpacing ?? ''}|${config.dwellMs}`;
+}
+
+/** Stable frame-plan key for invalidating the L1 Background pass whenever grid config or LOD spacing changes. */
+export function buildBackgroundGridKey(
+  config: CanvasBackgroundConfig | null | undefined,
+  worldSpacing?: number,
+): string {
+  'worklet';
+  if (!config || config.variant === 'none') return 'none';
+  return `${config.variant}|${config.gap ?? ''}|${config.majorGap ?? ''}|${config.color}|${config.majorColor ?? ''}|${config.lineWidth ?? ''}|${config.dotRadius}|${config.dwellMs}|${config.minScreenSpacing ?? ''}|${config.maxScreenSpacing ?? ''}|${worldSpacing ?? ''}`;
+}
 
 function fallbackTitle(status: CanvasGpuUnavailableInfo['status']): string {
   switch (status) {
@@ -188,7 +205,7 @@ type CachedUnits = {
 };
 
 function GraphiteProducer({
-  frame, onFault, background = '#101722', rulerFont, animatedImages, rasterCache, imageDemand,
+  frame, onFault, background = '#101722', backgroundGrid = null, rulerFont, animatedImages, rasterCache, imageDemand,
   resourceLedger, qualityThresholds, onQualityChange, onFramePlan, onResourceSample, style, gpuGeneration,
 }: GraphiteCanvasProps & { readonly gpuGeneration: number }) {
   const ref = useRef<SkiaGraphiteViewRef>(null);
@@ -209,6 +226,9 @@ function GraphiteProducer({
   const rasterBudget = rasterCache ? Math.min(CANVAS_RASTER_LIMITS.bytes, Math.max(0, Math.floor(rasterCache.bytes ?? CANVAS_RASTER_LIMITS.bytes))) : 0;
   const previous = useSharedValue<CanvasFramePlan | null>(null);
   const demandPlan = useSharedValue<CanvasFramePlan | null>(null);
+  const backgroundGridRef = useSharedValue<CanvasBackgroundConfig | null>(backgroundGrid);
+  const gridLod = useSharedValue<GridLOD | null>(null);
+  const gridLodConfigKey = useSharedValue<string | null>(null);
   const previousFont = useSharedValue(rulerFont);
   const previousRasterDraws = useSharedValue<number | undefined>(undefined);
   const lastTrackedPending = useSharedValue(0);
@@ -220,6 +240,10 @@ function GraphiteProducer({
   const clearColor = useMemo(() => Skia.Color(background), [background]);
   const pixelRatio = PixelRatio.get();
   const recordingTrackerRef = useRef<GraphiteRecordingTracker | null>(null);
+
+  useEffect(() => {
+    backgroundGridRef.set(backgroundGrid);
+  }, [backgroundGrid, backgroundGridRef]);
 
   useEffect(() => {
     recordingTrackerRef.current?.retireAll('recording tracker replaced', false);
@@ -287,6 +311,8 @@ function GraphiteProducer({
           unsettled.set(null);
           previous.set(null);
           demandPlan.set(null);
+          gridLod.set(null);
+          gridLodConfigKey.set(null);
           lodState.set(undefined);
           cachedUnits.set(null);
           resourceSample.set(null);
@@ -314,6 +340,8 @@ function GraphiteProducer({
         unsettled.set(null);
         previous.set(null);
         demandPlan.set(null);
+        gridLod.set(null);
+        gridLodConfigKey.set(null);
         lodState.set(undefined);
         cachedUnits.set(null);
         resourceSample.set(null);
@@ -333,7 +361,7 @@ function GraphiteProducer({
       }
     };
   }, [
-    cachedUnits, context, demandPlan, demandedAnimations, failed, lodState, mail,
+    cachedUnits, context, demandPlan, demandedAnimations, failed, gridLod, gridLodConfigKey, lodState, mail,
     onFault, previous, rasterState, resourceSample, retain, retireRasterLedger, unsettled,
   ]);
 
@@ -402,6 +430,21 @@ function GraphiteProducer({
       cachedUnits.set({ stamp: content.scene.stamp, gpuGeneration, surfaceGeneration: surfGen, units });
     }
 
+    const gridConfig = backgroundGridRef.get();
+    let gridWorldSpacing: number | undefined;
+    if (gridConfig && gridConfig.variant !== 'none') {
+      const lodSig = backgroundGridLodSignature(gridConfig);
+      const prevLod = gridLodConfigKey.get() === lodSig ? gridLod.get() : null;
+      const nextLod = gridLevel(prevLod, camera.zoom, timestamp, gridConfig);
+      if (nextLod !== prevLod) gridLod.set(nextLod);
+      if (gridLodConfigKey.get() !== lodSig) gridLodConfigKey.set(lodSig);
+      gridWorldSpacing = nextLod.worldSpacing;
+    } else if (gridLod.get() !== null || gridLodConfigKey.get() !== null) {
+      gridLod.set(null);
+      gridLodConfigKey.set(null);
+    }
+    const gridKey = buildBackgroundGridKey(gridConfig, gridWorldSpacing);
+
     const base: CanvasFramePlan = {
       width,
       height,
@@ -412,7 +455,7 @@ function GraphiteProducer({
       gpuGeneration,
       surfaceGeneration: surfGen,
       units,
-      background: [background],
+      background: [background, gridKey],
       content: [animationEnabled, thumbnailsFirst, lodRevision, live?.revision, envelope.state],
       interaction: [!!rulerFont],
     };
@@ -469,6 +512,18 @@ function GraphiteProducer({
     const floating = computeFloatingOrigin(camera, [width, height]);
     const result = recordGraphiteFrame(active, (canvas) => drawCanvasPasses(canvas, (canvas) => {
       canvas.clear(clearColor);
+      if (gridConfig && gridConfig.variant !== 'none' && gridWorldSpacing !== undefined) {
+        drawCanvasBackground(canvas, camera, width, height, {
+          variant: gridConfig.variant,
+          worldSpacing: gridWorldSpacing,
+          pixelRatio,
+          majorGap: gridConfig.majorGap,
+          color: gridConfig.color,
+          majorColor: gridConfig.majorColor,
+          lineWidth: gridConfig.lineWidth,
+          dotRadius: gridConfig.dotRadius,
+        });
+      }
       canvas.save();
       canvas.translate(floating.camera.x, floating.camera.y);
       canvas.scale(floating.camera.zoom, floating.camera.zoom);

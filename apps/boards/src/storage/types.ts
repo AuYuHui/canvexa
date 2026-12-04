@@ -10,6 +10,7 @@ export interface BoardScene {
   readonly camera: CameraPose;
   readonly region?: Rect;
   readonly createdAt: number;
+  readonly thumbnailUri?: string;
 }
 
 export interface BoardMeta {
@@ -132,7 +133,7 @@ export function normalizeBoardScene(value: unknown): BoardScene {
   if (!isPlainRecord(value)) {
     throw new Error('Expected scene object');
   }
-  const { id, name, camera, region, createdAt } = value;
+  const { id, name, camera, region, createdAt, thumbnailUri: rawThumb } = value;
   if (typeof id !== 'string' || id.trim().length === 0) {
     throw new Error('Invalid scene id');
   }
@@ -143,12 +144,16 @@ export function normalizeBoardScene(value: unknown): BoardScene {
     throw new Error('Invalid scene createdAt');
   }
   const parsedRegion = parseOptionalRect(region);
+  const thumbnailUri = typeof rawThumb === 'string' && rawThumb.trim().length > 0
+    ? rawThumb.trim()
+    : undefined;
   return Object.freeze({
     id: id.trim(),
     name: name.trim(),
     camera: parseCameraPose(camera),
     ...(parsedRegion ? { region: parsedRegion } : {}),
     createdAt,
+    ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),
   });
 }
 

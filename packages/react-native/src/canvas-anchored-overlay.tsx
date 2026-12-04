@@ -1,10 +1,26 @@
 import type { CameraPose, Point, Rect } from '@canvexa/core';
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
-} from 'react-native-reanimated';
+import Animated, * as Reanimated from 'react-native-reanimated';
 import { useCanvasContext } from './canvas-provider.js';
+
+export const ANCHORED_OVERLAY_SHOW_MS = 165;
+export const ANCHORED_OVERLAY_HIDE_MS = 175;
+export const ANCHORED_OVERLAY_REAPPEAR_DELAY_MS = 25;
+
+function readReanimatedExport<K extends keyof typeof Reanimated>(key: K): (typeof Reanimated)[K] | undefined {
+  try {
+    return Reanimated[key];
+  } catch {
+    return undefined;
+  }
+}
+
+const optionalEasing = readReanimatedExport('Easing');
+const optionalWithDelay = readReanimatedExport('withDelay');
+const optionalWithTiming = readReanimatedExport('withTiming');
+const showEasing = optionalEasing?.bezier ? optionalEasing.bezier(0.25, 0.1, 0.25, 1.0) : undefined;
+const hideEasing = optionalEasing?.out && optionalEasing?.cubic ? optionalEasing.out(optionalEasing.cubic) : undefined;
 
 export interface AnchoredOverlayPlacement {
   readonly x: number;
@@ -65,7 +81,7 @@ export function CanvasAnchoredOverlay({
   testID,
 }: CanvasAnchoredOverlayProps) {
   const { runtime, getUiBridge, subscribeUiBridge } = useCanvasContext();
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = Reanimated.useReducedMotion();
 
   const bridge = useSyncExternalStore(
     useCallback((cb: () => void) => subscribeUiBridge(cb), [subscribeUiBridge]),
@@ -78,14 +94,14 @@ export function CanvasAnchoredOverlay({
     useCallback(() => runtime.getViewport(), [runtime]),
   );
 
-  const measured = useSharedValue<Point>([0, 0]);
-  const boundsRef = useSharedValue<Rect | null>(bounds);
-  const visibleRef = useSharedValue(visible);
-  const clearanceRef = useSharedValue(clearanceTop);
-  const topInsetRef = useSharedValue(topSafeInset);
-  const viewportRef = useSharedValue<Point>(vpSnap.viewport);
-  const fallbackCamera = useSharedValue<CameraPose>(vpSnap.camera);
-  const reducedRef = useSharedValue(prefersReducedMotion);
+  const measured = Reanimated.useSharedValue<Point>([0, 0]);
+  const boundsRef = Reanimated.useSharedValue<Rect | null>(bounds);
+  const visibleRef = Reanimated.useSharedValue(visible);
+  const clearanceRef = Reanimated.useSharedValue(clearanceTop);
+  const topInsetRef = Reanimated.useSharedValue(topSafeInset);
+  const viewportRef = Reanimated.useSharedValue<Point>(vpSnap.viewport);
+  const fallbackCamera = Reanimated.useSharedValue<CameraPose>(vpSnap.camera);
+  const reducedRef = Reanimated.useSharedValue(prefersReducedMotion);
 
   useEffect(() => {
     boundsRef.set(bounds);
@@ -102,7 +118,7 @@ export function CanvasAnchoredOverlay({
   ]);
 
   const bridgeCamera = bridge?.camera ?? null;
-  const animatedStyle = useAnimatedStyle(() => {
+  const animatedStyle = Reanimated.useAnimatedStyle(() => {
     'worklet';
     const pose = bridgeCamera ? bridgeCamera.get() : fallbackCamera.get();
     const vp = viewportRef.get();
@@ -111,7 +127,21 @@ export function CanvasAnchoredOverlay({
     );
     const active = visibleRef.get() && pos !== null;
     const targetOpacity = active ? 1 : 0;
-    const opacity = reducedRef.get() ? targetOpacity : withTiming(targetOpacity, { duration: 120 });
+    let opacity = targetOpacity;
+    if (!reducedRef.get() && typeof optionalWithTiming === 'function') {
+      if (active) {
+        const timing = optionalWithTiming(1, showEasing
+          ? { duration: ANCHORED_OVERLAY_SHOW_MS, easing: showEasing }
+          : { duration: ANCHORED_OVERLAY_SHOW_MS });
+        opacity = typeof optionalWithDelay === 'function'
+          ? optionalWithDelay(ANCHORED_OVERLAY_REAPPEAR_DELAY_MS, timing)
+          : timing;
+      } else {
+        opacity = optionalWithTiming(0, hideEasing
+          ? { duration: ANCHORED_OVERLAY_HIDE_MS, easing: hideEasing }
+          : { duration: ANCHORED_OVERLAY_HIDE_MS });
+      }
+    }
     return {
       opacity,
       transform: [

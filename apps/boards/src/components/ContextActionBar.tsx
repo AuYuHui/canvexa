@@ -15,6 +15,7 @@ import {
 import {
   BatchColorPopover, BatchTextPopover, ChangeShapePopover, ImageStylePopover,
 } from './BatchAndMediaPopovers';
+import { getElementRotationDegrees, resetSelectionRotation } from './BoardHelpers';
 import {
   ArrangePopover, ConnectorEndsPopover, ConnectorStrokePopover, ConnectorStylePopover,
   type BoardConnectorMarker,
@@ -323,6 +324,8 @@ export function ContextActionBar({
     : isSticky
       ? props.shadow !== false
       : props.shadow === true;
+  const primaryRotationDeg = getElementRotationDegrees(primary);
+  const anyRotated = selectedRecords.some((rec) => !rec.locked && Math.abs(getElementRotationDegrees(rec)) >= 0.5);
   const canCopyStyle = Boolean(primary && (isSticky || isShape || isTextBox || isConnector));
   const showShadowToggle = Boolean(isSticky || isShape || isPhoto);
   const editActionLabel = isConnector
@@ -736,6 +739,8 @@ export function ContextActionBar({
         anyLocked={anyLocked}
         editActionLabel={editActionLabel}
         showChangeShape={Boolean(isShape)}
+        showResetRotation={anyRotated}
+        rotationDegrees={primaryRotationDeg}
         onCopyStyle={handleCopyStyle}
         onPasteStyle={handlePasteStyle}
         onSaveInsertStyle={handleSaveInsertStyle}
@@ -746,6 +751,11 @@ export function ContextActionBar({
         }}
         onToggleConstrainProportions={onToggleConstrainProportions}
         onFlip={onFlip}
+        onResetRotation={() => {
+          if (resetSelectionRotation(engine, selectedIds)) {
+            onStatusMessage?.('Reset rotation to 0°');
+          }
+        }}
         onToggleLock={onToggleLock}
         onEditAction={primary ? () => onEditText(primary) : undefined}
         onChangeShape={isShape ? () => setPopover('change-shape') : undefined}
@@ -758,68 +768,68 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-    paddingHorizontal: 6,
-    gap: 3,
+    height: 36,
+    paddingHorizontal: 5,
+    gap: 2,
   },
   swatchTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 34,
-    paddingHorizontal: 6,
-    gap: 4,
+    height: 28,
+    paddingHorizontal: 5,
+    gap: 3,
   },
   swatchCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   borderSwatch: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 5,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   noFillSlash: {
-    width: 24,
+    width: 22,
     height: 1.8,
     transform: [{ rotate: '-45deg' }],
   },
   chipBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 34,
-    paddingHorizontal: 8,
+    height: 28,
+    paddingHorizontal: 7,
     gap: 3,
   },
   aaLabel: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
   chipLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '600',
   },
   miniValue: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   iconBtn: {
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
   },
   sep: {
     width: 1,
-    height: 20,
+    height: 16,
     marginHorizontal: 2,
   },
 });

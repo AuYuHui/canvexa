@@ -210,51 +210,50 @@ export function buildSoftShadowDraws(contours: readonly ShapeContour[], dropY: n
 }
 
 /**
- * Subtle arched bottom paper-curl shadow for sticky notes.
- * Dips slightly deeper at bottom-left and bottom-right corners and tucks gently upward at center,
- * staying strictly inside [0, 0, width, height] with zero offscreen blur passes.
+ * Calibrated Freeform arched bottom paper-curl shadow for sticky notes.
+ * Matches measured 2x Retina optics: 14.5dp drop at corners -> 7.0dp at quarter-width ->
+ * 1.5dp tight contact at center (~0.16 corner alpha, ~0.26 center contact), staying strictly
+ * inside [0, 0, width, height] with zero offscreen blur passes.
  */
 export function buildPaperCurlShadowDraws(width: number, height: number, curlDrop?: number): DrawInstruction[] {
-  const drop = curlDrop ?? Math.min(8, Math.max(0, height * 0.08));
+  const drop = curlDrop ?? Math.min(14.5, Math.max(0, height * 0.14));
   if (drop <= 0 || width <= 2 || height <= 2) return [];
   const cardHeight = Math.max(1, height - drop);
-  const topY = Math.max(0, cardHeight - Math.min(10, cardHeight * 0.14));
-  const outerInset = Math.min(3, width * 0.014);
-  const innerInset = Math.min(6, width * 0.028);
+  const topY = Math.max(0, cardHeight - Math.min(8, cardHeight * 0.1));
+  const scale = drop / 14.5;
+  const centerDrop = Math.min(drop, 1.5 * scale);
+  const quarterDrop = Math.min(drop, 7.0 * scale);
+  const outerCtrlDrop = Math.max(centerDrop, 2 * quarterDrop - 0.5 * (drop + centerDrop));
+  const outerInset = Math.min(2, width * 0.01);
 
   const outerArch: ShapeContour = {
     from: [outerInset, topY],
     closed: true,
     segments: [
-      { kind: 'line', to: [outerInset, height] },
-      {
-        kind: 'cubic',
-        control1: [width * 0.28, height - drop * 0.62],
-        control2: [width * 0.72, height - drop * 0.62],
-        to: [width - outerInset, height],
-      },
+      { kind: 'line', to: [outerInset, cardHeight + drop] },
+      { kind: 'quad', control: [width * 0.25, cardHeight + outerCtrlDrop], to: [width * 0.5, cardHeight + centerDrop] },
+      { kind: 'quad', control: [width * 0.75, cardHeight + outerCtrlDrop], to: [width - outerInset, cardHeight + drop] },
       { kind: 'line', to: [width - outerInset, topY] },
     ],
   };
 
-  const innerCornerY = Math.min(height, cardHeight + drop * 0.68);
+  const midDrop = drop * 0.72;
+  const midQuarterDrop = quarterDrop * 0.72;
+  const midCtrlDrop = Math.max(centerDrop, 2 * midQuarterDrop - 0.5 * (midDrop + centerDrop));
+  const innerInset = Math.min(4, width * 0.02);
   const innerArch: ShapeContour = {
     from: [innerInset, topY],
     closed: true,
     segments: [
-      { kind: 'line', to: [innerInset, innerCornerY] },
-      {
-        kind: 'cubic',
-        control1: [width * 0.3, Math.max(topY, cardHeight + drop * 0.16)],
-        control2: [width * 0.7, Math.max(topY, cardHeight + drop * 0.16)],
-        to: [width - innerInset, innerCornerY],
-      },
+      { kind: 'line', to: [innerInset, cardHeight + midDrop] },
+      { kind: 'quad', control: [width * 0.25, cardHeight + midCtrlDrop], to: [width * 0.5, cardHeight + centerDrop] },
+      { kind: 'quad', control: [width * 0.75, cardHeight + midCtrlDrop], to: [width - innerInset, cardHeight + midDrop] },
       { kind: 'line', to: [width - innerInset, topY] },
     ],
   };
 
-  const contactTop = Math.min(cardHeight, Math.max(0, drop * 0.22));
-  const contactBottom = Math.min(height, cardHeight + drop * 0.35);
+  const contactTop = Math.max(0, cardHeight - Math.min(2, cardHeight * 0.04));
+  const contactBottom = Math.min(height, cardHeight + centerDrop);
   const contactContour: ShapeContour = {
     from: [outerInset, contactTop],
     closed: true,
@@ -266,9 +265,9 @@ export function buildPaperCurlShadowDraws(width: number, height: number, curlDro
   };
 
   return [
-    { kind: 'shape', contours: [contactContour], fillRule: 'nonzero', fill: '#0F172A0B' },
-    { kind: 'shape', contours: [outerArch], fillRule: 'nonzero', fill: '#0F172A14' },
-    { kind: 'shape', contours: [innerArch], fillRule: 'nonzero', fill: '#0F172A18' },
+    { kind: 'shape', contours: [outerArch], fillRule: 'nonzero', fill: '#0F172A12' },
+    { kind: 'shape', contours: [innerArch], fillRule: 'nonzero', fill: '#0F172A17' },
+    { kind: 'shape', contours: [contactContour], fillRule: 'nonzero', fill: '#0F172A24' },
   ];
 }
 

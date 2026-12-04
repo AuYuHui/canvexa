@@ -1,5 +1,5 @@
 import {
-  boundCamera, CAMERA_TRANSITION_MS, centerCameraAt,
+  boundCamera, centerCameraAt,
   type CameraCenter, type CameraPose, type CanvasEngine, type ConnectorControlCommand,
   type ConnectorControlPreview, type ImageCropCommand, type ImageCropPreview, type Matrix2D,
   type PenDraft, type Point, type Rect, type SceneStamp, type SnapGuideSegment,
@@ -19,34 +19,36 @@ import type { CanvasRuntimeTool } from './canvas-runtime.js';
 import {
   applyConnectionPreviewToRuntime, buildEngineGraphiteFrame, commitConnectorControlEdit,
   commitDragCommand, commitImageCropEdit, commitReconnectEdit, emptyResetFrame,
-  resolveInPlaceEditorAppearance, sceneStampReached,
+  resolveInPlaceEditorAppearance, sceneStampReached, stepConnectPreview, stepReconnectPreview,
   type CanvasDragMode, type CanvasPortsVisibility, type ConnectionPreviewUpdate,
   type LastTapState, type PendingDragDelivery,
 } from './canvas-view-edit-tools.js';
 import { useCanvasViewGestures } from './canvas-view-gestures.js';
 import {
-  cornerRadiusKnobPosition, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo,
-  type CanvasMarqueeMode, type CanvasTransformPreview,
+  computeEdgeAutoPanDelta, cornerRadiusKnobPosition, type CanvasConnectBlankSource,
+  type CanvasCornerRadiusInfo, type CanvasMarqueeMode, type CanvasPenStrokeMeta,
+  type CanvasTransformPreview,
 } from './canvas-view-special-handles.js';
 import {
   CanvasSurface, CanvasViewOverlays, mergeCanvasImageDemand, useCanvasRuntimeSnapshots,
   type CanvasViewFrameProps, type CanvasViewSurfaceProps,
 } from './canvas-view-surface.js';
 import {
-  collectPenElementIds, commitErasePenIds, commitPenDraft, DEFAULT_PEN_STYLE,
-  stepCameraMotion, type CanvasCameraMotion, type CanvasPenStyle,
+  collectPenElementIds, commitErasePenIds, commitPenDraft, createCameraTransitionMotion,
+  DEFAULT_PEN_STYLE, stepCameraMotion, type CanvasCameraMotion, type CanvasPenStyle,
 } from './canvas-view-tools.js';
 import type { CanvasGraphiteFrame, GraphiteCanvasProps } from './graphite-canvas.js';
 import type { InPlaceEditorActions, InPlaceFallbackDescriptor } from './native-inplace-editor.js';
 import { emptyCanvasScene } from './scene-delta.js';
 import {
-  consumeDelivery, emptyDragQueue, nextDragCommand, type DragQueue,
+  consumeDelivery, emptyDragQueue, nextDragCommand, updateDrag, type DragQueue,
 } from './sdk-drag.js';
+import type { CanvasGroupPath } from './sdk-group-editing.js';
 import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
 import type {
   CanvasElementHandleMode, CanvasSceneOptions, CanvasSelectionStyle,
 } from './sdk-scene.js';
-import type { SelectionAffine, SnapGuides } from './sdk-selection-transform.js';
+import { selectionRect, type SelectionAffine, type SnapGuides } from './sdk-selection-transform.js';
 import { useCanvasImages, type CanvasImageStatus, type UseCanvasImagesOptions } from './use-canvas-images.js';
 import { useEngineSceneHandoff } from './use-engine-scene-handoff.js';
 
@@ -79,6 +81,7 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly onCornerRadiusChange?: (elementId: string, nextRadius: number) => void;
   readonly onTextBoxScaleCommit?: (elementId: string, scale: number) => void;
   readonly onConnectToBlank?: (source: CanvasConnectBlankSource, worldPoint: Point, screenPoint: Point) => void;
+  readonly onPenStrokeCommitted?: (elementId: string, points: readonly Point[], meta: CanvasPenStrokeMeta) => void;
   readonly onCursorChange?: (cursor: CanvasCursorKind) => void;
   readonly renderCustomHoverCursor?: boolean;
   readonly onInteractionChange?: (active: boolean) => void;
@@ -89,8 +92,8 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
 
 export type {
   CanvasConnectBlankSource, CanvasCornerRadiusInfo, CanvasCursorKind, CanvasElementHandleMode,
-  CanvasHoverFeedback, CanvasMarqueeMode, CanvasPortsVisibility, CanvasSelectionStyle,
-  CanvasTransformPreview,
+  CanvasHoverFeedback, CanvasMarqueeMode, CanvasPenStrokeMeta, CanvasPortsVisibility,
+  CanvasSelectionStyle, CanvasTransformPreview,
 };
 export type CanvasViewProps = CanvasViewEngineProps | CanvasViewFrameProps;
 
@@ -158,6 +161,7 @@ function EngineCanvas({
   onCornerRadiusChange,
   onTextBoxScaleCommit,
   onConnectToBlank,
+  onPenStrokeCommitted,
   onCursorChange,
   renderCustomHoverCursor,
   onInteractionChange,
@@ -209,6 +213,10 @@ function EngineCanvas({
   const lassoPoints = useSharedValue<readonly Point[] | undefined>(undefined);
   const hoverFeedback = useSharedValue<CanvasHoverFeedback | undefined>(undefined);
   const renderCustomHoverCursorRef = useSharedValue(resolvedCustomHoverCursor);
+  const groupPath = useSharedValue<CanvasGroupPath | null>(null);
+  const activePointerScreen = useSharedValue<Point | null>(null);
+  const dragAutoPanOffset = useSharedValue<Point>([0, 0]);
+  const lastDragTranslation = useSharedValue<Point>([0, 0]);
 
   const dragQueue = useSharedValue<DragQueue>(emptyDragQueue);
   const pendingDragDelivery = useSharedValue<PendingDragDelivery | null>(null);
@@ -309,7 +317,7 @@ function EngineCanvas({
     if (cur.x === next.x && cur.y === next.y && cur.zoom === next.zoom) return;
     const [w, h] = viewport.get();
     if (animateCamera && !prefersReducedMotion && w > 1 && h > 1) {
-      cameraMotion.set({ kind: 'transition', startedAt: -1, durationMs: CAMERA_TRANSITION_MS, from: cur, to: next });
+      cameraMotion.set(createCameraTransitionMotion(cur, next, [w, h]));
     } else {
       cameraMotion.set(null);
       camera.set(next);
@@ -332,19 +340,19 @@ function EngineCanvas({
   const callbackRefs = useRef({
     onInteractionChange, onImageStatusChange, onConnectorDoubleTap,
     onTransformPreview, onCornerRadiusChange, onTextBoxScaleCommit, onConnectToBlank,
-    onCursorChange, onTextEditFallback,
+    onPenStrokeCommitted, onCursorChange, onTextEditFallback,
   });
   const activeInteractionsRef = useRef(0);
   useEffect(() => {
     callbackRefs.current = {
       onInteractionChange, onImageStatusChange, onConnectorDoubleTap,
       onTransformPreview, onCornerRadiusChange, onTextBoxScaleCommit, onConnectToBlank,
-      onCursorChange, onTextEditFallback,
+      onPenStrokeCommitted, onCursorChange, onTextEditFallback,
     };
   }, [
     onConnectToBlank, onConnectorDoubleTap, onCornerRadiusChange, onCursorChange,
-    onImageStatusChange, onInteractionChange, onTextBoxScaleCommit, onTextEditFallback,
-    onTransformPreview,
+    onImageStatusChange, onInteractionChange, onPenStrokeCommitted, onTextBoxScaleCommit,
+    onTextEditFallback, onTransformPreview,
   ]);
   useEffect(() => { callbackRefs.current.onImageStatusChange?.(imageStatus); }, [imageStatus]);
 
@@ -378,21 +386,70 @@ function EngineCanvas({
   const requestCameraNavWhileEditing = useCallback((kind: 'pan' | 'pinch') => runtime.inPlaceHost.requestNavigation(kind), [runtime]);
   const applySelectionFromUi = useCallback((ids: readonly string[]) => runtime.select(ids), [runtime]);
   const toggleSelectionFromUi = useCallback((id: string) => runtime.toggleSelect(id), [runtime]);
-  const commitPenFromUi = useCallback((draft: PenDraft, style: CanvasPenStyle) => { commitPenDraft(engine, draft, style); }, [engine]);
+  const commitPenFromUi = useCallback((draft: PenDraft, style: CanvasPenStyle, held: boolean) => {
+    const id = commitPenDraft(engine, draft, style);
+    if (id) callbackRefs.current.onPenStrokeCommitted?.(id, draft.points, { held, origin: draft.origin });
+  }, [engine]);
   const commitEraseFromUi = useCallback((ids: readonly string[]) => { commitErasePenIds(engine, ids); }, [engine]);
+  const syncConnectionPreview = useCallback((next: ConnectionPreviewUpdate) => applyConnectionPreviewToRuntime(runtime, next), [runtime]);
 
   useFrameCallback((info) => {
     'worklet';
     const motion = cameraMotion.get();
-    if (!motion) return;
-    const active = motion.startedAt < 0 ? { ...motion, startedAt: info.timestamp } : motion;
-    if (motion.startedAt < 0) cameraMotion.set(active);
-    const { pose, done } = stepCameraMotion(active, info.timestamp, viewport.get());
-    camera.set(pose);
-    if (done) {
-      cameraMotion.set(null);
-      if (active.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, pose);
+    if (motion) {
+      const active = motion.startedAt < 0 ? { ...motion, startedAt: info.timestamp } : motion;
+      if (motion.startedAt < 0) cameraMotion.set(active);
+      const { pose, done } = stepCameraMotion(active, info.timestamp, viewport.get());
+      camera.set(pose);
+      if (done) {
+        cameraMotion.set(null);
+        if (active.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, pose);
+      }
+      return;
     }
+    if (reducedMotionRef.get()) return;
+    const ptr = activePointerScreen.get();
+    const mode = dragMode.get();
+    if (!ptr || !mode) return;
+    if (mode.kind !== 'drag' && mode.kind !== 'marquee' && mode.kind !== 'connect' && mode.kind !== 'reconnect') return;
+    const vp = viewport.get();
+    const [camDx, camDy] = computeEdgeAutoPanDelta(ptr, vp, info.timeSincePreviousFrame ?? 16);
+    if (camDx === 0 && camDy === 0) return;
+    const prevPose = camera.get();
+    const nextPose = boundCamera({ ...prevPose, x: prevPose.x + camDx, y: prevPose.y + camDy }, vp);
+    const actualDx = nextPose.x - prevPose.x;
+    const actualDy = nextPose.y - prevPose.y;
+    if (actualDx === 0 && actualDy === 0) return;
+    camera.set(nextPose);
+    scheduleOnRN(syncCameraToRuntime, nextPose);
+    const world: Point = [(ptr[0] - nextPose.x) / nextPose.zoom, (ptr[1] - nextPose.y) / nextPose.zoom];
+    if (mode.kind === 'drag') {
+      const prevOff = dragAutoPanOffset.get();
+      const nextOff: Point = [prevOff[0] - actualDx / nextPose.zoom, prevOff[1] - actualDy / nextPose.zoom];
+      dragAutoPanOffset.set(nextOff);
+      const lastT = lastDragTranslation.get();
+      dragQueue.set(updateDrag(dragQueue.get(), [lastT[0] + nextOff[0], lastT[1] + nextOff[1]]));
+      if (mode.origin) {
+        scheduleOnRN(notifyTransformPreviewFromUi, {
+          kind: 'drag',
+          x: Math.round(mode.origin[0] + lastT[0] + nextOff[0]),
+          y: Math.round(mode.origin[1] + lastT[1] + nextOff[1]),
+        });
+      }
+    } else if (mode.kind === 'marquee') {
+      marquee.set(selectionRect(mode.start, world));
+    } else if (mode.kind === 'connect') {
+      const stepped = stepConnectPreview(scene.get(), mode.preview.source, world, nextPose.zoom);
+      connecting.set(stepped.preview);
+      dragMode.set({ kind: 'connect', preview: stepped.preview });
+      scheduleOnRN(syncConnectionPreview, stepped.update);
+    } else if (mode.kind === 'reconnect') {
+      const stepped = stepReconnectPreview(scene.get(), mode.preview, mode.connectorIndex, world, nextPose.zoom);
+      reconnect.set(stepped.preview);
+      dragMode.set({ ...mode, preview: stepped.preview });
+      scheduleOnRN(syncConnectionPreview, stepped.update);
+    }
+    revision.set(revision.get() + 1);
   });
 
   const inPlaceActionsRef = useRef<InPlaceEditorActions>(null);
@@ -449,7 +506,6 @@ function EngineCanvas({
   const commitReconnectFromUi = useCallback((connectorId: string, side: ReconnectPreview['side'], endpoint: ReconnectPreview['candidate']) => {
     commitReconnectEdit(engine, runtime, connectorId, side, endpoint);
   }, [engine, runtime]);
-  const syncConnectionPreview = useCallback((next: ConnectionPreviewUpdate) => applyConnectionPreviewToRuntime(runtime, next), [runtime]);
 
   useAnimatedReaction(() => nextDragCommand(dragQueue.get()), (cmd) => {
     'worklet';
@@ -560,6 +616,10 @@ function EngineCanvas({
         marquee.set(undefined);
         lassoPoints.set(undefined);
         hoverFeedback.set(undefined);
+        groupPath.set(null);
+        activePointerScreen.set(null);
+        dragAutoPanOffset.set([0, 0]);
+        lastDragTranslation.set([0, 0]);
         cornerRadiusPreview.set(null);
         penDraft.set(null);
         erasedIds.set([]);
@@ -585,10 +645,11 @@ function EngineCanvas({
       });
     };
   }, [
-    affine, bootstrap, cameraMotion, connecting, connectorControlPreview, cornerRadiusPreview,
-    cropPreview, dragMode, dragQueue, editingRetiringTo, erasedIds, frame, hoverFeedback,
-    lassoPoints, lastTap, marquee, penDraft, pendingDragDelivery, pendingTransformStamp, pinch,
-    reconnect, selectedIds, snapGuides, snapGuideSegments,
+    activePointerScreen, affine, bootstrap, cameraMotion, connecting, connectorControlPreview,
+    cornerRadiusPreview, cropPreview, dragAutoPanOffset, dragMode, dragQueue, editingRetiringTo,
+    erasedIds, frame, groupPath, hoverFeedback, lassoPoints, lastDragTranslation, lastTap, marquee,
+    penDraft, pendingDragDelivery, pendingTransformStamp, pinch, reconnect, selectedIds, snapGuides,
+    snapGuideSegments,
   ]);
 
   useEffect(() => {
@@ -609,7 +670,9 @@ function EngineCanvas({
     gridSpacingRef, multiSelectRef, inertiaRef, reducedMotionRef, penStyleRef, penIdsRef,
     cropElementIdRef, enableConnectorControlsRef, selectionStyleRef, showRotationHandleRef,
     constrainProportionsRef, marqueeModeRef, elementHandleModesRef, cornerRadiusInfoRef,
-    cornerRadiusPreview, lassoPoints, hoverFeedback, renderCustomHoverCursorRef, dragQueue, dragMode, marquee, penDraft, erasedIds,
+    cornerRadiusPreview, lassoPoints, hoverFeedback, renderCustomHoverCursorRef, groupPath,
+    activePointerScreen, dragAutoPanOffset, lastDragTranslation, dragQueue, dragMode, marquee,
+    penDraft, erasedIds,
     cropPreview, connectorControlPreview, cameraMotion, affine, snapGuides, snapGuideSegments,
     connecting, reconnect, pinch, lastTap, revision, stopCameraMotion, syncCameraToRuntime,
     notifyInteractionFromUi, requestCameraNavWhileEditing, applySelectionFromUi,
@@ -638,6 +701,7 @@ function EngineCanvas({
   return (
     <CanvasSurface
       {...surface}
+      backgroundGrid={surface.backgroundGrid ?? backgroundSnap.config}
       frame={frame}
       gesture={gesture}
       onLayout={onLayout}

@@ -81,7 +81,7 @@ describe('boardsPlugin installation & exports', () => {
     expect(STICKY_COLORS).toHaveLength(7);
     expect(new Set(STICKY_COLORS.map((preset) => preset.id)).size).toBe(7);
     expect(STICKY_COLORS.map((preset) => preset.fill)).toEqual([
-      '#FCE272', '#93D5FF', '#A3E887', '#FFADD2', '#D4B8FF', '#FFC078', '#E5E7EB',
+      '#FEDC60', '#93D5FF', '#A3E887', '#FFADD2', '#D4B8FF', '#FFC078', '#E5E7EB',
     ]);
     for (const preset of STICKY_COLORS) {
       expect(preset.fill).toMatch(/^#[0-9A-Fa-f]{6}$/);
@@ -277,10 +277,17 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
     const engine = createBoardsEngine('sticky-test');
     const blue = STICKY_COLORS[1];
     const defaults = createStickyProps();
+    expect(defaults.width).toBe(200);
+    expect(defaults.height).toBe(200);
     expect(defaults.cornerRadius).toBe(0);
     expect(defaults.text).toBe('');
-    expect(defaults.fill).toBe('#FCE272');
-    expect(buildPaperCurlShadowDraws(220, 220)).toHaveLength(3);
+    expect(defaults.fill).toBe('#FEDC60');
+    const curlDraws = buildPaperCurlShadowDraws(200, 200);
+    expect(curlDraws).toHaveLength(3);
+    // Verify calibrated arch profile: corner drop = 14.5dp (y=200), center contact = 1.5dp (y=187).
+    const outerCurl = curlDraws[0] as ShapeDraw;
+    expect(outerCurl.contours[0].segments[0]).toMatchObject({ kind: 'line', to: [2, 200] });
+    expect(outerCurl.contours[0].segments[1]).toMatchObject({ kind: 'quad', to: [100, 187] });
 
     engine.transaction('Create stickies', (tx) => {
       tx.create({
@@ -306,12 +313,12 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
     });
 
     const s = engine.scene.elements['sticky-default'];
-    expect(s.bounds).toEqual([0, 0, 220, 220]);
+    expect(s.bounds).toEqual([0, 0, 200, 200]);
     expect(s.ports).toEqual([
-      { id: 'top', position: [110, 0], normal: [0, -1], direction: 'both' },
-      { id: 'right', position: [220, 110], normal: [1, 0], direction: 'both' },
-      { id: 'bottom', position: [110, 220], normal: [0, 1], direction: 'both' },
-      { id: 'left', position: [0, 110], normal: [-1, 0], direction: 'both' },
+      { id: 'top', position: [100, 0], normal: [0, -1], direction: 'both' },
+      { id: 'right', position: [200, 100], normal: [1, 0], direction: 'both' },
+      { id: 'bottom', position: [100, 200], normal: [0, 1], direction: 'both' },
+      { id: 'left', position: [0, 100], normal: [-1, 0], direction: 'both' },
     ]);
     // 3 paper-curl shadow shapes + 1 sharp borderless card shape + 1 text draw
     expect(s.draw).toHaveLength(5);
@@ -448,7 +455,7 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
 
     const edge = engine.scene.elements['edge-ab'];
     expect(edge.status).toBe('ready');
-    expect(edge.connection?.anchors?.[0].position).toEqual([220, 110]);
+    expect(edge.connection?.anchors?.[0].position).toEqual([200, 100]);
     expect(edge.connection?.anchors?.[1].position).toEqual([320, 104]);
   });
 });

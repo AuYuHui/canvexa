@@ -38,7 +38,7 @@ export interface StickyColorPreset {
 }
 
 export const STICKY_COLORS: readonly StickyColorPreset[] = Object.freeze([
-  { id: 'yellow', name: 'Yellow', fill: '#FCE272', text: '#3B2800' },
+  { id: 'yellow', name: 'Yellow', fill: '#FEDC60', text: '#3B2800' },
   { id: 'blue', name: 'Blue', fill: '#93D5FF', text: '#0C2D48' },
   { id: 'green', name: 'Green', fill: '#A3E887', text: '#143818' },
   { id: 'pink', name: 'Pink', fill: '#FFADD2', text: '#4A1530' },
@@ -70,8 +70,8 @@ export type StickyNoteProps = JsonObject & {
 const DEFAULT_STICKY_COLOR = STICKY_COLORS[0];
 
 const STICKY_DEFAULTS: StickyNoteProps = {
-  width: 220,
-  height: 220,
+  width: 200,
+  height: 200,
   text: '',
   fill: DEFAULT_STICKY_COLOR.fill,
   textColor: DEFAULT_STICKY_COLOR.text,
@@ -154,7 +154,7 @@ export const stickyNoteElement = defineElement<StickyNoteProps>({
       spans,
     } = props;
 
-    const curlDrop = shadow ? Math.min(8, Math.max(0, height * 0.08)) : 0;
+    const curlDrop = shadow ? Math.min(14.5, Math.max(0, height * 0.14)) : 0;
     const cardHeight = Math.max(1, height - curlDrop);
     const cardContour = buildRoundedRectContour(width, cardHeight, cornerRadius);
     const draw: DrawInstruction[] = [];

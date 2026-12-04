@@ -1,24 +1,32 @@
 export {
-  cursorForDragMode, resolveCanvasHoverFeedback, type CanvasCursorKind, type CanvasHoverFeedback,
-  type CanvasHoverTargetKind, type ResolveHoverInput,
+  cursorForDragMode, quantizeResizeCursor, resolveCanvasHoverFeedback, selectedElementRotation,
+  type CanvasCursorKind, type CanvasHoverFeedback, type CanvasHoverTargetKind,
+  type ResolveHoverInput,
 } from './canvas-hover-cursor.js';
 export {
-  CanvasView, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasElementHandleMode,
-  type CanvasMarqueeMode, type CanvasPortsVisibility, type CanvasSelectionStyle,
-  type CanvasTransformPreview, type CanvasViewProps, type CanvasViewEngineProps,
+  CanvasView, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasCursorKind as CanvasViewCursorKind,
+  type CanvasElementHandleMode, type CanvasMarqueeMode, type CanvasPenStrokeMeta,
+  type CanvasPortsVisibility, type CanvasSelectionStyle, type CanvasTransformPreview,
+  type CanvasViewProps, type CanvasViewEngineProps,
 } from './canvas-view.js';
 export {
-  appendLassoPoint, collectLassoHits, cornerRadiusKnobPosition, LONG_PRESS_MARQUEE_MS, pointInPolygon,
-  ROTATION_SNAP_STEP_DEG, ROTATION_SNAP_THRESHOLD_DEG, rotationDegreesFromGesture, snapRotationRadians,
-  textBoxScaleKnobPosition,
+  appendLassoPoint, collectLassoHits, computeEdgeAutoPanDelta, cornerRadiusKnobPosition,
+  EDGE_AUTOPAN_MARGIN_DP, EDGE_AUTOPAN_MAX_SPEED_DP_S, LONG_PRESS_MARQUEE_MS,
+  PEN_HOLD_MAX_DRIFT_DP, PEN_HOLD_SNAP_MS, pointInPolygon, resolveGroupSelectionTarget,
+  ROTATION_SNAP_STEP_DEG, ROTATION_SNAP_THRESHOLD_DEG, rotationDegreesFromGesture,
+  snapRotationRadians, textBoxScaleKnobPosition,
 } from './canvas-view-special-handles.js';
 export { rectsIntersect } from './sdk-selection-transform.js';
 export {
+  ANCHORED_OVERLAY_HIDE_MS, ANCHORED_OVERLAY_REAPPEAR_DELAY_MS, ANCHORED_OVERLAY_SHOW_MS,
   CanvasAnchoredOverlay, computeAnchoredOverlayPosition,
   type AnchoredOverlayPlacement, type CanvasAnchoredOverlayProps,
 } from './canvas-anchored-overlay.js';
 export {
-  DEFAULT_PEN_STYLE, type CanvasCameraMotion, type CanvasPenStyle,
+  CAMERA_SCENE_FLIGHT_DAMPING, CAMERA_SCENE_FLIGHT_MS, CAMERA_SCENE_FLIGHT_STIFFNESS,
+  CAMERA_ZOOM_STEP_MS, createCameraTransitionMotion, criticallyDampedSpringProgress,
+  cubicBezierEase, DEFAULT_PEN_STYLE, stepCameraMotion,
+  type CanvasCameraMotion, type CanvasCameraTransitionPreset, type CanvasPenStyle,
 } from './canvas-view-tools.js';
 export type { CanvasFlipAxis, CanvasReorderOperation } from './canvas-runtime-commands.js';
 export { CanvasRuntime, createCanvasRuntime, type CanvasBackgroundSnapshot, type CanvasBuiltinCommand, type CanvasCommandInput,
@@ -48,8 +56,8 @@ export { CanvasPass, buildScenePresentationUnits, canvasDirtyPasses, describeCan
   isPresentationUnitCoherent, retainFallbackUnit, scheduleCanvasFrame, validatePresentationUnits, type CanvasFramePlan,
   type PresentationRouteKind, type PresentationUnitValidation, type ReadyPresentationUnit, type UnitCommitCoverage,
   type UnitElementGeneration, type VersionedResourceRef } from './render-scheduler.js';
-export { DefaultGpuUnavailableView, GraphiteCanvas, type CanvasGpuFallbackContext, type CanvasGraphiteFrame,
-  type GraphiteCanvasProps } from './graphite-canvas.js';
+export { DefaultGpuUnavailableView, GraphiteCanvas, buildBackgroundGridKey, type CanvasGpuFallbackContext,
+  type CanvasGraphiteFrame, type GraphiteCanvasProps } from './graphite-canvas.js';
 export { FLOATING_ORIGIN_THRESHOLD, computeFloatingOrigin, relocateStrokePath,
   type FloatingOriginTransform } from './sdk-scene-draw.js';
 export type { CanvasAnimatedImageOptions } from './animated-image-atlas.js';

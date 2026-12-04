@@ -71,6 +71,72 @@ export interface ResolveHoverInput {
   readonly twisting?: boolean;
 }
 
+export function isCustomSkiaCursor(cursor: CanvasCursorKind): boolean {
+  'worklet';
+  return cursor === 'nwse-resize'
+    || cursor === 'nesw-resize'
+    || cursor === 'ew-resize'
+    || cursor === 'ns-resize'
+    || cursor === 'rotate'
+    || cursor === 'crosshair'
+    || cursor === 'eraser';
+}
+
+export function resolveStoredHoverFeedback(
+  prev: CanvasHoverFeedback | undefined,
+  next: CanvasHoverFeedback,
+  renderCustomCursor: boolean,
+): { readonly stored: CanvasHoverFeedback | undefined; readonly redraw: boolean } {
+  'worklet';
+  const customCursorActive = renderCustomCursor && isCustomSkiaCursor(next.cursor);
+  const hasVisual = customCursorActive
+    || (next.targetKind !== 'none' && next.targetKind !== 'element' && next.targetKind !== 'rotate-halo')
+    || next.cursor === 'eraser'
+    || next.penWidth !== undefined;
+  const stored = hasVisual ? next : undefined;
+  if (stored === undefined && prev === undefined) return { stored, redraw: false };
+  const sameStaticHalo = !customCursorActive
+    && stored !== undefined
+    && prev !== undefined
+    && stored.targetKind === prev.targetKind
+    && stored.cursor === prev.cursor
+    && stored.cursor !== 'eraser'
+    && stored.penWidth === undefined
+    && stored.targetPoint?.[0] === prev.targetPoint?.[0]
+    && stored.targetPoint?.[1] === prev.targetPoint?.[1];
+  return { stored, redraw: !sameStaticHalo };
+}
+
+export function quantizeResizeCursor(
+  angleRad: number,
+): 'ew-resize' | 'nwse-resize' | 'ns-resize' | 'nesw-resize' {
+  'worklet';
+  let deg = ((angleRad * 180) / Math.PI) % 180;
+  if (deg < 0) deg += 180;
+  const sector = Math.round(deg / 45) % 4;
+  if (sector === 0) return 'ew-resize';
+  if (sector === 1) return 'nwse-resize';
+  if (sector === 2) return 'ns-resize';
+  return 'nesw-resize';
+}
+
+export function selectedElementRotation(
+  content: SdkRenderFrame,
+  selectedIds: readonly string[],
+): number {
+  'worklet';
+  if (selectedIds.length !== 1) return 0;
+  const targetId = selectedIds[0];
+  const nodes = content.scene.nodes;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+    if (node.id === targetId) {
+      return Math.atan2(node.matrix[1], node.matrix[0]);
+    }
+  }
+  return 0;
+}
+
 function cornerIndexForPoint([x, y, w, h]: Rect, point: Point): number {
   'worklet';
   const corners: readonly Point[] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
@@ -254,6 +320,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   if (content.transformBox && selectedIds.length > 0) {
     const bounds = content.transformBox;
     const radius = (isFreeform ? 20 : 12) / zoom;
+    const theta = selectedElementRotation(content, selectedIds);
     const { corners, rotate } = selectionControls(bounds, zoom);
     if (showRotationHandle && Math.hypot(world[0] - rotate[0], world[1] - rotate[1]) <= radius) {
       return { cursor: 'rotate', worldPoint: world, targetKind: 'rotate-halo', targetPoint: rotate };
@@ -268,7 +335,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
           if (dist <= bestDist) {
             bestDist = dist;
             bestFeedback = {
-              cursor: 'ew-resize', worldPoint: world, targetKind: 'edge',
+              cursor: quantizeResizeCursor(theta), worldPoint: world, targetKind: 'edge',
               targetPoint: grip.handle, edgeAxis: 'x',
             };
           }
@@ -279,8 +346,9 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
           const dist = Math.hypot(world[0] - corner[0], world[1] - corner[1]);
           if (dist <= bestDist) {
             bestDist = dist;
+            const baseAngle = i === 0 || i === 2 ? Math.PI * 0.25 : -Math.PI * 0.25;
             bestFeedback = {
-              cursor: i === 0 || i === 2 ? 'nwse-resize' : 'nesw-resize',
+              cursor: quantizeResizeCursor(baseAngle + theta),
               worldPoint: world,
               targetKind: 'corner',
               targetPoint: corner,
@@ -293,8 +361,9 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
             const dist = Math.hypot(world[0] - grip.handle[0], world[1] - grip.handle[1]);
             if (dist < bestDist) {
               bestDist = dist;
+              const baseAngle = grip.axis === 'x' ? 0 : Math.PI * 0.5;
               bestFeedback = {
-                cursor: grip.axis === 'x' ? 'ew-resize' : 'ns-resize',
+                cursor: quantizeResizeCursor(baseAngle + theta),
                 worldPoint: world,
                 targetKind: 'edge',
                 targetPoint: grip.handle,

@@ -81,6 +81,44 @@ function boardJournalDirPath(id: string): string {
   return `${boardDirPath(id)}/journal`;
 }
 
+function boardThumbnailPath(id: string): string {
+  return `${boardDirPath(id)}/thumb.png`;
+}
+
+function sanitizeSceneFileKey(sceneId: string): string {
+  const trimmed = sceneId.trim();
+  if (!trimmed) {
+    throw new Error('Scene ID must be non-empty');
+  }
+  const safe = trimmed.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 96);
+  if (!safe || safe === '.' || safe === '..') {
+    throw new Error(`Invalid scene ID: ${sceneId}`);
+  }
+  return safe;
+}
+
+function boardScenesDirPath(id: string): string {
+  return `${boardDirPath(id)}/scenes`;
+}
+
+function sceneThumbnailPath(boardId: string, sceneId: string): string {
+  return `${boardScenesDirPath(boardId)}/${sanitizeSceneFileKey(sceneId)}.png`;
+}
+
+function normalizePngBase64(pngBase64: string): string {
+  if (typeof pngBase64 !== 'string') {
+    throw new Error('Expected base64 PNG string');
+  }
+  const trimmed = pngBase64.trim();
+  const prefix = 'data:image/png;base64,';
+  const body = trimmed.toLowerCase().startsWith(prefix) ? trimmed.slice(prefix.length) : trimmed;
+  const cleaned = body.replace(/\s+/g, '');
+  if (!cleaned) {
+    throw new Error('Expected non-empty base64 PNG payload');
+  }
+  return cleaned;
+}
+
 function sortBoards(boards: readonly BoardMeta[]): readonly BoardMeta[] {
   return Object.freeze(
     [...boards].sort((a, b) => {
@@ -140,16 +178,24 @@ function rewriteDocumentId(serialized: string, nextId: string): {
   };
 }
 
-function cloneScenes(scenes: readonly BoardScene[], now: number): readonly BoardScene[] {
+function cloneScenes(
+  scenes: readonly BoardScene[],
+  now: number,
+  options?: { readonly preserveThumbnail?: boolean },
+): readonly BoardScene[] {
+  const preserveThumbnail = options?.preserveThumbnail ?? false;
   return Object.freeze(
-    scenes.map((scene, index) =>
-      Object.freeze({
-        ...scene,
+    scenes.map((scene, index) => {
+      const { thumbnailUri, ...rest } = scene;
+      const keepThumb = preserveThumbnail && thumbnailUri !== undefined;
+      return Object.freeze({
+        ...rest,
         id: `scene-${now.toString(36)}-${index + 1}`,
         camera: Object.freeze({ ...scene.camera }),
         ...(scene.region ? { region: Object.freeze([...scene.region] as const) } : {}),
-      }),
-    ),
+        ...(keepThumb ? { thumbnailUri } : {}),
+      });
+    }),
   );
 }
 
@@ -159,6 +205,7 @@ export class BoardRepository {
   readonly #createId: () => string;
   readonly #packageStorage: CanvasPackageStorage;
   #writeQueue: Promise<unknown> = Promise.resolve();
+  #thumbnailVersion = 0;
 
   constructor(
     adapter: BoardFileAdapter = createExpoBoardFileAdapter(),
@@ -426,6 +473,93 @@ export class BoardRepository {
     });
   }
 
+  async #writeThumbnailPng(dirPath: string, relPath: string, pngBase64: string, now: number): Promise<string> {
+    const cleanBase64 = normalizePngBase64(pngBase64);
+    await this.#adapter.ensureDir(dirPath);
+    this.#thumbnailVersion += 1;
+    if (this.#adapter.writeBase64) {
+      await this.#adapter.writeBase64(relPath, cleanBase64);
+      const baseUri = this.#adapter.resolveUri ? this.#adapter.resolveUri(relPath) : relPath;
+      return `${baseUri}?v=${now}-${this.#thumbnailVersion}`;
+    }
+    await this.#adapter.writeText(relPath, cleanBase64);
+    return `data:image/png;base64,${cleanBase64}`;
+  }
+
+  async #copyThumbnailFile(
+    sourceRelPath: string,
+    targetDirPath: string,
+    targetRelPath: string,
+    fallbackUri: string | undefined,
+    now: number,
+  ): Promise<string | undefined> {
+    if (await this.#adapter.exists(sourceRelPath)) {
+      const encoded = this.#adapter.readBase64
+        ? await this.#adapter.readBase64(sourceRelPath)
+        : await this.#adapter.readText(sourceRelPath);
+      return this.#writeThumbnailPng(targetDirPath, targetRelPath, encoded, now);
+    }
+    if (fallbackUri?.startsWith('data:image/')) {
+      return fallbackUri;
+    }
+    return undefined;
+  }
+
+  async saveBoardThumbnail(boardId: string, pngBase64: string): Promise<string> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(boardId);
+      const index = await this.#readIndexMap();
+      const existing = index.get(validId);
+      if (!existing) {
+        throw new Error(`Board not found: ${validId}`);
+      }
+      const now = this.#now();
+      const uri = await this.#writeThumbnailPng(boardDirPath(validId), boardThumbnailPath(validId), pngBase64, now);
+      const nextMeta: BoardMeta = Object.freeze({
+        ...existing,
+        updatedAt: now,
+        thumbnailUri: uri,
+      });
+      index.set(validId, nextMeta);
+      await this.#writeIndexMap(index);
+      return uri;
+    });
+  }
+
+  async saveSceneThumbnail(boardId: string, sceneId: string, pngBase64: string): Promise<string> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(boardId);
+      const index = await this.#readIndexMap();
+      const existing = index.get(validId);
+      if (!existing) {
+        throw new Error(`Board not found: ${validId}`);
+      }
+      const trimmedSceneId = sceneId.trim();
+      const sceneIndex = existing.scenes.findIndex((scene) => scene.id === trimmedSceneId);
+      if (sceneIndex === -1) {
+        throw new Error(`Scene not found: ${sceneId}`);
+      }
+      const now = this.#now();
+      const uri = await this.#writeThumbnailPng(
+        boardScenesDirPath(validId),
+        sceneThumbnailPath(validId, trimmedSceneId),
+        pngBase64,
+        now,
+      );
+      const updatedScenes = Object.freeze(
+        existing.scenes.map((scene, idx) => (idx === sceneIndex ? Object.freeze({ ...scene, thumbnailUri: uri }) : scene)),
+      );
+      const nextMeta: BoardMeta = Object.freeze({
+        ...existing,
+        updatedAt: now,
+        scenes: updatedScenes,
+      });
+      index.set(validId, nextMeta);
+      await this.#writeIndexMap(index);
+      return uri;
+    });
+  }
+
   async duplicateBoard(id: string): Promise<BoardMeta> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(id);
@@ -447,6 +581,33 @@ export class BoardRepository {
       await this.#adapter.ensureDir(boardDirPath(nextId));
       await this.#adapter.writeText(boardDocumentPath(nextId), serialized);
 
+      const copiedBoardThumb = await this.#copyThumbnailFile(
+        boardThumbnailPath(validId),
+        boardDirPath(nextId),
+        boardThumbnailPath(nextId),
+        source.thumbnailUri,
+        now,
+      );
+
+      const baseClonedScenes = cloneScenes(source.scenes, now);
+      const copiedScenes: BoardScene[] = [];
+      for (let i = 0; i < source.scenes.length; i += 1) {
+        const srcScene = source.scenes[i];
+        const cloned = baseClonedScenes[i];
+        const copiedSceneThumb = await this.#copyThumbnailFile(
+          sceneThumbnailPath(validId, srcScene.id),
+          boardScenesDirPath(nextId),
+          sceneThumbnailPath(nextId, cloned.id),
+          srcScene.thumbnailUri,
+          now,
+        );
+        copiedScenes.push(
+          copiedSceneThumb !== undefined
+            ? Object.freeze({ ...cloned, thumbnailUri: copiedSceneThumb })
+            : cloned,
+        );
+      }
+
       const copyMeta: BoardMeta = Object.freeze({
         id: nextId,
         title: `${source.title} Copy`,
@@ -456,9 +617,9 @@ export class BoardRepository {
         backgroundPreset: source.backgroundPreset,
         gridVariant: source.gridVariant,
         snapEnabled: source.snapEnabled,
-        scenes: cloneScenes(source.scenes, now),
+        scenes: Object.freeze(copiedScenes),
         elementCount,
-        ...(source.thumbnailUri !== undefined ? { thumbnailUri: source.thumbnailUri } : {}),
+        ...(copiedBoardThumb !== undefined ? { thumbnailUri: copiedBoardThumb } : {}),
       });
 
       index.set(nextId, copyMeta);
