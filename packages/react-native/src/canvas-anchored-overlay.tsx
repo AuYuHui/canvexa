@@ -69,7 +69,7 @@ export function computeAnchoredOverlayPosition(
 }
 
 /**
- * Anchors a floating React Native overlay (e.g. a Freeform contextual formatting bar)
+ * Anchors a floating React Native overlay (e.g. a contextual formatting bar)
  * to world-space bounds on the UI thread using the live CanvasView camera SharedValue.
  */
 export function CanvasAnchoredOverlay({

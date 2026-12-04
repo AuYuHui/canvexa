@@ -375,7 +375,7 @@ describe('Batch 1 SDK: Rotation halo, 15-degree snap, two-finger twist, and cons
     expect(onHalo?.snapAngle).toBe(true);
     expect(onHalo?.pivot).toEqual([170, 160]);
 
-    // In Freeform touch mode (handleHitRadiusDp: 20), 18dp near corner STILL hits corner resize (not rotate),
+    // In freeform touch mode (handleHitRadiusDp: 20), 18dp near corner STILL hits corner resize (not rotate),
     // while strictly outside at 26dp hits outer-corner rotation halo!
     const nearFreeform = beginSelectionTransform(bounds, [252, 212], 1, undefined, 'transform', {
       showRotationHandle: false, edgeHandles: true, outerCornerRotate: true, handleHitRadiusDp: 20,
@@ -473,7 +473,7 @@ describe('Batch 1 SDK: Rotation halo, 15-degree snap, two-finger twist, and cons
     expect(wb[2]).toBeCloseTo(210, 1);
     expect(wb[3]).toBeCloseTo(120, 1);
 
-    // Verify all 4 corners + all 4 edges hit resize in Freeform touch mode.
+    // Verify all 4 corners + all 4 edges hit resize in freeform touch mode.
     const box: Rect = [100, 120, 210, 120];
     const cornerPts: readonly Point[] = [[100, 120], [310, 120], [310, 240], [100, 240]];
     for (const pt of cornerPts) {

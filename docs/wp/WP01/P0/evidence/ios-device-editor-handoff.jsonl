@@ -1,6 +1,0 @@
-{"run":1,"event":"editor-focused","routeEpoch":1}
-{"run":1,"event":"drawable-scene-presented","stamp":{"documentId":"m1-graphite","documentGeneration":2,"documentRevision":2,"sceneRevision":2,"registryRevision":2,"metricsRevision":0},"id":1,"evidence":{"drawableId":2,"acquiredTime":189840.17135300004,"surfaceGeneration":1,"sceneRevision":2,"requestId":1,"gpuGeneration":1,"presentationCallback":true,"readbackMs":0.673291680868715,"documentGeneration":2,"presentedTime":189840.1962514167},"resubmissions":0,"requestMs":59.18245801329613,"routeEpoch":1,"editorRetired":true}
-{"run":1,"event":"editor-overlay-removed","documentRevision":2}
-{"run":2,"event":"editor-focused","routeEpoch":1}
-{"run":2,"event":"drawable-scene-presented","stamp":{"documentId":"m1-graphite","documentGeneration":2,"documentRevision":2,"sceneRevision":2,"registryRevision":2,"metricsRevision":0},"id":1,"evidence":{"presentedTime":189854.73620000004,"documentGeneration":2,"surfaceGeneration":1,"gpuGeneration":1,"acquiredTime":189854.71304350003,"presentationCallback":true,"drawableId":1,"readbackMs":1.4444166736211628,"requestId":1,"sceneRevision":2},"resubmissions":0,"requestMs":77.5610000193119,"routeEpoch":1,"editorRetired":true}
-{"run":2,"event":"editor-overlay-removed","documentRevision":2}

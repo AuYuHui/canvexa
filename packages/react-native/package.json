@@ -1,8 +1,32 @@
 {
   "name": "@canvexa/react-native",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "High-performance React Native infinite canvas view, UI-worklet gestures, Skia V3 Graphite renderer, hooks, and widgets for Canvexa.",
+  "license": "Apache-2.0",
   "type": "module",
+  "homepage": "https://github.com/AuYuHui/canvexa#readme",
+  "bugs": {
+    "url": "https://github.com/AuYuHui/canvexa/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AuYuHui/canvexa.git",
+    "directory": "packages/react-native"
+  },
+  "keywords": [
+    "canvexa",
+    "react-native",
+    "expo",
+    "skia",
+    "skia-graphite",
+    "infinite-canvas",
+    "whiteboard",
+    "worklets",
+    "2d-graphics"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -21,21 +45,26 @@
       "default": "./dist/audio.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "pnpm run build",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@canvexa/core": "0.0.0",
-    "expo-audio": "^58.0.12",
-    "expo-video": "^58.0.14",
-    "react": "catalog:",
-    "react-native": "catalog:",
-    "react-native-gesture-handler": "catalog:",
-    "react-native-reanimated": "catalog:",
-    "react-native-skia": "catalog:",
-    "react-native-worklets": "catalog:"
+    "@canvexa/core": "workspace:^",
+    "expo-audio": ">=58.0.0",
+    "expo-video": ">=58.0.0",
+    "react": ">=19.0.0",
+    "react-native": ">=0.82.0",
+    "react-native-gesture-handler": ">=3.0.0",
+    "react-native-reanimated": ">=4.0.0",
+    "react-native-skia": ">=3.13.0",
+    "react-native-worklets": ">=0.14.0"
   },
   "peerDependenciesMeta": {
     "expo-audio": { "optional": true },

@@ -1,8 +1,31 @@
 {
   "name": "@canvexa/core",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Immutable document model, element registry, transactions, history, layout, graph connectors, animation, and export core for the Canvexa infinite canvas engine.",
+  "license": "Apache-2.0",
   "type": "module",
+  "homepage": "https://github.com/AuYuHui/canvexa#readme",
+  "bugs": {
+    "url": "https://github.com/AuYuHui/canvexa/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AuYuHui/canvexa.git",
+    "directory": "packages/core"
+  },
+  "keywords": [
+    "canvexa",
+    "canvas",
+    "infinite-canvas",
+    "whiteboard",
+    "2d-engine",
+    "graphics",
+    "graph",
+    "svg"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -22,10 +45,13 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "pnpm run build",
     "typecheck": "tsc",
     "test": "pnpm --workspace-root run test packages/core/test"
   },

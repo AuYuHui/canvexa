@@ -210,10 +210,9 @@ export function buildSoftShadowDraws(contours: readonly ShapeContour[], dropY: n
 }
 
 /**
- * Calibrated Freeform arched bottom paper-curl shadow for sticky notes.
- * Matches measured 2x Retina optics: 14.5dp drop at corners -> 7.0dp at quarter-width ->
- * 1.5dp tight contact at center (~0.16 corner alpha, ~0.26 center contact), staying strictly
- * inside [0, 0, width, height] with zero offscreen blur passes.
+ * Arched bottom paper-curl shadow for sticky notes.
+ * Soft corner lift (14.5dp at corners -> 7.0dp at quarter-width -> 1.5dp center contact),
+ * staying strictly inside [0, 0, width, height] with zero offscreen blur passes.
  */
 export function buildPaperCurlShadowDraws(width: number, height: number, curlDrop?: number): DrawInstruction[] {
   const drop = curlDrop ?? Math.min(14.5, Math.max(0, height * 0.14));

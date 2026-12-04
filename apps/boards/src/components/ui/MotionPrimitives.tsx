@@ -6,13 +6,13 @@ import {
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
-import { FREEFORM_MOTION_TOKENS } from './motion-tokens';
+import { BOARD_MOTION_TOKENS } from './motion-tokens';
 import { glassPanelStyle, glassPillStyle, useBoardLayout, type BoardsTheme } from './theme';
 
 const SPRING_SNAPPY = { damping: 18, stiffness: 320, mass: 0.75 };
 const SPRING_BOUNCE = { damping: 12, stiffness: 280, mass: 0.7 };
-const POPOVER_OPEN_SPRING = FREEFORM_MOTION_TOKENS.popover.openSpring;
-const POPOVER_DISMISS_EASING = Easing.bezier(...FREEFORM_MOTION_TOKENS.popover.dismiss.easing);
+const POPOVER_OPEN_SPRING = BOARD_MOTION_TOKENS.popover.openSpring;
+const POPOVER_DISMISS_EASING = Easing.bezier(...BOARD_MOTION_TOKENS.popover.dismiss.easing);
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface AnimatedPillButtonProps {
@@ -202,11 +202,11 @@ export function AdaptiveSheet({
         opacity.set(0);
       } else {
         progress.set(withTiming(0, {
-          duration: FREEFORM_MOTION_TOKENS.popover.dismiss.durationMs,
+          duration: BOARD_MOTION_TOKENS.popover.dismiss.durationMs,
           easing: POPOVER_DISMISS_EASING,
         }));
         opacity.set(withTiming(0, {
-          duration: FREEFORM_MOTION_TOKENS.popover.dismiss.durationMs,
+          duration: BOARD_MOTION_TOKENS.popover.dismiss.durationMs,
           easing: POPOVER_DISMISS_EASING,
         }));
       }
@@ -218,13 +218,13 @@ export function AdaptiveSheet({
       return;
     }
     progress.set(withSpring(1, POPOVER_OPEN_SPRING));
-    opacity.set(withTiming(1, { duration: FREEFORM_MOTION_TOKENS.popover.openOpacityDurationMs }));
+    opacity.set(withTiming(1, { duration: BOARD_MOTION_TOKENS.popover.openOpacityDurationMs }));
   }, [opacity, progress, reducedMotion, visible]);
 
   const panelAnimatedStyle = useAnimatedStyle(() => ({
     opacity: opacity.get(),
     transform: layout.isRegular
-      ? [{ scale: FREEFORM_MOTION_TOKENS.popover.openFromScale + progress.get() * (1 - FREEFORM_MOTION_TOKENS.popover.openFromScale) }]
+      ? [{ scale: BOARD_MOTION_TOKENS.popover.openFromScale + progress.get() * (1 - BOARD_MOTION_TOKENS.popover.openFromScale) }]
       : [{ translateY: (1 - progress.get()) * 32 }],
   }));
 
@@ -325,8 +325,8 @@ function UndoToastPill({
       return;
     }
     progress.set(withTiming(1, {
-      duration: FREEFORM_MOTION_TOKENS.floatingBar.appear.durationMs,
-      easing: Easing.bezier(...FREEFORM_MOTION_TOKENS.floatingBar.appear.easing),
+      duration: BOARD_MOTION_TOKENS.floatingBar.appear.durationMs,
+      easing: Easing.bezier(...BOARD_MOTION_TOKENS.floatingBar.appear.easing),
     }));
   }, [progress, reducedMotion]);
 

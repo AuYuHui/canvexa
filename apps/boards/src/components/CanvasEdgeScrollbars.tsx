@@ -5,7 +5,7 @@ import type { CanvasTransformPreview } from '@canvexa/react-native';
 import Animated, {
   Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming,
 } from 'react-native-reanimated';
-import { FREEFORM_VISUAL_TOKENS } from './ui/motion-tokens';
+import { BOARD_VISUAL_TOKENS } from './ui/motion-tokens';
 import { AnimatedPillButton } from './ui/MotionPrimitives';
 import { ConnectIcon, DotsGridIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
@@ -86,7 +86,7 @@ function computeScrollbarMetrics(
   };
 }
 
-/** Auto-fading edge scroll indicators matching Freeform's lightweight canvas edge scrollbars. */
+/** Auto-fading lightweight canvas edge scroll indicators. */
 export function CanvasEdgeScrollbars({
   engine,
   viewportBounds,
@@ -233,17 +233,17 @@ const styles = StyleSheet.create({
     zIndex: 32,
   },
   hudPill: {
-    height: FREEFORM_VISUAL_TOKENS.dragCoordinateHud.heightDp,
+    height: BOARD_VISUAL_TOKENS.dragCoordinateHud.heightDp,
     paddingHorizontal: 11,
-    borderRadius: FREEFORM_VISUAL_TOKENS.dragCoordinateHud.borderRadiusDp,
-    backgroundColor: FREEFORM_VISUAL_TOKENS.dragCoordinateHud.background,
+    borderRadius: BOARD_VISUAL_TOKENS.dragCoordinateHud.borderRadiusDp,
+    backgroundColor: BOARD_VISUAL_TOKENS.dragCoordinateHud.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
   hudText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: FREEFORM_VISUAL_TOKENS.dragCoordinateHud.textColor,
+    color: BOARD_VISUAL_TOKENS.dragCoordinateHud.textColor,
     fontVariant: ['tabular-nums'],
   },
   verticalThumb: {

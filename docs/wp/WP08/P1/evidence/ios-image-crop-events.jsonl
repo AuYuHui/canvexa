@@ -1,8 +1,0 @@
-{"event":"saved","kind":"region","fileName":"canvexa-export-region.png","format":"png","width":568,"height":440,"documentRevision":1,"sceneRevision":1,"byteLength":45872,"assets":[{"id":"photo","version":1}],"placeholderAssetIds":[]}
-{"event":"js-stall-start","started":1796253153374,"durationMs":8000}
-{"event":"js-stall-end","ended":1796253161376}
-{"event":"committed","id":"source","gesture":{"grip":[-1,-1],"start":[122.3529411764706,128.62745098039215]},"world":[157.90849673202615,150.06535947712413],"crop":[0.28161616161616165,0.25602190425719806,0.5583838383838383,0.6039780957428019],"revision":2}
-{"event":"js-stall-preview","started":1796253153374,"ended":1796253161376,"sample":{"first":1796253154308,"last":1796253154792,"frames":29,"maxOffset":35.555555555555564}}
-{"event":"committed","id":"filled","gesture":{"grip":[1,1],"start":[569.4117647058824,434.5098039215687]},"world":[523.3986928104575,395.8169934640522],"crop":[0,0,0.7755459907540249,0.7750417996656018],"revision":3}
-{"event":"committed","id":"filled","gesture":{"grip":[0,0],"start":[432.9411764705883,321.5686274509804]},"world":[452.81045751633985,338.30065359477123],"crop":[0.09692332217439786,0.09727922176622586,0.7755459907540249,0.7750417996656018],"revision":4}
-{"event":"saved","kind":"region","fileName":"canvexa-export-region.png","format":"png","width":568,"height":440,"documentRevision":10,"sceneRevision":1,"byteLength":34857,"assets":[{"id":"photo","version":1}],"placeholderAssetIds":[]}

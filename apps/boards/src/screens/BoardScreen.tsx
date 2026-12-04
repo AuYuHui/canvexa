@@ -56,7 +56,7 @@ import {
 } from '../components/ThumbnailCapture';
 import { TopChrome } from '../components/TopChrome';
 import { AnimatedPillButton, FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
-import { FREEFORM_VISUAL_TOKENS } from '../components/ui/motion-tokens';
+import { BOARD_VISUAL_TOKENS } from '../components/ui/motion-tokens';
 import { CANVAS_PRESETS, getBoardTheme, useBoardLayout } from '../components/ui/theme';
 
 export interface BoardScreenProps {
@@ -588,8 +588,8 @@ function BoardWorkspace({
           variant={board.gridVariant}
           color={preset.gridColor}
           majorColor={preset.gridMajorColor}
-          gap={FREEFORM_VISUAL_TOKENS.canvas.dotSpacingDp}
-          dotRadius={FREEFORM_VISUAL_TOKENS.canvas.dotRadiusDp}
+          gap={BOARD_VISUAL_TOKENS.canvas.dotSpacingDp}
+          dotRadius={BOARD_VISUAL_TOKENS.canvas.dotRadiusDp}
         />
       </CanvasView>
 

@@ -1,4 +1,0 @@
-{"event":"js-stall-start","started":1796252653119,"durationMs":8000}
-{"event":"js-stall-end","ended":1796252661120}
-{"event":"drag-receipt","timestamp":1796252661122,"sequence":1,"status":"accepted","documentRevision":2}
-{"event":"js-stall-preview","started":1796252653119,"ended":1796252661120,"sample":{"first":1796252654420,"last":1796252654836,"frames":17,"maxOffset":21.44428408304296}}

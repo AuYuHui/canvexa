@@ -1,6 +1,5 @@
 /**
- * Calibrated from 60fps Retina screen recordings of Apple Freeform
- * (RMSE <= 0.02 across all primary transition curves).
+ * 60fps motion and visual design tokens for Canvexa Boards.
  */
 
 export type CubicBezierTuple = readonly [number, number, number, number];
@@ -17,7 +16,7 @@ export interface TimingMotionConfig {
   readonly delayMs?: number;
 }
 
-export const FREEFORM_MOTION_TOKENS = {
+export const BOARD_MOTION_TOKENS = {
   /** Sticky / newly inserted canvas item subtle settle (scale 0.95 -> 1.00). */
   elementInsert: {
     durationMs: 225,
@@ -102,7 +101,7 @@ export const FREEFORM_MOTION_TOKENS = {
   },
 } as const;
 
-export const FREEFORM_VISUAL_TOKENS = {
+export const BOARD_VISUAL_TOKENS = {
   canvas: {
     background: '#FFFFFF',
     dotSpacingDp: 25,

@@ -409,7 +409,7 @@ function makeFakeCanvas() {
   };
 }
 
-describe('Freeform SDK Alignment: Core connectors, markers, and bendable builtin routes', () => {
+describe('Whiteboard SDK Alignment: Core connectors, markers, and bendable builtin routes', () => {
   beforeEach(() => { mockState.reset(); activeContext = null; });
 
   it('resolves all 7 ConnectorMarker variants and falls back cleanly to legacy arrowheads', () => {
@@ -503,7 +503,7 @@ describe('Freeform SDK Alignment: Core connectors, markers, and bendable builtin
   });
 });
 
-describe('Freeform SDK Alignment: 8-dot single-axis resize handles and offset arrow port badges', () => {
+describe('Whiteboard SDK Alignment: 8-dot single-axis resize handles and offset arrow port badges', () => {
   beforeEach(() => { mockState.reset(); activeContext = null; });
 
   it('supports 8-dot handles (4 corners + 4 single-axis edges) and optional rotation handle suppression', () => {
@@ -626,13 +626,13 @@ describe('Freeform SDK Alignment: 8-dot single-axis resize handles and offset ar
     expect(tryBeginConnect(multiFrame.content, badgePos, 1)).toBeNull();
   });
 
-  it('draws Freeform 8-dot handles, offset arrow badges, dashed strokes, all 7 markers, and green midpoint dot with 0 leaks', () => {
+  it('draws 8-dot freeform handles, offset arrow badges, dashed strokes, all 7 markers, and green midpoint dot with 0 leaks', () => {
     const engine = createBoardEngine();
     const scene = makeFakeSdkScene(engine);
     const canvas = makeFakeCanvas();
     const paints = createSdkPaints(Skia);
 
-    // 1. Selected box 'a' in Freeform mode -> 8 blue dots + 4 offset arrow badges.
+    // 1. Selected box 'a' in freeform mode -> 8 blue dots + 4 offset arrow badges.
     const frameNode: SdkRenderFrame = {
       scene,
       moved: [],
@@ -703,7 +703,7 @@ describe('Freeform SDK Alignment: 8-dot single-axis resize handles and offset ar
   });
 });
 
-describe('Freeform SDK Alignment: CanvasAnchoredOverlay, onConnectorDoubleTap, and borderless in-place editor', () => {
+describe('Whiteboard SDK Alignment: CanvasAnchoredOverlay, onConnectorDoubleTap, and borderless in-place editor', () => {
   beforeEach(() => { mockState.reset(); activeContext = null; });
 
   it('positions CanvasAnchoredOverlay above bounds, flips below near top edge, and clamps inside viewport', () => {

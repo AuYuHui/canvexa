@@ -260,7 +260,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
     }
   }
 
-  // 0c/0d. Single-selection Freeform green knobs (rounded-rect corner radius & textbox scale).
+  // 0c/0d. Single-selection green knobs (rounded-rect corner radius & textbox scale) in freeform mode.
   const singleId = selectedIds.length === 1 ? selectedIds[0] : null;
   const singleMode = singleId ? elementHandleModes[singleId] : undefined;
   const isFreeform = selectionStyle === 'freeform';

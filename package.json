@@ -1,14 +1,16 @@
 {
   "name": "canvexa-workspace",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
     "node": "^22.22.1"
   },
   "scripts": {
+    "build": "pnpm --recursive run build",
     "lint": "node scripts/check-file-length.mjs && oxlint --deny-warnings .",
-    "typecheck": "pnpm --recursive run typecheck",
+    "typecheck": "pnpm --recursive run build && pnpm --recursive run typecheck",
     "test": "pnpm --recursive run build && vitest run",
     "benchmark:ios": "pnpm --filter @canvexa/benchmark run ios",
     "benchmark:android": "pnpm --filter @canvexa/benchmark run android",

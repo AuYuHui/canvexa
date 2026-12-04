@@ -1,0 +1,128 @@
+name: Release SDK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run build, tests, and pnpm publish --dry-run without publishing to npm'
+        type: boolean
+        default: true
+      dist_tag:
+        description: 'npm dist-tag override (leave empty to auto-detect from version)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          registry-url: 'https://registry.npmjs.org'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve version and dist-tag
+        id: meta
+        shell: bash
+        run: |
+          core_ver=$(node -p "require('./packages/core/package.json').version")
+          rn_ver=$(node -p "require('./packages/react-native/package.json').version")
+          if [ "$core_ver" != "$rn_ver" ]; then
+            echo "Version mismatch: @canvexa/core=$core_ver vs @canvexa/react-native=$rn_ver" >&2
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            tag="${GITHUB_REF_NAME}"
+            expected_ver="${tag#v}"
+            if [ "$core_ver" != "$expected_ver" ]; then
+              echo "Tag $tag does not match package version $core_ver" >&2
+              exit 1
+            fi
+            dry_run="false"
+          else
+            tag="v${core_ver}"
+            dry_run="${{ inputs.dry_run }}"
+          fi
+
+          dist_tag="${{ inputs.dist_tag }}"
+          prerelease="false"
+          if [[ "$core_ver" == *-* ]]; then
+            prerelease="true"
+            if [ -z "$dist_tag" ]; then
+              pre_id="${core_ver#*-}"
+              dist_tag="${pre_id%%.*}"
+            fi
+          elif [ -z "$dist_tag" ]; then
+            dist_tag="latest"
+          fi
+
+          echo "version=$core_ver" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify workspace
+        run: |
+          pnpm build
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          python3 -B -m unittest discover -s apps/benchmark/tools -p test_hardening_capture.py
+
+      - name: Smoke test packed tarballs in standalone consumer
+        shell: bash
+        run: |
+          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/canvexa-consumer.XXXXXXXX")
+          bash examples/react-native-consumer/materialize.sh "$scratch/app"
+          cd "$scratch/app"
+          pnpm install
+          pnpm typecheck
+
+      - name: Publish @canvexa/core and @canvexa/react-native
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          flags=(--access public --no-git-checks --tag "${{ steps.meta.outputs.dist_tag }}")
+          if [ "${{ steps.meta.outputs.dry_run }}" = "true" ]; then
+            flags+=(--dry-run)
+          else
+            flags+=(--provenance)
+          fi
+
+          pnpm --dir packages/core publish "${flags[@]}"
+          pnpm --dir packages/react-native publish "${flags[@]}"
+
+      - name: Create GitHub Release
+        if: ${{ github.ref_type == 'tag' && steps.meta.outputs.dry_run == 'false' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          extra=()
+          if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
+            extra+=(--prerelease)
+          fi
+          gh release create "${{ steps.meta.outputs.tag }}" \
+            --title "Canvexa ${{ steps.meta.outputs.tag }}" \
+            --generate-notes \
+            "${extra[@]}"

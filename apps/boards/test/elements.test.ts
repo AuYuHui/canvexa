@@ -77,7 +77,7 @@ describe('boardsPlugin installation & exports', () => {
     expect(engine.scene.elements.f1.status).toBe('unknown');
   });
 
-  test('exports 7 Freeform sticky presets, 12+1 shape fill swatches, and 18 shape presets covering all 4 categories', () => {
+  test('exports 7 sticky presets, 12+1 shape fill swatches, and 18 shape presets covering all 4 categories', () => {
     expect(STICKY_COLORS).toHaveLength(7);
     expect(new Set(STICKY_COLORS.map((preset) => preset.id)).size).toBe(7);
     expect(STICKY_COLORS.map((preset) => preset.fill)).toEqual([
@@ -193,7 +193,7 @@ describe('boards.shape — all 18 independent vector contours', () => {
 
   test('supports no-fill, gradientFill, strokeStyle (none/dotted/dashed), and full shape typography', () => {
     const engine = createBoardsEngine('shape-freeform-props');
-    engine.transaction('Create Freeform styled shapes', (tx) => {
+    engine.transaction('Create styled shapes', (tx) => {
       tx.create({
         id: 'nofill',
         type: BOARD_ELEMENT_TYPES.shape,

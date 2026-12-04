@@ -98,7 +98,7 @@ export function resolveSelectedCornerRadiusInfo(
   return { elementId: record.id, radius: Math.min(maxRadius, Math.max(0, radius)), maxRadius };
 }
 
-/** Builds the default Freeform connector style object (theme-aware label pill). */
+/** Builds the default connector style object (theme-aware label pill). */
 export function buildDefaultConnectorStyle(isDark: boolean, kind: QuickLineKind = 'connection'): JsonObject {
   return {
     color: isDark ? '#CBD5E1' : '#334155',

@@ -8,9 +8,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@canvexa/core": "file:vendor/canvexa-core-0.0.0.tgz",
+    "@canvexa/core": "file:vendor/canvexa-core-0.1.0.tgz",
     "@canvexa/example-card": "file:vendor/canvexa-example-card-0.0.0.tgz",
-    "@canvexa/react-native": "file:vendor/canvexa-react-native-0.0.0.tgz",
+    "@canvexa/react-native": "file:vendor/canvexa-react-native-0.1.0.tgz",
     "@react-native-community/slider": "5.2.1",
     "expo": "58.1.0",
     "expo-build-properties": "58.0.12",

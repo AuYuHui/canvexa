@@ -701,10 +701,10 @@ describe('P0/P1 fixes: drag alignment, multiline in-place editing, and port visi
     expect(runtime.inPlaceHost.getSnapshot().state).toBe('ACTIVE');
 
     // Typing leaves composing='unknown', and tapping outside -> runtime.commitTextEdit() commits cleanly!
-    expect(runtime.inPlaceHost.onInput(open.identity, 1, 'Hello\nFreeform', 'unknown').accepted).toBe(true);
+    expect(runtime.inPlaceHost.onInput(open.identity, 1, 'Hello\nCanvas', 'unknown').accepted).toBe(true);
     const commit = runtime.commitTextEdit();
     expect(commit).not.toBeNull();
-    expect((engine.document.elements.s1.props as { text: string }).text).toBe('Hello\nFreeform');
+    expect((engine.document.elements.s1.props as { text: string }).text).toBe('Hello\nCanvas');
     expect(runtime.inPlaceHost.getSnapshot().state).toBe('RETIRING');
 
     // Confirming presentation completes retirement cleanly to UNMOUNTED.

@@ -1,2 +1,2 @@
 overrides:
-  '@canvexa/core': 'file:vendor/canvexa-core-0.0.0.tgz'
+  '@canvexa/core': 'file:vendor/canvexa-core-0.1.0.tgz'

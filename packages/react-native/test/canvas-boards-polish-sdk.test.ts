@@ -348,7 +348,7 @@ function mountElement(node: unknown): void {
   if (el.props && 'children' in el.props) mountElement(el.props.children);
 }
 
-describe('Calibrated Freeform Motion & Visual Polish SDK (re #142)', () => {
+describe('Calibrated Motion & Visual Polish SDK', () => {
   beforeEach(() => { mockState.reset(); activeContext = null; });
 
   it('calibrates zoom-step (195ms bezier) vs scene-flight (580ms critically-damped spring) and overlay constants', () => {
@@ -391,7 +391,7 @@ describe('Calibrated Freeform Motion & Visual Polish SDK (re #142)', () => {
     expect(ANCHORED_OVERLAY_REAPPEAR_DELAY_MS).toBe(25);
   });
 
-  it('hides Freeform transformBox/handles during active drag and emits live drag & resize HUD previews', () => {
+  it('hides freeform transformBox/handles during active drag and emits live drag & resize HUD previews', () => {
     const engine = createPolishEngine();
     const scene = makeFakeSdkScene(engine);
 
