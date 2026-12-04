@@ -19,8 +19,9 @@ import {
 } from './canvas-semantics.js';
 import {
   createInPlaceHostController,
-  type InPlaceCameraMotionState, type InPlaceHostController, type InPlaceHostSnapshot,
-  type InPlaceNavigationResult, type InPlaceOpenResult, type InPlaceViewportInsets,
+  type EditorPlacementOptions, type InPlaceCameraMotionState, type InPlaceHostController,
+  type InPlaceHostSnapshot, type InPlaceNavigationResult, type InPlaceOpenResult,
+  type InPlaceViewportInsets,
 } from './native-inplace-editor.js';
 import { CanvasResourceLedger } from './resource-ledger.js';
 import { initialQualityEnvelope, type QualityEnvelopeState } from './sdk-image-quality.js';
@@ -516,8 +517,10 @@ export class CanvasRuntime {
     elementId: string,
     options?: {
       readonly multiline?: boolean;
+      readonly allowMultilineInPlace?: boolean;
       readonly cameraMotion?: InPlaceCameraMotionState;
       readonly insets?: InPlaceViewportInsets;
+      readonly placementOptions?: Omit<EditorPlacementOptions, 'insets' | 'insetVersion'>;
     },
   ): InPlaceOpenResult {
     const element = this.engine.scene.elements[elementId];
@@ -532,6 +535,8 @@ export class CanvasRuntime {
       insets: options?.insets,
       cameraMotion: options?.cameraMotion,
       multiline,
+      allowMultilineInPlace: options?.allowMultilineInPlace,
+      placementOptions: options?.placementOptions,
     });
     if (!result.ok) {
       session.cancel();
@@ -547,9 +552,22 @@ export class CanvasRuntime {
   commitTextEdit(session?: TextEditSession): Commit | null {
     const target = session ?? this.#editingSession;
     if (!target) return null;
-    const commit = target.snapshot.state === 'editing' && target.snapshot.composing === 'inactive'
-      ? target.commit()
-      : null;
+    let commit: Commit | null = null;
+    if (target.snapshot.state === 'editing') {
+      if (target.snapshot.composing === 'unknown') {
+        const snap = target.snapshot;
+        target.receive({
+          routeEpoch: snap.routeEpoch,
+          sequence: snap.sequence + 1,
+          text: snap.draft,
+          selection: snap.selection,
+          composing: 'inactive',
+        });
+      }
+      if (target.snapshot.composing === 'inactive') {
+        commit = target.commit();
+      }
+    }
     if (commit && this.inPlaceHost.getSnapshot().mode === 'in-place') {
       // Keep the opaque cover mounted in RETIRING until platform presentation confirms the committed SceneStamp.
       this.#editingSession = target;

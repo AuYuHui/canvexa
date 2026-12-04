@@ -785,7 +785,9 @@ export function drawSdkScene(
         canvas.drawCircle(caret[0] - ox, caret[1] - oy, 3.5 / zoom, textHandle);
       }
     }
-    if (!contentOnly && showPorts && node.opacity > 0 && node.ports.length) {
+    const drawNodePorts = showPorts === true
+      || (showPorts === 'selected' && selectedElements?.[node.id] === true);
+    if (!contentOnly && drawNodePorts && node.opacity > 0 && node.ports.length) {
       const paint = node.opacity === 1 ? portPaint : translucentPortPaint;
       if (paint === translucentPortPaint) paint.setAlphaf(node.opacity);
       for (const port of node.ports) {

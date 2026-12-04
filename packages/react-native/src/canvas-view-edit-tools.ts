@@ -1,17 +1,18 @@
 import {
   commitCanvasConnectorControl, commitCanvasImageCrop, connectorControlHandles, createSmartSnap,
-  getEditableCanvasImageCrop, solveConnectorControl, solveImageCrop,
+  getEditableCanvasImageCrop, isJsonObject, solveConnectorControl, solveImageCrop,
   type CameraPose, type CanvasEngine, type CanvasSnap, type ConnectorControlCommand,
-  type ConnectorControlPreview, type ImageCropCommand, type ImageCropGesture,
-  type ImageCropPreview, type PenDraft, type Point, type Rect, type SceneStamp,
+  type ConnectorControlPreview, type ElementRecord, type ImageCropCommand, type ImageCropGesture,
+  type ImageCropPreview, type PenDraft, type Point, type Rect, type SceneElement, type SceneStamp,
   type SnapGuideSegment, type TransformCommand,
 } from '@canvexa/core';
 import type { SkImage } from 'react-native-skia';
 import type { CanvasRuntime } from './canvas-runtime.js';
 import { buildPenPreview, type CanvasPenStyle } from './canvas-view-tools.js';
 import type { CanvasGraphiteFrame } from './graphite-canvas.js';
+import { isOpaqueCoverColor } from './native-inplace-editor.js';
 import { sameCanvasSceneStamp } from './scene-delta.js';
-import { consumeDelivery, dragOffset, type Delivery, type DragQueue } from './sdk-drag.js';
+import { dragOffset, type Delivery, type DragQueue } from './sdk-drag.js';
 import type { ImageSnapshot } from './sdk-image-cache.js';
 import {
   acceptsNewConnection, acceptsReconnect, closestHandle, nearestReconnectPort,
@@ -24,6 +25,21 @@ import {
 import {
   containsRect, type SelectionAffine, type SelectionGesture, type SnapGuides,
 } from './sdk-selection-transform.js';
+
+export type CanvasPortsVisibility = 'connect-only' | 'selected' | 'all' | 'never';
+
+export interface PendingDragDelivery {
+  readonly delivery: Delivery;
+  readonly stamp: SceneStamp | null;
+}
+
+export interface InPlaceEditorAppearance {
+  readonly coverColor: string;
+  readonly textColor: string;
+  readonly borderColor: string;
+  readonly textAlign?: 'left' | 'center' | 'right';
+  readonly fontSize: number;
+}
 
 export type CanvasDragMode =
   | { readonly kind: 'pan' }
@@ -46,6 +62,7 @@ export interface BuildEngineFrameInput {
   readonly dragQueue: DragQueue;
   readonly mode: CanvasDragMode | null;
   readonly activeTool: string;
+  readonly showPorts: CanvasPortsVisibility;
   readonly marquee: Rect | undefined;
   readonly affine: SelectionAffine | undefined;
   readonly snapGuides: SnapGuides | undefined;
@@ -114,6 +131,47 @@ export function collectMarqueeHits(scene: SdkScene, box: Rect): readonly string[
   return hits;
 }
 
+export interface LastTapState {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly at: number;
+}
+
+export function isDoubleTapHit(
+  prev: LastTapState | null,
+  id: string,
+  x: number,
+  y: number,
+  now: number,
+): boolean {
+  'worklet';
+  return !!prev && prev.id === id && now - prev.at <= 380 && Math.hypot(x - prev.x, y - prev.y) <= 36;
+}
+
+export function sceneStampReached(current: SceneStamp, target: SceneStamp): boolean {
+  'worklet';
+  if (current.documentGeneration !== target.documentGeneration) {
+    return current.documentGeneration > target.documentGeneration;
+  }
+  return current.documentRevision >= target.documentRevision && current.sceneRevision >= target.sceneRevision;
+}
+
+export function resolveShowPorts(
+  visibility: CanvasPortsVisibility,
+  activeTool: string,
+  selectedCount: number,
+  connecting: boolean,
+  reconnecting: boolean,
+): SdkRenderFrame['showPorts'] {
+  'worklet';
+  if (visibility === 'never') return false;
+  if (visibility === 'all') return true;
+  if (activeTool === 'connect' || connecting || reconnecting) return true;
+  if (visibility === 'selected') return selectedCount > 0 ? 'selected' : false;
+  return false;
+}
+
 export function resolveCropControls(
   scene: SdkScene,
   cropElementId: string | null | undefined,
@@ -160,17 +218,38 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
 
   const activeScene = current ?? bootstrap;
   const layout = ids.length ? selectionLayout(activeScene, ids) : null;
-  const moving = mode?.kind === 'drag'
-    ? movedNodes(activeScene, mode.elementId)
-    : mode?.kind === 'transform' && layout
+  const pendingDragId = mode?.kind === 'drag'
+    ? mode.elementId
+    : dragQueue.items.length > 0
+      ? dragQueue.guard?.chain[0]?.id
+      : undefined;
+  const moving = pendingDragId
+    ? movedNodes(activeScene, pendingDragId)
+    : (mode?.kind === 'transform' || !!input.affine) && layout
       ? layout.moved
       : noMovedNodes;
-  const delta = mode?.kind === 'drag' ? dragOffset(dragQueue) : ([0, 0] as const);
+  const delta = pendingDragId ? dragOffset(dragQueue) : ([0, 0] as const);
   const primary = ids.length === 1 ? activeScene.nodes.find((n) => n.id === ids[0]) : undefined;
   const selectedConnection = primary?.connection ? primary.id : null;
   const cropControls = resolveCropControls(activeScene, input.cropElementId, input.cropPreview);
   const connectorControls = resolveConnectorControls(
     activeScene, selectedConnection, input.enableConnectorControls, input.connectorControlPreview, !!input.reconnect,
+  );
+  let transformBox: Rect | undefined = !cropControls && layout && !primary?.connection ? layout.bounds : undefined;
+  if (transformBox && pendingDragId && (delta[0] !== 0 || delta[1] !== 0) && layout) {
+    let allSelectedMoving = layout.moved.indices.length > 0;
+    for (let i = 0; i < layout.moved.indices.length; i += 1) {
+      if (!moving.mask[layout.moved.indices[i]]) {
+        allSelectedMoving = false;
+        break;
+      }
+    }
+    if (allSelectedMoving) {
+      transformBox = [transformBox[0] + delta[0], transformBox[1] + delta[1], transformBox[2], transformBox[3]];
+    }
+  }
+  const showPorts = resolveShowPorts(
+    input.showPorts, input.activeTool, ids.length, !!input.connecting, !!input.reconnect,
   );
 
   return {
@@ -181,12 +260,12 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       moved: moving.mask,
       movedIndices: moving.indices,
       delta,
-      dragActive: mode?.kind === 'drag' || mode?.kind === 'transform',
+      dragActive: Boolean(pendingDragId) || mode?.kind === 'transform' || !!input.affine,
       selectedConnection,
-      showPorts: ids.length > 0 || input.activeTool === 'connect' || !!input.connecting || !!input.reconnect,
+      showPorts,
       selectedElements: ids.length ? selectedMap : undefined,
       marquee: input.marquee,
-      transformBox: !cropControls && layout && !primary?.connection ? layout.bounds : undefined,
+      transformBox,
       affine: input.affine,
       cropControls,
       connectorControls,
@@ -364,8 +443,10 @@ export function tryBeginConnect(
   zoom: number,
 ): { readonly preview: ConnectPreview; readonly update: ConnectionPreviewUpdate } | null {
   'worklet';
+  if (!content.showPorts) return null;
   const port = nearestReconnectPort(content.scene.reconnectPorts, world, 14 / zoom, content.viewport);
   if (!port || !acceptsNewConnection(port, 'source')) return null;
+  if (content.showPorts === 'selected' && content.selectedElements?.[port.endpoint.elementId] !== true) return null;
   const preview = previewCanvasConnection(port, world, null);
   return {
     preview,
@@ -436,14 +517,57 @@ export function stepReconnectPreview(
   };
 }
 
-export function commitDragCommand(engine: CanvasEngine, command: TransformCommand, queue: DragQueue): DragQueue {
+export function commitDragCommand(engine: CanvasEngine, command: TransformCommand): PendingDragDelivery {
   const receipt = engine.commitTransform(command);
   const pub = engine.getPublication();
   const incorporated = pub.coverage.some(
     (entry) => entry.receipt.sequence === receipt.sequence && entry.disposition === 'incorporated',
   ) || receipt.status !== 'rejected';
   const delivery: Delivery = { receipt, incorporated };
-  return consumeDelivery(queue, delivery);
+  return {
+    delivery,
+    stamp: receipt.status === 'rejected' || !incorporated ? null : engine.scene.stamp,
+  };
+}
+
+export function resolveInPlaceEditorAppearance(
+  element: SceneElement | undefined,
+  record: ElementRecord | undefined,
+): InPlaceEditorAppearance {
+  const props = record && isJsonObject(record.props) ? record.props : undefined;
+  let coverColor = '#FFFFFF';
+  const propFill = typeof props?.fill === 'string'
+    ? props.fill
+    : typeof props?.backgroundColor === 'string'
+      ? props.backgroundColor
+      : undefined;
+  if (propFill && isOpaqueCoverColor(propFill)) {
+    coverColor = propFill;
+  } else if (element) {
+    for (const draw of element.draw) {
+      if ((draw.kind === 'rect' || draw.kind === 'shape') && typeof draw.fill === 'string' && isOpaqueCoverColor(draw.fill)) {
+        coverColor = draw.fill;
+        break;
+      }
+    }
+  }
+
+  let textColor = '#1E293B';
+  let fontSize = 16;
+  let textAlign: 'left' | 'center' | 'right' | undefined;
+  const textDraw = element?.draw.find((draw) => draw.kind === 'text');
+  if (textDraw && textDraw.kind === 'text') {
+    if (typeof textDraw.color === 'string') textColor = textDraw.color;
+    if (typeof textDraw.size === 'number' && Number.isFinite(textDraw.size)) fontSize = textDraw.size;
+    const align = textDraw.paragraph?.align;
+    if (align === 'left' || align === 'center' || align === 'right') textAlign = align;
+  }
+  if (typeof props?.textColor === 'string') textColor = props.textColor;
+  else if (typeof props?.color === 'string' && !textDraw) textColor = props.color;
+  if (typeof props?.fontSize === 'number' && Number.isFinite(props.fontSize)) fontSize = props.fontSize;
+  if (props?.align === 'left' || props?.align === 'center' || props?.align === 'right') textAlign = props.align;
+
+  return { coverColor, textColor, borderColor: '#2563EB', ...(textAlign ? { textAlign } : {}), fontSize };
 }
 
 export function applyConnectionPreviewToRuntime(runtime: CanvasRuntime, next: ConnectionPreviewUpdate): void {

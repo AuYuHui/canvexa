@@ -125,7 +125,7 @@ export interface SdkRenderFrame {
   readonly delta: Point;
   readonly dragActive: boolean;
   readonly selectedConnection: string | null;
-  readonly showPorts?: boolean;
+  readonly showPorts?: boolean | 'selected';
   readonly selectedElements?: Readonly<Record<string, true>>;
   readonly hoveredIndex?: number;
   readonly marquee?: Rect;

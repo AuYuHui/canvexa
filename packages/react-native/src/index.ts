@@ -1,4 +1,6 @@
-export { CanvasView, type CanvasViewProps, type CanvasViewEngineProps } from './canvas-view.js';
+export {
+  CanvasView, type CanvasPortsVisibility, type CanvasViewProps, type CanvasViewEngineProps,
+} from './canvas-view.js';
 export {
   DEFAULT_PEN_STYLE, type CanvasCameraMotion, type CanvasPenStyle,
 } from './canvas-view-tools.js';

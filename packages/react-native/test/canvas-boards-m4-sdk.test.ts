@@ -13,6 +13,7 @@ const { mockState } = vi.hoisted(() => {
   const effects: (() => void | (() => void))[] = [];
   const cleanups: (() => void)[] = [];
   let panConfig: Record<string, Callback> | null = null;
+  let tapConfig: Record<string, Callback> | null = null;
   let derivedFrame: (() => unknown) | null = null;
   let mockScene: unknown = null;
 
@@ -22,6 +23,7 @@ const { mockState } = vi.hoisted(() => {
         effects.length = 0;
         cleanups.length = 0;
         panConfig = null;
+        tapConfig = null;
         derivedFrame = null;
         mockScene = null;
       },
@@ -48,6 +50,8 @@ const { mockState } = vi.hoisted(() => {
       },
       setPanConfig(cfg: Record<string, Callback>) { panConfig = cfg; },
       getPanConfig: () => panConfig,
+      setTapConfig(cfg: Record<string, Callback>) { tapConfig = cfg; },
+      getTapConfig: () => tapConfig,
       setDerivedFrame(fn: () => unknown) { derivedFrame = fn; },
       getDerivedFrame: () => derivedFrame,
     },
@@ -96,7 +100,10 @@ vi.mock('react-native-gesture-handler', () => ({
   },
   usePinchGesture: () => ({ kind: 'pinch' }),
   useSimultaneousGestures: (...gestures: unknown[]) => ({ kind: 'simultaneous', gestures }),
-  useTapGesture: () => ({ kind: 'tap' }),
+  useTapGesture: (cfg: Record<string, (...args: never[]) => unknown>) => {
+    mockState.setTapConfig(cfg);
+    return { kind: 'tap', cfg };
+  },
 }));
 
 vi.mock('react-native-reanimated', () => ({
@@ -179,9 +186,13 @@ import type { CanvasContextValue } from '../src/canvas-provider.js';
 import { createCanvasRuntime } from '../src/canvas-runtime.js';
 import { CanvasView } from '../src/canvas-view.js';
 import {
-  commitConnectorControlEdit, commitImageCropEdit, resolveConnectorControls, resolveCropControls,
-  sampleCanvasConnectorControl, sampleCanvasImageCrop, tryBeginConnectorControl, tryBeginImageCrop,
+  buildEngineGraphiteFrame, commitConnectorControlEdit, commitDragCommand, commitImageCropEdit,
+  isDoubleTapHit, resolveConnectorControls, resolveCropControls, resolveInPlaceEditorAppearance,
+  resolveShowPorts, sampleCanvasConnectorControl, sampleCanvasImageCrop, sceneStampReached,
+  tryBeginConnect, tryBeginConnectorControl, tryBeginImageCrop,
 } from '../src/canvas-view-edit-tools.js';
+import { consumeDelivery, emptyDragQueue, finishDrag, nextDragCommand, startDrag, updateDrag } from '../src/sdk-drag.js';
+import { canvasNodeTransformGuard } from '../src/scene-delta.js';
 import { CanvasResourceLedger } from '../src/resource-ledger.js';
 import type { SdkScene } from '../src/sdk-scene.js';
 
@@ -496,7 +507,9 @@ describe('CanvasView M4 cropElementId and enableConnectorControls integration', 
     };
     const filePath = fileURLToPath(new URL('../src/canvas-view-edit-tools.ts', import.meta.url));
     const source = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
-    const wanted = new Set(['resolveCropControls', 'resolveConnectorControls', 'buildEngineGraphiteFrame']);
+    const wanted = new Set([
+      'resolveShowPorts', 'resolveCropControls', 'resolveConnectorControls', 'buildEngineGraphiteFrame',
+    ]);
     const text = source.statements
       .filter((node) => ts.isFunctionDeclaration(node) && node.name && wanted.has(node.name.text))
       .map((node) => node.getText(source).replace(/^export /, ''))
@@ -526,7 +539,7 @@ describe('CanvasView M4 cropElementId and enableConnectorControls integration', 
     expect(closureValues.length).toBeGreaterThan(0);
     expect(closureValues.every((v) => v !== undefined)).toBe(true);
     const native = new Function(`return ${worklet.__initData.code}`)() as (input: unknown) => {
-      content: { cropControls?: unknown; connectorControls?: unknown };
+      content: { cropControls?: unknown; connectorControls?: unknown; showPorts?: unknown };
     };
     const result = native.call(worklet, {
       pose: { x: 0, y: 0, zoom: 1 },
@@ -537,6 +550,7 @@ describe('CanvasView M4 cropElementId and enableConnectorControls integration', 
       dragQueue: { sequence: 0, sent: false, items: [], guard: null, offset: [0, 0] },
       mode: null,
       activeTool: 'select',
+      showPorts: 'connect-only',
       marquee: undefined,
       affine: undefined,
       snapGuides: undefined,
@@ -554,5 +568,221 @@ describe('CanvasView M4 cropElementId and enableConnectorControls integration', 
     });
     expect(result.content.cropControls).toBeUndefined();
     expect(result.content.connectorControls).toBeUndefined();
+    expect(result.content.showPorts).toBe(false);
+  });
+});
+
+describe('P0/P1 fixes: drag alignment, multiline in-place editing, and port visibility filtering', () => {
+  it('keeps transformBox pixel-locked to delta during drag and across release until committed scene lands', () => {
+    const engine = createM4Engine();
+    const baseScene = makeFakeSdkScene(engine);
+    const boxIndex = baseScene.nodes.findIndex((n) => n.id === 'box-1');
+    const boxGuard = engine.captureTransform('box-1')!;
+    const sceneWithBounds: SdkScene = {
+      ...baseScene,
+      nodes: baseScene.nodes.map((n, idx) => idx === boxIndex
+        ? { ...n, transformBounds: n.worldBounds ?? undefined, guard: boxGuard }
+        : n),
+    };
+    const refreshedGuard = canvasNodeTransformGuard(sceneWithBounds, sceneWithBounds.nodes[boxIndex]!)!;
+    let queue = startDrag(emptyDragQueue, refreshedGuard);
+    queue = updateDrag(queue, [120, -40]);
+
+    const makeFrame = (scene: SdkScene, dq: typeof queue, mode: { readonly kind: 'drag'; readonly elementId: string } | null) =>
+      buildEngineGraphiteFrame({
+        pose: { x: 0, y: 0, zoom: 1 },
+        current: scene,
+        bootstrap: scene,
+        ids: ['box-1'],
+        viewport: [800, 600],
+        dragQueue: dq,
+        mode,
+        activeTool: 'select',
+        showPorts: 'connect-only',
+        marquee: undefined,
+        affine: undefined,
+        snapGuides: undefined,
+        snapGuideSegments: undefined,
+        penDraft: null,
+        penStyle: { color: '#000', width: 2 },
+        cropElementId: null,
+        cropPreview: undefined,
+        enableConnectorControls: true,
+        connectorControlPreview: undefined,
+        reconnect: null,
+        connecting: undefined,
+        revision: 1,
+        imageAtlas: undefined,
+      });
+
+    // 1. Mid-drag: transformBox translates identically with delta [120, -40].
+    const during = makeFrame(sceneWithBounds, queue, { kind: 'drag', elementId: 'box-1' });
+    expect(during.content.delta).toEqual([120, -40]);
+    expect(during.content.transformBox).toEqual([420, 20, 100, 60]);
+
+    // 2. Immediately after release (mode=null) before committed scene arrives: transformBox & delta stay locked!
+    const finished = finishDrag(queue, false);
+    const cmd = nextDragCommand(finished)!;
+    expect(cmd).not.toBeNull();
+    const sent = { ...finished, sequence: cmd.sequence, sent: true };
+    const afterReleasePreCommit = makeFrame(sceneWithBounds, sent, null);
+    expect(afterReleasePreCommit.content.delta).toEqual([120, -40]);
+    expect(afterReleasePreCommit.content.transformBox).toEqual([420, 20, 100, 60]);
+
+    // 3. Commit drag on engine -> pending delivery waits until new scene stamp arrives, then reconciles cleanly.
+    const pending = commitDragCommand(engine, cmd);
+    expect(pending.stamp).not.toBeNull();
+    expect(sceneStampReached(sceneWithBounds.stamp, pending.stamp!)).toBe(false);
+
+    const committedRaw = makeFakeSdkScene(engine);
+    const committedScene: SdkScene = {
+      ...committedRaw,
+      nodes: committedRaw.nodes.map((n) => n.id === 'box-1'
+        ? { ...n, transformBounds: n.worldBounds ?? undefined, guard: engine.captureTransform('box-1') }
+        : n),
+    };
+    expect(sceneStampReached(committedScene.stamp, pending.stamp!)).toBe(true);
+    const reconciledQueue = consumeDelivery(sent, pending.delivery);
+    const settled = makeFrame(committedScene, reconciledQueue, null);
+    expect(settled.content.delta).toEqual([0, 0]);
+    expect(settled.content.transformBox).toEqual([420, 20, 100, 60]);
+  });
+
+  it('supports multiline in-place editing, preserves it across keyboard inset updates, commits unknown composing, and matches element appearance', () => {
+    const engine = new CanvasEngine('multiline-inplace');
+    engine.register({
+      type: 'test.sticky',
+      version: 1,
+      defaults: { text: 'Initial', fill: '#FEF3C7', textColor: '#451A03', fontSize: 18, align: 'left' },
+      schema: () => true,
+      textProperty: 'text',
+      prepare: ({ text, fill, textColor, fontSize, align }) => ({
+        bounds: [0, 0, 220, 180],
+        draw: [
+          { kind: 'rect', rect: [0, 0, 220, 180], fill },
+          { kind: 'text', at: [12, 12], text, color: textColor, size: fontSize, paragraph: { width: 196, height: 156, align } },
+        ],
+      }),
+    });
+    engine.transaction('Add sticky', (tx) => {
+      tx.create('test.sticky', { id: 's1', x: 80, y: 60 });
+    });
+
+    const appearance = resolveInPlaceEditorAppearance(engine.scene.elements.s1, engine.document.elements.s1);
+    expect(appearance).toEqual({
+      coverColor: '#FEF3C7',
+      textColor: '#451A03',
+      borderColor: '#2563EB',
+      textAlign: 'left',
+      fontSize: 18,
+    });
+
+    const runtime = createCanvasRuntime(engine, { initialViewport: [1024, 768], viewportThrottleMs: 0 });
+    const open = runtime.beginTextEdit('s1', {
+      allowMultilineInPlace: true,
+      placementOptions: { baseFontSize: appearance.fontSize },
+    });
+    expect(open.ok && open.mode === 'in-place').toBe(true);
+    if (!open.ok || open.mode !== 'in-place') throw new Error('expected in-place open');
+
+    runtime.inPlaceHost.onMounted(open.identity);
+    runtime.inPlaceHost.onLayoutReady(open.identity);
+    runtime.inPlaceHost.onContentReady(open.identity);
+    runtime.inPlaceHost.beginActivation(open.identity);
+    runtime.inPlaceHost.onFocusConfirmed(open.identity);
+
+    // Keyboard inset update must preserve allowMultilineInPlace (must NOT reject with MULTILINE_SCREEN_FALLBACK!).
+    const kbUpdate = runtime.inPlaceHost.updateViewportInsets(
+      { width: 1024, height: 768 },
+      { keyboardHeight: 280 },
+      { element: engine.scene.elements.s1, scene: engine.scene, camera: runtime.getCamera() },
+    );
+    expect(kbUpdate.fallbackReason).toBeUndefined();
+    expect(runtime.inPlaceHost.getSnapshot().state).toBe('ACTIVE');
+
+    // Typing leaves composing='unknown', and tapping outside -> runtime.commitTextEdit() commits cleanly!
+    expect(runtime.inPlaceHost.onInput(open.identity, 1, 'Hello\nFreeform', 'unknown').accepted).toBe(true);
+    const commit = runtime.commitTextEdit();
+    expect(commit).not.toBeNull();
+    expect((engine.document.elements.s1.props as { text: string }).text).toBe('Hello\nFreeform');
+    expect(runtime.inPlaceHost.getSnapshot().state).toBe('RETIRING');
+
+    // Confirming presentation completes retirement cleanly to UNMOUNTED.
+    expect(runtime.confirmInPlacePresentation(engine.scene.stamp)).toBe(true);
+    expect(runtime.inPlaceHost.getSnapshot().state).toBe('UNMOUNTED');
+
+    // Double-tap helper & CanvasView single-tap gesture open in-place editing on rapid 2nd tap.
+    expect(isDoubleTapHit({ id: 's1', x: 140, y: 120, at: 1000 }, 's1', 150, 128, 1200)).toBe(true);
+    expect(isDoubleTapHit({ id: 's1', x: 140, y: 120, at: 1000 }, 's1', 140, 120, 1500)).toBe(false);
+    expect(isDoubleTapHit({ id: 's1', x: 140, y: 120, at: 1000 }, 's2', 140, 120, 1100)).toBe(false);
+
+    const ctx: CanvasContextValue = {
+      engine,
+      runtime,
+      getUiBridge: () => null,
+      registerUiBridge: () => {},
+      subscribeUiBridge: () => () => {},
+      resourceLedger: new CanvasResourceLedger(),
+    };
+    setReactContext(ctx);
+    mockState.setMockScene(makeFakeSdkScene(engine));
+    renderTree(CanvasView({ engine, allowMultilineInPlace: true }));
+    mockState.flushEffects();
+
+    const tap = mockState.getTapConfig()!;
+    // Tap #1 selects immediately (0ms delay), does not open editor yet.
+    tap.onDeactivate({ x: 140, y: 120, canceled: false } as never);
+    expect(runtime.getSelection().ids).toEqual(['s1']);
+    expect(runtime.getEditing().active).toBe(false);
+
+    // Tap #2 on same sticky opens direct multiline in-place editing!
+    tap.onDeactivate({ x: 144, y: 122, canceled: false } as never);
+    expect(runtime.getEditing().active).toBe(true);
+    expect(runtime.getEditing().mode).toBe('in-place');
+    expect(runtime.getEditing().elementId).toBe('s1');
+    runtime.cancelTextEdit();
+    runtime.dispose();
+  });
+
+  it('filters orange ports by showPorts mode and blocks hidden-port connection hijacking', () => {
+    expect(resolveShowPorts('connect-only', 'select', 1, false, false)).toBe(false);
+    expect(resolveShowPorts('connect-only', 'connect', 0, false, false)).toBe(true);
+    expect(resolveShowPorts('connect-only', 'select', 0, true, false)).toBe(true);
+    expect(resolveShowPorts('selected', 'select', 0, false, false)).toBe(false);
+    expect(resolveShowPorts('selected', 'select', 1, false, false)).toBe('selected');
+    expect(resolveShowPorts('selected', 'connect', 0, false, false)).toBe(true);
+    expect(resolveShowPorts('all', 'select', 0, false, false)).toBe(true);
+    expect(resolveShowPorts('never', 'connect', 2, true, true)).toBe(false);
+
+    const engine = createM4Engine();
+    const scene = makeFakeSdkScene(engine);
+    const portScene: SdkScene = {
+      ...scene,
+      reconnectPorts: [{
+        endpoint: { elementId: 'box-1', portId: 'right' },
+        anchor: { position: [400, 90], normal: [1, 0] },
+        direction: 'bidirectional',
+        occupied: 0,
+        maxConnections: 4,
+      }],
+    };
+    const baseFrame = {
+      scene: portScene,
+      moved: [],
+      movedIndices: [],
+      delta: [0, 0] as const,
+      dragActive: false,
+      selectedConnection: null,
+      reconnect: null,
+      zoom: 1,
+      revision: 1,
+    };
+    // Hidden ports: dragging right over [400, 90] does NOT hijack drag into connect mode.
+    expect(tryBeginConnect({ ...baseFrame, showPorts: false }, [400, 90], 1)).toBeNull();
+    // Selected-only ports: unselected element port is ignored, selected element port activates connect.
+    expect(tryBeginConnect({ ...baseFrame, showPorts: 'selected', selectedElements: { 'img-1': true } }, [400, 90], 1)).toBeNull();
+    expect(tryBeginConnect({ ...baseFrame, showPorts: 'selected', selectedElements: { 'box-1': true } }, [400, 90], 1)).not.toBeNull();
+    // All/connect ports: activates connect.
+    expect(tryBeginConnect({ ...baseFrame, showPorts: true }, [400, 90], 1)).not.toBeNull();
   });
 });

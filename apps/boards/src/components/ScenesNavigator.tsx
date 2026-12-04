@@ -102,6 +102,35 @@ export function ScenesNavigator({
       ) : (
         <View style={[glassPillStyle(theme), styles.pill]}>
           <AnimatedPillButton
+            onPress={onZoomOut}
+            accessibilityLabel="Zoom out"
+            testID="zoom-out-button"
+            style={styles.zoomStepBtn}
+          >
+            <Text style={[styles.zoomStepGlyph, { color: theme.textPrimary }]}>−</Text>
+          </AnimatedPillButton>
+
+          <AnimatedPillButton
+            onPress={() => setZoomOpen(true)}
+            accessibilityLabel="Zoom options"
+            testID="zoom-menu-trigger"
+            style={styles.zoomBtn}
+          >
+            <Text style={[styles.zoomText, { color: theme.textPrimary }]}>{zoomPercent}%</Text>
+          </AnimatedPillButton>
+
+          <AnimatedPillButton
+            onPress={onZoomIn}
+            accessibilityLabel="Zoom in"
+            testID="zoom-in-button"
+            style={styles.zoomStepBtn}
+          >
+            <Text style={[styles.zoomStepGlyph, { color: theme.textPrimary }]}>+</Text>
+          </AnimatedPillButton>
+
+          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          <AnimatedPillButton
             onPress={() => setScenesOpen(true)}
             accessibilityLabel="Open scenes"
             testID="scenes-trigger"
@@ -113,17 +142,6 @@ export function ScenesNavigator({
                 <Text style={[styles.badgeText, { color: theme.accent }]}>{scenes.length}</Text>
               </View>
             ) : null}
-          </AnimatedPillButton>
-
-          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
-
-          <AnimatedPillButton
-            onPress={() => setZoomOpen(true)}
-            accessibilityLabel="Zoom options"
-            testID="zoom-menu-trigger"
-            style={styles.zoomBtn}
-          >
-            <Text style={[styles.zoomText, { color: theme.textPrimary }]}>{zoomPercent}%</Text>
           </AnimatedPillButton>
         </View>
       )}
@@ -374,9 +392,18 @@ const styles = StyleSheet.create({
     height: 18,
     marginHorizontal: 2,
   },
+  zoomStepBtn: {
+    width: 28,
+    height: 32,
+  },
+  zoomStepGlyph: {
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
   zoomBtn: {
     height: 32,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
   zoomText: {
     fontSize: 12.5,

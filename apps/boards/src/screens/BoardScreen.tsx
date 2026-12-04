@@ -32,7 +32,8 @@ import { ShapePickerSheet } from '../components/ShapePickerSheet';
 import { TextEditorModal, type TextEditorDraft, type TextEditorResult } from '../components/TextEditorModal';
 import { TopChrome } from '../components/TopChrome';
 import { AnimatedPillButton, FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
-import { CANVAS_PRESETS, getBoardTheme, useBoardLayout } from '../components/ui/theme';
+import { ConnectIcon, DotsGridIcon } from '../components/ui/icons';
+import { CANVAS_PRESETS, getBoardTheme, glassPillStyle, useBoardLayout } from '../components/ui/theme';
 
 function nextFrontOrder(engine: CanvasEngine): string {
   let maxOrder: string | null = null;
@@ -208,7 +209,8 @@ function BoardWorkspace({
   );
 
   const [isInteracting, setIsInteracting] = useState(false);
-  const [miniMapVisible, setMiniMapVisible] = useState(layout.isRegular);
+  const [miniMapVisible, setMiniMapVisible] = useState(false);
+  const [showConnectors, setShowConnectors] = useState(false);
   const [shapePickerOpen, setShapePickerOpen] = useState(false);
   const [insertMediaOpen, setInsertMediaOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -260,8 +262,11 @@ function BoardWorkspace({
   }, [viewport.camera, viewport.viewport]);
 
   const handleAddSticky = useCallback(() => {
-    const palette = STICKY_COLORS[stickyColorIndexRef.current % STICKY_COLORS.length];
+    const idx = stickyColorIndexRef.current;
     stickyColorIndexRef.current += 1;
+    const palette = idx === 0
+      ? { fill: '#FFE46B', text: '#3B2800' }
+      : STICKY_COLORS[(idx - 1) % STICKY_COLORS.length];
     const props = createStickyProps({ fill: palette.fill, textColor: palette.text, text: 'New idea' });
     const [x, y] = nextInsertionPoint(props.width, props.height);
     const order = nextFrontOrder(engine);
@@ -375,6 +380,25 @@ function BoardWorkspace({
     });
   }, []);
 
+  const handleTextEditFallback = useCallback((elementId: string) => {
+    const record = engine.document.elements[elementId];
+    if (record) handleOpenTextEditor(record);
+  }, [engine, handleOpenTextEditor]);
+
+  const handleToggleGridQuick = useCallback(() => {
+    const nextGrid: BoardGridVariant = board.gridVariant === 'none' ? 'dots' : 'none';
+    onUpdateMeta({ gridVariant: nextGrid });
+    showToast(nextGrid === 'none' ? 'Grid hidden' : 'Dot grid enabled');
+  }, [board.gridVariant, onUpdateMeta, showToast]);
+
+  const handleToggleConnectorsQuick = useCallback(() => {
+    setShowConnectors((prev) => {
+      const next = !prev;
+      showToast(next ? 'Connector handles shown on selection' : 'Connector handles hidden');
+      return next;
+    });
+  }, [showToast]);
+
   const handleSaveTextEditor = useCallback((elementId: string, result: TextEditorResult) => {
     const record = engine.document.elements[elementId];
     if (!record) return;
@@ -476,6 +500,9 @@ function BoardWorkspace({
         engine={engine}
         background={preset.canvasBg}
         enableInPlaceEditing
+        allowMultilineInPlace
+        onTextEditFallback={handleTextEditFallback}
+        showPorts={showConnectors || activeTool === 'connect' ? 'selected' : 'connect-only'}
         enableSnap={board.snapEnabled}
         enableInertia
         animateCamera
@@ -492,6 +519,7 @@ function BoardWorkspace({
           color={preset.gridColor}
           majorColor={preset.gridMajorColor}
           gap={28}
+          dotRadius={1.4}
         />
       </CanvasView>
 
@@ -650,7 +678,7 @@ function BoardWorkspace({
           offsetY={10}
           style={[
             styles.bottomRight,
-            { bottom: layout.isCompact ? bottomPadding + 58 : bottomPadding },
+            { bottom: (layout.isCompact ? bottomPadding + 58 : bottomPadding) + 50 },
           ]}
         >
           <CanvasMiniMap
@@ -662,6 +690,44 @@ function BoardWorkspace({
           />
         </FadeSlideOverlay>
       ) : null}
+
+      <FadeSlideOverlay
+        visible={!isDrawMode || layout.isRegular}
+        offsetY={10}
+        style={[
+          styles.bottomRight,
+          { bottom: layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
+        ]}
+      >
+        <View style={[glassPillStyle(theme), styles.quickTogglePill]}>
+          <AnimatedPillButton
+            active={showConnectors}
+            theme={theme}
+            onPress={handleToggleConnectorsQuick}
+            accessibilityLabel="Toggle connector handles"
+            testID="quick-toggle-connectors"
+            style={styles.quickToggleBtn}
+          >
+            <ConnectIcon size={16} color={showConnectors ? theme.accent : theme.textPrimary} />
+          </AnimatedPillButton>
+
+          <View style={[styles.quickDivider, { backgroundColor: theme.divider }]} />
+
+          <AnimatedPillButton
+            active={board.gridVariant !== 'none'}
+            theme={theme}
+            onPress={handleToggleGridQuick}
+            accessibilityLabel="Toggle canvas dot grid"
+            testID="quick-toggle-grid"
+            style={styles.quickToggleBtn}
+          >
+            <DotsGridIcon
+              size={15}
+              color={board.gridVariant !== 'none' ? theme.accent : theme.textPrimary}
+            />
+          </AnimatedPillButton>
+        </View>
+      </FadeSlideOverlay>
 
       <ShapePickerSheet
         visible={shapePickerOpen}
@@ -776,6 +842,21 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     overflow: 'hidden',
+  },
+  quickTogglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    paddingHorizontal: 5,
+  },
+  quickToggleBtn: {
+    width: 34,
+    height: 32,
+  },
+  quickDivider: {
+    width: 1,
+    height: 18,
+    marginHorizontal: 2,
   },
   cropDonePill: {
     paddingHorizontal: 22,

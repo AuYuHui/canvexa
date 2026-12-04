@@ -331,6 +331,8 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
   let activeScene: SceneSnapshot | undefined;
   let activeCamera: CameraPose | undefined;
   let activePlacementOptions: Omit<EditorPlacementOptions, 'insets' | 'insetVersion'> | undefined;
+  let activeMultiline: boolean | undefined;
+  let activeAllowMultilineInPlace: boolean | undefined;
   let pendingRequest: { readonly request: InPlaceOpenRequest; readonly identity: InPlaceHostIdentity; readonly placement: EditorPlacement } | null = null;
   let insets: NormalizedViewportInsets = normalizeInsets();
   let insetVersion = 0;
@@ -403,6 +405,8 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
     activeScene = request.scene;
     activeCamera = request.camera;
     activePlacementOptions = request.placementOptions;
+    activeMultiline = request.multiline;
+    activeAllowMultilineInPlace = request.allowMultilineInPlace;
     layoutReady = false;
     contentReady = false;
     focused = false;
@@ -666,7 +670,8 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
         return { insetVersion, placement: activePlacement };
       }
       const evaluation = evaluateInPlaceSupport(activeElement, activeCamera, viewport, {
-        scene: activeScene, insets, insetVersion, placementOptions: activePlacementOptions,
+        scene: activeScene, insets, insetVersion, multiline: activeMultiline,
+        allowMultilineInPlace: activeAllowMultilineInPlace, placementOptions: activePlacementOptions,
       });
       if (evaluation.supported) {
         activePlacement = evaluation.placement;
@@ -728,6 +733,9 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
       activeElement = undefined;
       activeScene = undefined;
       activeCamera = undefined;
+      activePlacementOptions = undefined;
+      activeMultiline = undefined;
+      activeAllowMultilineInPlace = undefined;
       layoutReady = false;
       contentReady = false;
       focused = false;
@@ -768,6 +776,9 @@ export interface NativeInPlaceTextEditorProps {
   readonly coverColor?: string;
   readonly textColor?: string;
   readonly borderColor?: string;
+  readonly textAlign?: 'left' | 'center' | 'right';
+  readonly commitOnBlur?: boolean;
+  readonly suppressBuiltInFallback?: boolean;
   readonly viewport?: InPlaceViewport;
   readonly element?: SceneElement;
   readonly scene?: SceneSnapshot;
@@ -787,6 +798,7 @@ export interface NativeInPlaceTextEditorProps {
 export function NativeInPlaceTextEditor({
   controller, session, actionsRef, multiline = false, maxLength,
   coverColor = IN_PLACE_DEFAULT_COVER_COLOR, textColor = '#eef5ff', borderColor = '#7695ba',
+  textAlign, commitOnBlur = false, suppressBuiltInFallback = false,
   viewport, element, scene, camera, onCommit, onCancel, onFallback, onSemanticOwnerChange,
   testID = 'canvexa-inplace-editor',
 }: NativeInPlaceTextEditorProps) {
@@ -820,9 +832,24 @@ export function NativeInPlaceTextEditor({
 
   useEffect(() => {
     if (!identity || snapshot.state !== 'READY_HIDDEN') return;
-    const result = controller.beginActivation(identity);
-    if (result.accepted) input.current?.focus();
+    controller.beginActivation(identity);
   }, [controller, identity, snapshot.state]);
+
+  useEffect(() => {
+    if (!identity || snapshot.state !== 'ACTIVATING') return;
+    const tryFocus = () => {
+      if (!input.current?.isFocused()) input.current?.focus();
+    };
+    tryFocus();
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tryFocus) : null;
+    const retryA = setTimeout(tryFocus, 50);
+    const retryB = setTimeout(tryFocus, 160);
+    return () => {
+      if (raf !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+      clearTimeout(retryA);
+      clearTimeout(retryB);
+    };
+  }, [identity, snapshot.state]);
 
   useEffect(() => {
     if (!viewport) return;
@@ -875,16 +902,17 @@ export function NativeInPlaceTextEditor({
 
   const handleEndEditing = useCallback<NonNullable<TextInputProps['onEndEditing']>>(({ nativeEvent: { text } }) => {
     if (!identity) return;
-    const shouldCommit = submitPending.current;
+    const shouldCommit = submitPending.current || commitOnBlur;
     submitPending.current = false;
     const result = controller.onEndEditing(identity, text, shouldCommit);
     if (result.shouldCommit) {
       controller.requestRetire('committed');
       onCommit(session);
     }
-  }, [controller, identity, onCommit, session]);
+  }, [commitOnBlur, controller, identity, onCommit, session]);
 
   if (snapshot.mode === 'screen-fallback' && snapshot.fallback) {
+    if (suppressBuiltInFallback) return null;
     return (
       <NativeFallbackTextEditor
         session={snapshot.fallback.session}
@@ -912,7 +940,7 @@ export function NativeInPlaceTextEditor({
   return (
     <View
       onLayout={handleLayout}
-      pointerEvents={isActive ? 'auto' : 'none'}
+      pointerEvents={isActive || snapshot.state === 'ACTIVATING' ? 'auto' : 'none'}
       accessibilityElementsHidden={!isActive}
       importantForAccessibility={isActive ? 'auto' : 'no-hide-descendants'}
       style={[styles.cover, snappedRegion, { backgroundColor: resolvedCover, borderColor, opacity: isVisible ? 1 : 0 }]}
@@ -924,7 +952,8 @@ export function NativeInPlaceTextEditor({
         accessibilityElementsHidden={!isActive}
         importantForAccessibility={isActive ? 'auto' : 'no'}
         defaultValue={session.snapshot.draft}
-        editable={isActive || snapshot.state === 'ACTIVATING'}
+        editable={snapshot.state !== 'RETIRING'}
+        showSoftInputOnFocus
         maxLength={maxLength ?? (multiline ? 4096 : 120)}
         multiline={multiline}
         onFocus={handleFocus}
@@ -936,7 +965,11 @@ export function NativeInPlaceTextEditor({
         returnKeyType={multiline ? 'default' : 'done'}
         submitBehavior={multiline ? 'newline' : 'submit'}
         underlineColorAndroid="transparent"
-        style={[styles.input, multiline && styles.multiline, { color: textColor, fontSize: placement.fontSize }]}
+        style={[
+          styles.input,
+          multiline && styles.multiline,
+          { color: textColor, fontSize: placement.fontSize, ...(textAlign ? { textAlign } : {}) },
+        ]}
       />
     </View>
   );

@@ -451,6 +451,22 @@ export function ConnectIcon({ size = 20, color = '#0F172A' }: IconProps) {
   );
 }
 
+export function DotsGridIcon({ size = 17, color = '#0F172A' }: IconProps) {
+  const dot = Math.max(2.2, size * 0.14);
+  const gap = Math.max(2.5, size * 0.16);
+  return (
+    <View style={[styles.box, { width: size, height: size, gap }]}>
+      {[0, 1, 2].map((row) => (
+        <View key={row} style={{ flexDirection: 'row', gap }}>
+          {[0, 1, 2].map((col) => (
+            <View key={col} style={{ width: dot, height: dot, borderRadius: dot / 2, backgroundColor: color }} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function ScenesIcon({ size = 18, color = '#0F172A' }: IconProps) {
   return (
     <View style={[styles.box, { width: size, height: size }]}>

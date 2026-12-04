@@ -17,8 +17,8 @@ export const CANVAS_PRESETS: Readonly<Record<BoardBackgroundPreset, CanvasPreset
     label: 'Paper',
     swatch: '#F6F7F9',
     canvasBg: '#F6F7F9',
-    gridColor: '#D6DCE5',
-    gridMajorColor: '#BCC6D4',
+    gridColor: '#C7D0DC',
+    gridMajorColor: '#94A3B8',
     isDark: false,
   },
   white: {
@@ -26,8 +26,8 @@ export const CANVAS_PRESETS: Readonly<Record<BoardBackgroundPreset, CanvasPreset
     label: 'White',
     swatch: '#FFFFFF',
     canvasBg: '#FFFFFF',
-    gridColor: '#E2E8F0',
-    gridMajorColor: '#CBD5E1',
+    gridColor: '#CBD5E1',
+    gridMajorColor: '#94A3B8',
     isDark: false,
   },
   warm: {
@@ -35,8 +35,8 @@ export const CANVAS_PRESETS: Readonly<Record<BoardBackgroundPreset, CanvasPreset
     label: 'Warm',
     swatch: '#FAF6EE',
     canvasBg: '#FAF6EE',
-    gridColor: '#E2D8C8',
-    gridMajorColor: '#CBBFA9',
+    gridColor: '#D6C9B4',
+    gridMajorColor: '#B5A287',
     isDark: false,
   },
   dark: {
@@ -44,8 +44,8 @@ export const CANVAS_PRESETS: Readonly<Record<BoardBackgroundPreset, CanvasPreset
     label: 'Dark',
     swatch: '#131720',
     canvasBg: '#131720',
-    gridColor: '#252F42',
-    gridMajorColor: '#36455F',
+    gridColor: '#334155',
+    gridMajorColor: '#475569',
     isDark: true,
   },
 });
