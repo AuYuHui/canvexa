@@ -1,6 +1,10 @@
 export {
-  CanvasView, type CanvasPortsVisibility, type CanvasViewProps, type CanvasViewEngineProps,
+  CanvasView, type CanvasPortsVisibility, type CanvasSelectionStyle, type CanvasViewProps, type CanvasViewEngineProps,
 } from './canvas-view.js';
+export {
+  CanvasAnchoredOverlay, computeAnchoredOverlayPosition,
+  type AnchoredOverlayPlacement, type CanvasAnchoredOverlayProps,
+} from './canvas-anchored-overlay.js';
 export {
   DEFAULT_PEN_STYLE, type CanvasCameraMotion, type CanvasPenStyle,
 } from './canvas-view-tools.js';

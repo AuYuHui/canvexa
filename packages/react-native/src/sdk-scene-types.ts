@@ -118,6 +118,8 @@ export interface SdkPreparationCounts {
   readonly policyPicturesReused: number;
 }
 
+export type CanvasSelectionStyle = 'classic' | 'freeform';
+
 export interface SdkRenderFrame {
   readonly scene: SdkScene;
   readonly moved: readonly boolean[];
@@ -126,6 +128,9 @@ export interface SdkRenderFrame {
   readonly dragActive: boolean;
   readonly selectedConnection: string | null;
   readonly showPorts?: boolean | 'selected';
+  readonly selectionStyle?: CanvasSelectionStyle;
+  readonly showRotationHandle?: boolean;
+  readonly selectionEdgeHandles?: boolean;
   readonly selectedElements?: Readonly<Record<string, true>>;
   readonly hoveredIndex?: number;
   readonly marquee?: Rect;

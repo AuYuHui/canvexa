@@ -90,9 +90,14 @@ export function commitCanvasConnectorControl(engine: CanvasEngine, { id, element
     && stamp.registryRevision === base.registryRevision && stamp.metricsRevision === base.metricsRevision
     && node?.elementGeneration === elementGeneration, 'CONNECTION_CONFLICT', 'Connector changed during path editing');
   const props = engine.document.elements[id].props;
-  check(node.connection?.routePlan && node.status === 'ready' && !node.locked && !node.hiddenByCollapse && isJsonObject(props),
+  const bendableBuiltin = node.connection?.route === 'bezier' || node.connection?.route === 'smoothstep';
+  const effectivePlan = node.connection?.routePlan
+    ?? (bendableBuiltin
+      ? { kind: node.connection!.route === 'bezier' ? ('quadratic' as const) : ('polyline' as const), controls: [[0.5, 0] as const] }
+      : undefined);
+  check(node.connection && effectivePlan && node.status === 'ready' && !node.locked && !node.hiddenByCollapse && isJsonObject(props),
     'CONNECTOR_CONTROL_UNAVAILABLE', 'Connector path controls are unavailable');
-  const preview = solveConnectorControl(node.connection, index, world);
+  const preview = solveConnectorControl({ ...node.connection, routePlan: effectivePlan }, index, world);
   check(preview, 'INVALID_ROUTE_CONTROLS', 'Connector control exceeds the route geometry budget');
   if (!preview.offset) return null;
   return engine.transaction('Move connector path control', (tx) => tx.setProps(id,

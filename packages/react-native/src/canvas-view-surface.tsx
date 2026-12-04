@@ -1,5 +1,5 @@
 import type { CanvasEngine } from '@canvexa/core';
-import type { ReactNode, Ref } from 'react';
+import { useCallback, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector, type useCompetingGestures, type useManualGesture,
@@ -41,12 +41,50 @@ export function CanvasSurface({
   );
 }
 
+export function useCanvasRuntimeSnapshots(runtime: CanvasRuntime) {
+  const selectionSnap = useSyncExternalStore(
+    useCallback((cb: () => void) => runtime.subscribeSelection(cb), [runtime]),
+    useCallback(() => runtime.getSelection(), [runtime]),
+  );
+  const editingSnap = useSyncExternalStore(
+    useCallback((cb: () => void) => runtime.subscribeEditing(cb), [runtime]),
+    useCallback(() => runtime.getEditing(), [runtime]),
+  );
+  const toolSnap = useSyncExternalStore(
+    useCallback((cb: () => void) => runtime.subscribeTool(cb), [runtime]),
+    useCallback(() => runtime.getTool(), [runtime]),
+  );
+  const backgroundSnap = useSyncExternalStore(
+    useCallback((cb: () => void) => runtime.subscribeBackground(cb), [runtime]),
+    useCallback(() => runtime.getBackground(), [runtime]),
+  );
+  return { selectionSnap, editingSnap, toolSnap, backgroundSnap };
+}
+
+export function mergeCanvasImageDemand(
+  imagesEnabled: boolean,
+  adaptiveImages: boolean,
+  imageDemand: GraphiteCanvasProps['imageDemand'],
+  requestViewportImages: NonNullable<GraphiteCanvasProps['imageDemand']>['onDemand'],
+): GraphiteCanvasProps['imageDemand'] {
+  if (!imagesEnabled || !adaptiveImages) return imageDemand;
+  if (!imageDemand) return { onDemand: requestViewportImages };
+  return {
+    onDemand: (next) => {
+      requestViewportImages(next);
+      imageDemand.onDemand(next);
+    },
+    onDrawTier: imageDemand.onDrawTier,
+  };
+}
+
 export interface CanvasViewOverlaysProps {
   readonly engine: CanvasEngine;
   readonly runtime: CanvasRuntime;
   readonly editingSnap: CanvasEditingSnapshot;
   readonly selectionSnap: CanvasSelectionSnapshot;
   readonly enableInPlaceEditing: boolean;
+  readonly borderlessInPlace?: boolean;
   readonly showSemantics: boolean;
   readonly inPlaceActionsRef: Ref<InPlaceEditorActions>;
   readonly suppressBuiltInFallback: boolean;
@@ -55,7 +93,7 @@ export interface CanvasViewOverlaysProps {
 }
 
 export function CanvasViewOverlays({
-  engine, runtime, editingSnap, selectionSnap, enableInPlaceEditing, showSemantics,
+  engine, runtime, editingSnap, selectionSnap, enableInPlaceEditing, borderlessInPlace = false, showSemantics,
   inPlaceActionsRef, suppressBuiltInFallback, onFallback, onSemanticEdit,
 }: CanvasViewOverlaysProps) {
   const activeElement = editingSnap.elementId ? engine.scene.elements[editingSnap.elementId] : undefined;
@@ -76,6 +114,7 @@ export function CanvasViewOverlays({
           coverColor={inPlaceAppearance.coverColor}
           textColor={inPlaceAppearance.textColor}
           borderColor={inPlaceAppearance.borderColor}
+          borderless={borderlessInPlace}
           textAlign={inPlaceAppearance.textAlign}
           suppressBuiltInFallback={suppressBuiltInFallback}
           viewport={{ width: currentViewport[0], height: currentViewport[1] }}

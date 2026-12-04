@@ -41,7 +41,7 @@ export { matchesNativeInput, resolveNativeAdapterMode, validateInPlaceNativeElig
 export { TransformSessions, type TransformPreview } from './transform-sessions.js';
 export { normalizeTransformOperation, transformOperationMatrix } from './transform-commit.js';
 export { connectorBounds, connectorDecorations, connectorPath, connectorPathMidpoint, hitConnector, hitLine, hitPath, pathBounds,
-  sameEndpoint } from './connector.js';
+  resolveConnectorMarkers, sameEndpoint } from './connector.js';
 export { commitCanvasConnectorControl, connectorControlHandles, solveConnectorControl,
   type ConnectorControlCommand, type ConnectorControlGeometry, type ConnectorControlHandle, type ConnectorControlPreview } from './connector-control-edit.js';
 export type { BuiltinConnectorRoute, ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRouteDefinition,

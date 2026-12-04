@@ -1,7 +1,8 @@
 import type { ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRoutePlan } from './connector-route.js';
 import { localPoint, WORLD_LIMIT } from './math.js';
 import type {
-  Arrowhead, ConnectorAnchor, ConnectorDecorations, ConnectorRoute, ConnectorStyle, Endpoint, PathSegment, Point, Rect, StrokePath,
+  Arrowhead, ConnectorAnchor, ConnectorDecorations, ConnectorMarker, ConnectorRoute, ConnectorStyle,
+  Endpoint, PathSegment, Point, Rect, StrokePath,
 } from './types.js';
 
 export function sameEndpoint(a: Endpoint, b: Endpoint): boolean {
@@ -237,6 +238,18 @@ export const connectorLabelAppearance = {
   width: 96, height: 24, padding: 6, size: 14, foreground: '#eef5ff', background: '#24334e',
 } as const;
 
+export function resolveConnectorMarkers(style: ConnectorStyle): readonly [ConnectorMarker, ConnectorMarker] {
+  'worklet';
+  if (style.startMarker !== undefined || style.endMarker !== undefined) {
+    return [style.startMarker ?? 'none', style.endMarker ?? 'none'];
+  }
+  const { arrowheads } = style;
+  if (arrowheads === 'both') return ['open-arrow', 'open-arrow'];
+  if (arrowheads === 'source') return ['open-arrow', 'none'];
+  if (arrowheads === 'target') return ['none', 'open-arrow'];
+  return ['none', 'none'];
+}
+
 export function connectorDecorations(path: StrokePath, style: ConnectorStyle, label?: string): ConnectorDecorations {
   'worklet';
   let labelBounds: Rect | null = null;
@@ -246,12 +259,13 @@ export function connectorDecorations(path: StrokePath, style: ConnectorStyle, la
     labelBounds = [x - width / 2, y - height / 2, width, height];
   }
   const arrows: Arrowhead[] = [];
-  const { arrowheads, arrowSize = 12 } = style;
-  if (arrowheads && arrowheads !== 'none') {
+  const { arrowSize = 12 } = style;
+  const [startMarker, endMarker] = resolveConnectorMarkers(style);
+  if (startMarker !== 'none' || endMarker !== 'none') {
     const points = [path.from];
     for (const segment of path.segments) points.push(...segmentPoints(segment));
-    const source = arrowheads !== 'target' && arrowhead(points, true, arrowSize);
-    const target = arrowheads !== 'source' && arrowhead(points, false, arrowSize);
+    const source = startMarker !== 'none' && arrowhead(points, true, arrowSize);
+    const target = endMarker !== 'none' && arrowhead(points, false, arrowSize);
     if (source) arrows.push(source);
     if (target) arrows.push(target);
   }

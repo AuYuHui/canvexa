@@ -776,6 +776,7 @@ export interface NativeInPlaceTextEditorProps {
   readonly coverColor?: string;
   readonly textColor?: string;
   readonly borderColor?: string;
+  readonly borderless?: boolean;
   readonly textAlign?: 'left' | 'center' | 'right';
   readonly commitOnBlur?: boolean;
   readonly suppressBuiltInFallback?: boolean;
@@ -798,7 +799,7 @@ export interface NativeInPlaceTextEditorProps {
 export function NativeInPlaceTextEditor({
   controller, session, actionsRef, multiline = false, maxLength,
   coverColor = IN_PLACE_DEFAULT_COVER_COLOR, textColor = '#eef5ff', borderColor = '#7695ba',
-  textAlign, commitOnBlur = false, suppressBuiltInFallback = false,
+  borderless = false, textAlign, commitOnBlur = false, suppressBuiltInFallback = false,
   viewport, element, scene, camera, onCommit, onCancel, onFallback, onSemanticOwnerChange,
   testID = 'canvexa-inplace-editor',
 }: NativeInPlaceTextEditorProps) {
@@ -943,7 +944,16 @@ export function NativeInPlaceTextEditor({
       pointerEvents={isActive || snapshot.state === 'ACTIVATING' ? 'auto' : 'none'}
       accessibilityElementsHidden={!isActive}
       importantForAccessibility={isActive ? 'auto' : 'no-hide-descendants'}
-      style={[styles.cover, snappedRegion, { backgroundColor: resolvedCover, borderColor, opacity: isVisible ? 1 : 0 }]}
+      style={[
+        styles.cover,
+        snappedRegion,
+        {
+          backgroundColor: resolvedCover,
+          borderColor: borderless ? 'transparent' : borderColor,
+          borderWidth: borderless ? 0 : 1,
+          opacity: isVisible ? 1 : 0,
+        },
+      ]}
     >
       <TextInput
         ref={input}

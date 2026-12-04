@@ -101,12 +101,26 @@ export interface ConnectorAnchor {
   readonly normal?: Point;
 }
 
+export type ConnectorMarker =
+  | 'none'
+  | 'arrow'
+  | 'open-arrow'
+  | 'barbed-arrow'
+  | 'dot'
+  | 'open-dot'
+  | 'bar';
+
 export type ConnectorStyle = {
   readonly color: string;
   readonly width: number;
   readonly cornerRadius: number;
   readonly arrowheads?: 'none' | 'source' | 'target' | 'both';
   readonly arrowSize?: number;
+  readonly dash?: readonly number[];
+  readonly startMarker?: ConnectorMarker;
+  readonly endMarker?: ConnectorMarker;
+  readonly labelBackground?: string;
+  readonly labelColor?: string;
 };
 
 export interface ConnectorOptions {

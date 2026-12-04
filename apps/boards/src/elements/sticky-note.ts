@@ -10,17 +10,24 @@ import {
 import { buildRoundedRectContour } from './shape-geometry';
 import {
   BOARD_ELEMENT_TYPES,
-  buildSoftShadowDraws,
+  buildPaperCurlShadowDraws,
+  computeVerticalTextOffset,
   createCardinalPorts,
   isBoardTextAlign,
+  isBoardTextVerticalAlign,
   isHexColor,
   isOptionalTextSpans,
   isPositiveDimension,
   isValidCornerRadius,
+  isValidFontFamily,
   isValidFontSize,
+  isValidFontWeight,
   isValidOpacity,
   isValidTextString,
+  mergeBaseTextSpans,
+  stripUndefined,
   type BoardTextAlign,
+  type BoardTextVerticalAlign,
 } from './shared';
 
 export interface StickyColorPreset {
@@ -31,14 +38,13 @@ export interface StickyColorPreset {
 }
 
 export const STICKY_COLORS: readonly StickyColorPreset[] = Object.freeze([
-  { id: 'butter', name: 'Butter', fill: '#FEF3C7', text: '#451A03' },
-  { id: 'mint', name: 'Mint', fill: '#D1FAE5', text: '#064E3B' },
-  { id: 'sky', name: 'Sky', fill: '#DBEAFE', text: '#1E3A8A' },
-  { id: 'blush', name: 'Blush', fill: '#FCE7F3', text: '#831843' },
-  { id: 'lavender', name: 'Lavender', fill: '#EDE9FE', text: '#4C1D95' },
-  { id: 'apricot', name: 'Apricot', fill: '#FFEDD5', text: '#7C2D12' },
-  { id: 'sage', name: 'Sage', fill: '#ECFCCB', text: '#365314' },
-  { id: 'cloud', name: 'Cloud', fill: '#F1F5F9', text: '#0F172A' },
+  { id: 'yellow', name: 'Yellow', fill: '#FCE272', text: '#3B2800' },
+  { id: 'blue', name: 'Blue', fill: '#93D5FF', text: '#0C2D48' },
+  { id: 'green', name: 'Green', fill: '#A3E887', text: '#143818' },
+  { id: 'pink', name: 'Pink', fill: '#FFADD2', text: '#4A1530' },
+  { id: 'purple', name: 'Purple', fill: '#D4B8FF', text: '#2B184A' },
+  { id: 'orange', name: 'Orange', fill: '#FFC078', text: '#472404' },
+  { id: 'gray', name: 'Gray', fill: '#E5E7EB', text: '#1F2937' },
 ]);
 
 export type StickyNoteProps = JsonObject & {
@@ -48,7 +54,13 @@ export type StickyNoteProps = JsonObject & {
   readonly fill: string;
   readonly textColor: string;
   readonly fontSize: number;
+  readonly fontFamily?: string;
+  readonly fontWeight?: number;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikethrough?: boolean;
   readonly align: BoardTextAlign;
+  readonly vAlign?: BoardTextVerticalAlign;
   readonly cornerRadius?: number;
   readonly shadow?: boolean;
   readonly opacity?: number;
@@ -64,18 +76,12 @@ const STICKY_DEFAULTS: StickyNoteProps = {
   fill: DEFAULT_STICKY_COLOR.fill,
   textColor: DEFAULT_STICKY_COLOR.text,
   fontSize: 18,
+  fontWeight: 500,
   align: 'left',
-  cornerRadius: 12,
+  vAlign: 'top',
+  cornerRadius: 0,
   shadow: true,
 };
-
-function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) out[key] = value;
-  }
-  return out;
-}
 
 export function createStickyProps(overrides?: Partial<StickyNoteProps>): StickyNoteProps {
   if (!overrides) return { ...STICKY_DEFAULTS };
@@ -90,7 +96,13 @@ function isStickyNoteProps(value: JsonValue): value is StickyNoteProps {
     && isHexColor(value.fill)
     && isHexColor(value.textColor)
     && isValidFontSize(value.fontSize)
+    && (value.fontFamily === undefined || isValidFontFamily(value.fontFamily))
+    && (value.fontWeight === undefined || isValidFontWeight(value.fontWeight))
+    && (value.italic === undefined || typeof value.italic === 'boolean')
+    && (value.underline === undefined || typeof value.underline === 'boolean')
+    && (value.strikethrough === undefined || typeof value.strikethrough === 'boolean')
     && isBoardTextAlign(value.align)
+    && (value.vAlign === undefined || isBoardTextVerticalAlign(value.vAlign))
     && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius))
     && (value.shadow === undefined || typeof value.shadow === 'boolean')
     && (value.opacity === undefined || isValidOpacity(value.opacity))
@@ -122,14 +134,33 @@ export const stickyNoteElement = defineElement<StickyNoteProps>({
     actions: ['select', 'edit'],
   }),
   prepare: (props) => {
-    const { width, height, text, fill, textColor, fontSize, align, cornerRadius = 12, shadow = true, opacity, spans } = props;
-    const shadowDrop = shadow ? Math.min(6, Math.max(0, height * 0.12)) : 0;
-    const cardHeight = Math.max(1, height - shadowDrop);
+    const {
+      width,
+      height,
+      text,
+      fill,
+      textColor,
+      fontSize,
+      fontFamily,
+      fontWeight = 500,
+      italic = false,
+      underline = false,
+      strikethrough = false,
+      align,
+      vAlign = 'top',
+      cornerRadius = 0,
+      shadow = true,
+      opacity,
+      spans,
+    } = props;
+
+    const curlDrop = shadow ? Math.min(8, Math.max(0, height * 0.08)) : 0;
+    const cardHeight = Math.max(1, height - curlDrop);
     const cardContour = buildRoundedRectContour(width, cardHeight, cornerRadius);
     const draw: DrawInstruction[] = [];
 
-    if (shadow && shadowDrop > 0) {
-      draw.push(...buildSoftShadowDraws([cardContour], shadowDrop));
+    if (shadow && curlDrop > 0) {
+      draw.push(...buildPaperCurlShadowDraws(width, height, curlDrop));
     }
 
     draw.push({
@@ -137,29 +168,31 @@ export const stickyNoteElement = defineElement<StickyNoteProps>({
       contours: [cardContour],
       fillRule: 'nonzero',
       fill,
-      stroke: { color: '#0F172A18', width: 1, alignment: 'inside', join: 'round', cap: 'round' },
     });
 
     const padX = Math.min(20, Math.max(4, Math.floor(width * 0.09)));
     const padY = Math.min(20, Math.max(4, Math.floor(cardHeight * 0.09)));
     const textWidth = Math.max(1, width - padX * 2);
-    const textHeight = Math.max(1, cardHeight - padY * 2);
+    const textBoxHeight = Math.max(1, cardHeight - padY * 2);
     const lineHeight = Math.max(1, Math.round(fontSize * 1.38));
+    const verticalOffset = computeVerticalTextOffset(textBoxHeight, text, textWidth, fontSize, lineHeight, vAlign);
+    const effectiveSpans = mergeBaseTextSpans(text.length, { italic, underline, strikethrough }, spans);
 
     draw.push({
       kind: 'text',
-      at: [padX, padY],
+      at: [padX, padY + verticalOffset],
       text,
       color: textColor,
       size: fontSize,
       paragraph: {
         width: textWidth,
-        height: textHeight,
+        height: Math.max(1, textBoxHeight - verticalOffset),
         align,
         lineHeight,
-        fontWeight: 500,
+        fontWeight,
+        ...(fontFamily ? { fontFamilies: [fontFamily] } : {}),
       },
-      ...(spans && spans.length > 0 ? { spans } : {}),
+      ...(effectiveSpans && effectiveSpans.length > 0 ? { spans: effectiveSpans } : {}),
     });
 
     return {

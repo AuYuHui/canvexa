@@ -16,7 +16,14 @@ import {
   prepareShapePath, toSkiaBlendMode, type PreparedContainerLayer, type PreparedPaintNode,
 } from './sdk-scene-paint.js';
 import { noClips } from './sdk-scene-prepare.js';
-import { effectiveConnectorPath, effectiveDecorations, effectiveNodeMatrix, insideClips, position, textSelectionNode } from './sdk-scene-query.js';
+import {
+  effectiveConnectorControlPlan, effectiveConnectorPath, effectiveDecorations, effectiveNodeMatrix,
+  insideClips, position, selectedPortBadgeCenter, textSelectionNode,
+} from './sdk-scene-query.js';
+import {
+  computePortOutwardNormal, drawConnectorControlHandles, drawConnectorMarkers,
+  drawFreeformSelectionControls, drawSelectedPortBadge,
+} from './sdk-scene-draw-chrome.js';
 
 export const FLOATING_ORIGIN_THRESHOLD = 1024;
 
@@ -314,8 +321,12 @@ function applyVectorShapeMask(canvas: SkCanvas, mask: VectorShapeMask) {
 }
 
 function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handlePaint: SkPaint, affine?: SelectionAffine, skew = false,
-  ox = 0, oy = 0) {
+  ox = 0, oy = 0, selectionStyle: SdkRenderFrame['selectionStyle'] = 'classic', edgeHandles = false, showRotationHandle = true) {
   'worklet';
+  if (selectionStyle === 'freeform') {
+    drawFreeformSelectionControls(canvas, rect, zoom, handlePaint, affine, skew, edgeHandles, showRotationHandle, ox, oy);
+    return;
+  }
   const controls = selectionControls(rect, zoom);
   const corners = (affine ? controls.corners.map((point) => mapSelectionPoint(affine.matrix, point)) : controls.corners)
     .map(([x, y]): Point => [x - ox, y - oy]);
@@ -338,12 +349,14 @@ function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handl
     const side = 8 / zoom;
     for (const [x, y] of corners) canvas.drawRect(Skia.XYWHRect(x - side / 2, y - side / 2, side, side), handlePaint);
   }
-  const stemRaw = affine ? mapSelectionPoint(affine.matrix, controls.middleTop) : controls.middleTop;
-  const rotateRaw = affine ? mapSelectionPoint(affine.matrix, controls.rotate) : controls.rotate;
-  const stem: Point = [stemRaw[0] - ox, stemRaw[1] - oy];
-  const rotate: Point = [rotateRaw[0] - ox, rotateRaw[1] - oy];
-  canvas.drawLine(...stem, ...rotate, handlePaint);
-  canvas.drawCircle(...rotate, 5 / zoom, handlePaint);
+  if (showRotationHandle) {
+    const stemRaw = affine ? mapSelectionPoint(affine.matrix, controls.middleTop) : controls.middleTop;
+    const rotateRaw = affine ? mapSelectionPoint(affine.matrix, controls.rotate) : controls.rotate;
+    const stem: Point = [stemRaw[0] - ox, stemRaw[1] - oy];
+    const rotate: Point = [rotateRaw[0] - ox, rotateRaw[1] - oy];
+    canvas.drawLine(...stem, ...rotate, handlePaint);
+    canvas.drawCircle(...rotate, 5 / zoom, handlePaint);
+  }
 }
 
 function drawPathControls(canvas: SkCanvas, scene: SdkScene, index: number, shape: ShapeDraw, zoom: number, paint: SkPaint,
@@ -445,18 +458,13 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       for (let exit = selectedNode.clipChain.length; exit > 0; exit -= 1) canvas.restore();
     }
   }
-  if (handles) {
-    handlePaint.setColor(reconnect?.candidate ? (reconnect.valid ? validReconnectColor : invalidReconnectColor) : selectedLineColor);
-    handlePaint.setStrokeWidth(2 / zoom);
-    for (const point of handles) if (point) canvas.drawCircle(point[0] - ox, point[1] - oy, 8 / zoom, handlePaint);
-  }
-  if (routeHandles?.length) {
-    handlePaint.setColor(selectedLineColor);
-    handlePaint.setStrokeWidth(2 / zoom);
-    const size = 8 / zoom;
-    for (const { world: [wx, wy] } of routeHandles) {
-      canvas.drawRect(Skia.XYWHRect(wx - ox - size / 2, wy - oy - size / 2, size, size), handlePaint);
-    }
+  if (handles || routeHandles?.length) {
+    const endpointColor = reconnect?.candidate
+      ? (reconnect.valid ? validReconnectColor : invalidReconnectColor)
+      : (frame.selectionStyle === 'freeform' ? Skia.Color('#007AFF') : selectedLineColor);
+    drawConnectorControlHandles(
+      canvas, handles, routeHandles, zoom, handlePaint, endpointColor, frame.selectionStyle === 'freeform', ox, oy,
+    );
   }
   if (snapGuides && viewport) {
     const [x, y] = snapGuides;
@@ -481,7 +489,13 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       }
     }
   }
-  if (transformBox) drawSelectionControls(canvas, transformBox, zoom, handlePaint, affine, skewHandles, ox, oy);
+  if (transformBox) {
+    const showRotation = frame.showRotationHandle ?? (frame.selectionStyle !== 'freeform');
+    drawSelectionControls(
+      canvas, transformBox, zoom, handlePaint, affine, skewHandles, ox, oy,
+      frame.selectionStyle ?? 'classic', frame.selectionEdgeHandles === true, showRotation,
+    );
+  }
   if (editing) {
     const shape = editing.preview?.shape ?? scene.nodes[editing.index].shape;
     if (shape) drawPathControls(canvas, scene, editing.index, shape, zoom, handlePaint, ox, oy);
@@ -655,12 +669,16 @@ export function drawSdkScene(
         else rebuiltRoutes += 1;
       }
       const { arrows, labelBounds } = routeEdit?.preview?.decorations ?? effectiveDecorations(node.connection, stroke);
-      linePaint.setColor(movingEnd?.candidate ? (movingEnd.valid ? validReconnectColor : invalidReconnectColor)
-        : (selected ? selectedLineColor : color));
+      const lineColor = movingEnd?.candidate ? (movingEnd.valid ? validReconnectColor : invalidReconnectColor)
+        : (selected ? selectedLineColor : color);
+      linePaint.setColor(lineColor);
       if (routeEdit && !node.locked) {
-        routeHandles = connectorControlHandles(routeEdit.preview
-          ? { ...node.connection, routePlan: routeEdit.preview.routePlan } : node.connection);
-      } else if (selectedConnection === node.id && !node.locked) {
+        const effectivePlan = routeEdit.preview?.routePlan ?? effectiveConnectorControlPlan(node.connection);
+        if (effectivePlan) {
+          routeHandles = connectorControlHandles({ ...node.connection, routePlan: effectivePlan });
+        }
+      }
+      if (selectedConnection === node.id && !node.locked) {
         const { sourceIndex, targetIndex } = node.connection;
         const start = stroke.from;
         const end = stroke.segments[stroke.segments.length - 1].to;
@@ -672,17 +690,25 @@ export function drawSdkScene(
         ];
       }
       linePaint.setStrokeWidth(style.width);
-      if (route === 'straight') {
-        canvas.drawLine(stroke.from[0] - ox, stroke.from[1] - oy, stroke.segments[0].to[0] - ox, stroke.segments[0].to[1] - oy, linePaint);
-      } else if (ox === 0 && oy === 0 && stroke === node.connection.path && node.connection.preparedPath) {
-        canvas.drawPath(node.connection.preparedPath, linePaint);
-      } else {
-        drawStroke(canvas, ox === 0 && oy === 0 ? stroke : relocateStrokePath(stroke, ox, oy), linePaint);
+      const dash = style.dash && style.dash.length >= 2 && typeof Skia.PathEffect?.MakeDash === 'function'
+        ? Skia.PathEffect.MakeDash([...style.dash], 0)
+        : null;
+      if (dash) linePaint.setPathEffect(dash);
+      try {
+        if (route === 'straight') {
+          canvas.drawLine(stroke.from[0] - ox, stroke.from[1] - oy, stroke.segments[0].to[0] - ox, stroke.segments[0].to[1] - oy, linePaint);
+        } else if (ox === 0 && oy === 0 && stroke === node.connection.path && node.connection.preparedPath) {
+          canvas.drawPath(node.connection.preparedPath, linePaint);
+        } else {
+          drawStroke(canvas, ox === 0 && oy === 0 ? stroke : relocateStrokePath(stroke, ox, oy), linePaint);
+        }
+      } finally {
+        if (dash) {
+          linePaint.setPathEffect(null);
+          dash.dispose();
+        }
       }
-      for (const [left, tip, right] of arrows) {
-        canvas.drawLine(left[0] - ox, left[1] - oy, tip[0] - ox, tip[1] - oy, linePaint);
-        canvas.drawLine(tip[0] - ox, tip[1] - oy, right[0] - ox, right[1] - oy, linePaint);
-      }
+      drawConnectorMarkers(canvas, linePaint, stroke, style, arrows, lineColor, ox, oy);
       if (labelPicture && labelBounds) {
         canvas.save();
         canvas.translate(labelBounds[0] - ox, labelBounds[1] - oy);
@@ -785,15 +811,28 @@ export function drawSdkScene(
         canvas.drawCircle(caret[0] - ox, caret[1] - oy, 3.5 / zoom, textHandle);
       }
     }
-    const drawNodePorts = showPorts === true
-      || (showPorts === 'selected' && selectedElements?.[node.id] === true);
+    const isSelectedBadgeMode = showPorts === 'selected' && selectedElements?.[node.id] === true
+      && (frame.selectionStyle !== 'freeform' || frame.selectionEdgeHandles === true);
+    const drawNodePorts = showPorts === true || isSelectedBadgeMode;
     if (!contentOnly && drawNodePorts && node.opacity > 0 && node.ports.length) {
-      const paint = node.opacity === 1 ? portPaint : translucentPortPaint;
-      if (paint === translucentPortPaint) paint.setAlphaf(node.opacity);
-      for (const port of node.ports) {
-        const point = position(port, moved[index], delta, affine);
-        if (!node.clipChain.length || insideClips(scene, node.clipChain, point, moved, delta, affine)) {
-          canvas.drawCircle(point[0] - ox, point[1] - oy, 5, paint);
+      if (isSelectedBadgeMode) {
+        const badgePaint = (paints ?? interactionPaints).handlePaint;
+        for (const port of node.ports) {
+          const point = position(port, moved[index], delta, affine);
+          if (!node.clipChain.length || insideClips(scene, node.clipChain, point, moved, delta, affine)) {
+            const normal = computePortOutwardNormal(port, node.worldBounds);
+            const badge = selectedPortBadgeCenter(point, normal, zoom);
+            drawSelectedPortBadge(canvas, badgePaint, badge[0] - ox, badge[1] - oy, normal[0], normal[1], zoom);
+          }
+        }
+      } else {
+        const paint = node.opacity === 1 ? portPaint : translucentPortPaint;
+        if (paint === translucentPortPaint) paint.setAlphaf(node.opacity);
+        for (const port of node.ports) {
+          const point = position(port, moved[index], delta, affine);
+          if (!node.clipChain.length || insideClips(scene, node.clipChain, point, moved, delta, affine)) {
+            canvas.drawCircle(point[0] - ox, point[1] - oy, 5, paint);
+          }
         }
       }
     }

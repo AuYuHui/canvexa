@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BoardScene } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { ChevronIcon, PlusIcon, ScenesIcon, TrashIcon } from './ui/icons';
+import { ChevronIcon, PlusIcon, ScenesIcon, StarIcon, TrashIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
+
+const ZOOM_PRESETS: readonly number[] = Object.freeze([25, 50, 75, 100, 125, 150, 200, 300]);
 
 export interface ScenesNavigatorProps {
   readonly theme: BoardsTheme;
@@ -21,6 +23,7 @@ export interface ScenesNavigatorProps {
   readonly onZoomIn: () => void;
   readonly onZoomOut: () => void;
   readonly onZoomReset: () => void;
+  readonly onSetZoom?: (zoom: number) => void;
   readonly onFitAll: () => void;
   readonly onFitSelection: () => void;
 }
@@ -41,11 +44,13 @@ export function ScenesNavigator({
   onZoomIn,
   onZoomOut,
   onZoomReset,
+  onSetZoom,
   onFitAll,
   onFitSelection,
 }: ScenesNavigatorProps) {
   const [scenesOpen, setScenesOpen] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [activeSceneIndex, setActiveSceneIndex] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
 
@@ -55,6 +60,17 @@ export function ScenesNavigator({
     }
     setEditingId(null);
     setDraftName('');
+  };
+
+  const clampedIndex = scenes.length > 0 ? Math.min(activeSceneIndex, scenes.length - 1) : 0;
+
+  const stepScene = (delta: -1 | 1) => {
+    if (scenes.length === 0) return;
+    const nextIndex = (clampedIndex + delta + scenes.length) % scenes.length;
+    const target = scenes[nextIndex];
+    if (!target) return;
+    setActiveSceneIndex(nextIndex);
+    onSelectScene(target, nextIndex);
   };
 
   const isPresenting = presentingIndex !== null && scenes.length > 0;
@@ -68,6 +84,7 @@ export function ScenesNavigator({
             disabled={presentingIndex <= 0}
             onPress={() => {
               const prev = Math.max(0, presentingIndex - 1);
+              setActiveSceneIndex(prev);
               onStartPresentation(prev);
             }}
             accessibilityLabel="Previous scene"
@@ -84,6 +101,7 @@ export function ScenesNavigator({
             disabled={presentingIndex >= scenes.length - 1}
             onPress={() => {
               const next = Math.min(scenes.length - 1, presentingIndex + 1);
+              setActiveSceneIndex(next);
               onStartPresentation(next);
             }}
             accessibilityLabel="Next scene"
@@ -130,19 +148,59 @@ export function ScenesNavigator({
 
           <View style={[styles.divider, { backgroundColor: theme.divider }]} />
 
-          <AnimatedPillButton
-            onPress={() => setScenesOpen(true)}
-            accessibilityLabel="Open scenes"
-            testID="scenes-trigger"
-            style={styles.segmentBtn}
-          >
-            <ScenesIcon size={16} color={theme.textPrimary} />
-            {scenes.length > 0 ? (
-              <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
-                <Text style={[styles.badgeText, { color: theme.accent }]}>{scenes.length}</Text>
-              </View>
-            ) : null}
-          </AnimatedPillButton>
+          {scenes.length > 0 ? (
+            <>
+              <AnimatedPillButton
+                onPress={() => stepScene(-1)}
+                accessibilityLabel="Previous scene"
+                testID="scene-prev-button"
+                style={styles.sceneStepBtn}
+              >
+                <ChevronIcon direction="left" size={13} color={theme.textPrimary} />
+              </AnimatedPillButton>
+
+              <AnimatedPillButton
+                onPress={() => setScenesOpen(true)}
+                accessibilityLabel="Open scenes list"
+                testID="scenes-trigger"
+                style={styles.segmentBtn}
+              >
+                <ScenesIcon size={15} color={theme.textPrimary} />
+                <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
+                  <Text style={[styles.badgeText, { color: theme.accent }]}>{scenes.length}</Text>
+                </View>
+              </AnimatedPillButton>
+
+              <AnimatedPillButton
+                onPress={() => stepScene(1)}
+                accessibilityLabel="Next scene"
+                testID="scene-next-button"
+                style={styles.sceneStepBtn}
+              >
+                <ChevronIcon direction="right" size={13} color={theme.textPrimary} />
+              </AnimatedPillButton>
+
+              <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+              <AnimatedPillButton
+                onPress={onAddScene}
+                accessibilityLabel="Bookmark current view as scene"
+                testID="scene-quick-add"
+                style={styles.starBtn}
+              >
+                <StarIcon size={15} color={theme.accent} filled />
+              </AnimatedPillButton>
+            </>
+          ) : (
+            <AnimatedPillButton
+              onPress={() => setScenesOpen(true)}
+              accessibilityLabel="Open scenes"
+              testID="scenes-trigger"
+              style={styles.starBtn}
+            >
+              <StarIcon size={15} color={theme.textPrimary} filled={false} />
+            </AnimatedPillButton>
+          )}
         </View>
       )}
 
@@ -150,8 +208,8 @@ export function ScenesNavigator({
         visible={zoomOpen}
         onClose={() => setZoomOpen(false)}
         theme={theme}
-        title="Viewport & Zoom"
-        maxWidth={280}
+        title="Zoom"
+        maxWidth={290}
         popoverAlign="left"
       >
         <View style={styles.menuList}>
@@ -173,15 +231,39 @@ export function ScenesNavigator({
             </AnimatedPillButton>
           </View>
 
-          <Pressable
-            onPress={() => {
-              onFitAll();
-              setZoomOpen(false);
-            }}
-            style={[styles.menuRow, { borderTopColor: theme.divider }]}
-          >
-            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Zoom to Fit All</Text>
-          </Pressable>
+          <View style={styles.presetGrid}>
+            {ZOOM_PRESETS.map((pct) => {
+              const active = Math.abs(zoomPercent - pct) <= 2;
+              return (
+                <AnimatedPillButton
+                  key={pct}
+                  active={active}
+                  theme={theme}
+                  onPress={() => {
+                    if (onSetZoom) {
+                      onSetZoom(pct / 100);
+                    } else if (pct === 100) {
+                      onZoomReset();
+                    }
+                    setZoomOpen(false);
+                  }}
+                  style={[
+                    styles.presetChip,
+                    { backgroundColor: active ? theme.accentSoft : theme.surfaceMuted },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      { color: active ? theme.accent : theme.textPrimary },
+                    ]}
+                  >
+                    {pct}%
+                  </Text>
+                </AnimatedPillButton>
+              );
+            })}
+          </View>
 
           <Pressable
             disabled={!hasSelection}
@@ -191,17 +273,17 @@ export function ScenesNavigator({
             }}
             style={[styles.menuRow, { borderTopColor: theme.divider, opacity: hasSelection ? 1 : 0.4 }]}
           >
-            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Zoom to Selection</Text>
+            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Fit Selection</Text>
           </Pressable>
 
           <Pressable
             onPress={() => {
-              onZoomReset();
+              onFitAll();
               setZoomOpen(false);
             }}
             style={[styles.menuRow, { borderTopColor: theme.divider }]}
           >
-            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Reset to 100%</Text>
+            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Fit Content</Text>
           </Pressable>
         </View>
       </AdaptiveSheet>
@@ -223,13 +305,14 @@ export function ScenesNavigator({
             style={[styles.primaryAction, { backgroundColor: theme.accent }]}
           >
             <PlusIcon size={14} color={theme.textOnAccent} />
-            <Text style={[styles.primaryActionText, { color: theme.textOnAccent }]}>Add Current View</Text>
+            <Text style={[styles.primaryActionText, { color: theme.textOnAccent }]}>Add Scene</Text>
           </AnimatedPillButton>
 
           {scenes.length > 0 ? (
             <AnimatedPillButton
               onPress={() => {
                 setScenesOpen(false);
+                setActiveSceneIndex(0);
                 onStartPresentation(0);
               }}
               style={[styles.secondaryAction, { backgroundColor: theme.surfaceMuted }]}
@@ -250,12 +333,16 @@ export function ScenesNavigator({
           <ScrollView style={styles.sceneScroll} showsVerticalScrollIndicator={false}>
             {scenes.map((scene, index) => {
               const isEditing = editingId === scene.id;
+              const isCurrent = index === clampedIndex;
               return (
                 <View
                   key={scene.id}
                   style={[
                     styles.sceneRow,
-                    { backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder },
+                    {
+                      backgroundColor: isCurrent ? theme.accentSoft : theme.surfaceMuted,
+                      borderColor: isCurrent ? theme.accentBorder : theme.cardBorder,
+                    },
                   ]}
                 >
                   <View style={[styles.sceneIndexBadge, { backgroundColor: theme.accentSoft }]}>
@@ -277,6 +364,7 @@ export function ScenesNavigator({
                     <Pressable
                       style={styles.sceneMain}
                       onPress={() => {
+                        setActiveSceneIndex(index);
                         onSelectScene(scene, index);
                         setScenesOpen(false);
                       }}
@@ -371,20 +459,28 @@ const styles = StyleSheet.create({
   segmentBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     height: 32,
-    paddingHorizontal: 9,
+    paddingHorizontal: 7,
+  },
+  sceneStepBtn: {
+    width: 24,
+    height: 32,
+  },
+  starBtn: {
+    width: 30,
+    height: 32,
   },
   badge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   divider: {
@@ -393,7 +489,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 2,
   },
   zoomStepBtn: {
-    width: 28,
+    width: 26,
     height: 32,
   },
   zoomStepGlyph: {
@@ -403,7 +499,7 @@ const styles = StyleSheet.create({
   },
   zoomBtn: {
     height: 32,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
   },
   zoomText: {
     fontSize: 12.5,
@@ -411,18 +507,18 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   menuList: {
-    gap: 4,
+    gap: 6,
   },
   zoomStepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 10,
+    paddingBottom: 6,
   },
   stepperBtn: {
     width: 44,
-    height: 36,
-    borderRadius: 12,
+    height: 34,
+    borderRadius: 11,
   },
   stepperText: {
     fontSize: 18,
@@ -433,8 +529,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
+  presetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingBottom: 6,
+  },
+  presetChip: {
+    width: '23%',
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  presetChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
   menuRow: {
-    paddingVertical: 12,
+    paddingVertical: 11,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   menuRowLabel: {

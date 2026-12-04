@@ -11,9 +11,11 @@ import { describe, expect, test } from 'vitest';
 import {
   BOARD_ELEMENT_TYPES,
   BOARD_SHAPE_KINDS,
+  SHAPE_FILL_SWATCHES,
   SHAPE_PRESETS,
   STICKY_COLORS,
   boardsPlugin,
+  buildPaperCurlShadowDraws,
   buildShapeContours,
   createFileCardProps,
   createLinkCardProps,
@@ -22,6 +24,7 @@ import {
   createTextBoxProps,
   extractDomainFromUrl,
   formatFileSize,
+  resolveTextBoxHeight,
   type BoardShapeKind,
 } from '../src/elements/index';
 
@@ -74,13 +77,20 @@ describe('boardsPlugin installation & exports', () => {
     expect(engine.scene.elements.f1.status).toBe('unknown');
   });
 
-  test('exports 8 sticky presets and 18 shape presets covering all 4 categories', () => {
-    expect(STICKY_COLORS).toHaveLength(8);
-    expect(new Set(STICKY_COLORS.map((preset) => preset.id)).size).toBe(8);
+  test('exports 7 Freeform sticky presets, 12+1 shape fill swatches, and 18 shape presets covering all 4 categories', () => {
+    expect(STICKY_COLORS).toHaveLength(7);
+    expect(new Set(STICKY_COLORS.map((preset) => preset.id)).size).toBe(7);
+    expect(STICKY_COLORS.map((preset) => preset.fill)).toEqual([
+      '#FCE272', '#93D5FF', '#A3E887', '#FFADD2', '#D4B8FF', '#FFC078', '#E5E7EB',
+    ]);
     for (const preset of STICKY_COLORS) {
       expect(preset.fill).toMatch(/^#[0-9A-Fa-f]{6}$/);
       expect(preset.text).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
+
+    expect(SHAPE_FILL_SWATCHES).toHaveLength(13);
+    expect(SHAPE_FILL_SWATCHES.filter((swatch) => swatch.fill !== 'transparent')).toHaveLength(12);
+    expect(SHAPE_FILL_SWATCHES.some((swatch) => swatch.fill === 'transparent')).toBe(true);
 
     expect(SHAPE_PRESETS).toHaveLength(18);
     expect(BOARD_SHAPE_KINDS).toHaveLength(18);
@@ -180,12 +190,97 @@ describe('boards.shape — all 18 independent vector contours', () => {
       }),
     ).toThrow();
   });
+
+  test('supports no-fill, gradientFill, strokeStyle (none/dotted/dashed), and full shape typography', () => {
+    const engine = createBoardsEngine('shape-freeform-props');
+    engine.transaction('Create Freeform styled shapes', (tx) => {
+      tx.create({
+        id: 'nofill',
+        type: BOARD_ELEMENT_TYPES.shape,
+        props: createShapeProps('ellipse', {
+          fill: 'transparent',
+          strokeStyle: 'dotted',
+          strokeColor: '#007AFF',
+          strokeWidth: 2,
+          text: 'Outline only',
+          vAlign: 'bottom',
+          underline: true,
+        }),
+      });
+      tx.create({
+        id: 'empty-invisible',
+        type: BOARD_ELEMENT_TYPES.shape,
+        props: createShapeProps('rect', {
+          fill: '',
+          strokeStyle: 'none',
+          text: '',
+        }),
+      });
+      tx.create({
+        id: 'gradient',
+        type: BOARD_ELEMENT_TYPES.shape,
+        props: createShapeProps('rounded-rect', {
+          fill: '#007AFF',
+          gradientFill: {
+            kind: 'linear',
+            from: [0, 0],
+            to: [180, 120],
+            stops: [
+              { offset: 0, color: '#007AFF' },
+              { offset: 1, color: '#5856D6' },
+            ],
+          },
+          strokeStyle: 'dashed',
+          strokeColor: '#FFFFFF',
+          strokeWidth: 2,
+          text: 'Gradient Card',
+          fontFamily: 'Georgia',
+          fontWeight: 700,
+          italic: true,
+          strikethrough: true,
+          vAlign: 'top',
+        }),
+      });
+    });
+
+    const nofill = engine.scene.elements.nofill;
+    expect(nofill.status).toBe('ready');
+    const nofillShape = nofill.draw[0] as ShapeDraw;
+    expect(nofillShape.fill).toBeUndefined();
+    expect(nofillShape.stroke?.dash).toEqual([2, 4]);
+    expect(nofill.draw[1]).toMatchObject({
+      kind: 'text',
+      spans: [{ start: 0, end: 12, style: { decoration: 'underline' } }],
+    });
+
+    const emptyInv = engine.scene.elements['empty-invisible'];
+    expect(emptyInv.status).toBe('ready');
+    expect((emptyInv.draw[0] as ShapeDraw).fill).toBe('#00000000');
+    expect((emptyInv.draw[0] as ShapeDraw).stroke).toBeUndefined();
+
+    const grad = engine.scene.elements.gradient;
+    expect(grad.status).toBe('ready');
+    const gradShape = grad.draw[0] as ShapeDraw;
+    expect(gradShape.fill).toBeUndefined();
+    expect(gradShape.gradientFill?.kind).toBe('linear');
+    expect(gradShape.stroke?.dash).toEqual([7, 4.4]);
+    expect(grad.draw[1]).toMatchObject({
+      kind: 'text',
+      paragraph: { fontFamilies: ['Georgia'], fontWeight: 700 },
+      spans: [{ start: 0, end: 13, style: { fontSlant: 'italic', decoration: 'line-through' } }],
+    });
+  });
 });
 
 describe('boards.sticky & boards.textbox preparation and ports', () => {
-  test('prepares sticky note with rounded card, soft shadow, paragraph text, and 4 ports', () => {
+  test('prepares sharp square sticky note with paper-curl shadow, rich typography, and 4 ports', () => {
     const engine = createBoardsEngine('sticky-test');
-    const mint = STICKY_COLORS[1];
+    const blue = STICKY_COLORS[1];
+    const defaults = createStickyProps();
+    expect(defaults.cornerRadius).toBe(0);
+    expect(defaults.text).toBe('');
+    expect(defaults.fill).toBe('#FCE272');
+    expect(buildPaperCurlShadowDraws(220, 220)).toHaveLength(3);
 
     engine.transaction('Create stickies', (tx) => {
       tx.create({
@@ -193,15 +288,20 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
         type: BOARD_ELEMENT_TYPES.sticky,
         props: createStickyProps({
           text: 'Brainstorm\nIdea 2',
-          fill: mint.fill,
-          textColor: mint.text,
+          fill: blue.fill,
+          textColor: blue.text,
           align: 'center',
+          vAlign: 'middle',
+          fontFamily: 'Helvetica',
+          fontWeight: 700,
+          italic: true,
+          underline: true,
         }),
       });
       tx.create({
         id: 'sticky-flat',
         type: BOARD_ELEMENT_TYPES.sticky,
-        props: createStickyProps({ shadow: false, text: 'Flat card' }),
+        props: createStickyProps({ shadow: false, text: 'Flat card', strikethrough: true }),
       });
     });
 
@@ -213,27 +313,72 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
       { id: 'bottom', position: [110, 220], normal: [0, 1], direction: 'both' },
       { id: 'left', position: [0, 110], normal: [-1, 0], direction: 'both' },
     ]);
-    // 2 shadow shapes + 1 card shape + 1 text draw
-    expect(s.draw).toHaveLength(4);
-    expect(s.draw[3]).toMatchObject({
+    // 3 paper-curl shadow shapes + 1 sharp borderless card shape + 1 text draw
+    expect(s.draw).toHaveLength(5);
+    const cardShape = s.draw[3] as ShapeDraw;
+    expect(cardShape.kind).toBe('shape');
+    expect(cardShape.stroke).toBeUndefined();
+    expect(cardShape.contours[0].segments).toHaveLength(3); // sharp square (4 vertices, 3 line segments)
+    expect(s.draw[4]).toMatchObject({
       kind: 'text',
       text: 'Brainstorm\nIdea 2',
-      color: mint.text,
-      paragraph: { align: 'center' },
+      color: blue.text,
+      paragraph: { align: 'center', fontWeight: 700, fontFamilies: ['Helvetica'] },
+      spans: [{ start: 0, end: 17, style: { fontSlant: 'italic', decoration: 'underline' } }],
     });
 
     const flat = engine.scene.elements['sticky-flat'];
-    // 1 card shape + 1 text draw
+    // 1 card shape + 1 text draw (no paper-curl shadow)
     expect(flat.draw).toHaveLength(2);
+    expect(flat.draw[1]).toMatchObject({
+      kind: 'text',
+      spans: [{ start: 0, end: 9, style: { decoration: 'line-through' } }],
+    });
   });
 
-  test('prepares textbox with optional background pill, bold/italic styling, and 4 ports', () => {
+  test('prepares textbox with autoHeight expansion, background pill, full typography, and 4 ports', () => {
+    expect(createTextBoxProps().text).toBe('');
+    expect(createTextBoxProps().autoHeight).toBe(true);
+
+    const longCopy = 'Line one\nLine two\nLine three\nLine four\nLine five';
+    const grownHeight = resolveTextBoxHeight({
+      width: 220,
+      height: 48,
+      autoHeight: true,
+      text: longCopy,
+      fontSize: 20,
+    });
+    expect(grownHeight).toBeGreaterThan(130);
+
     const engine = createBoardsEngine('textbox-test');
     engine.transaction('Create textboxes', (tx) => {
       tx.create({
         id: 'plain',
         type: BOARD_ELEMENT_TYPES.textbox,
         props: createTextBoxProps({ text: 'Floating heading', fontSize: 28, fontWeight: 700, align: 'left' }),
+      });
+      tx.create({
+        id: 'multiline',
+        type: BOARD_ELEMENT_TYPES.textbox,
+        props: createTextBoxProps({
+          width: 220,
+          height: 48,
+          text: longCopy,
+          fontSize: 20,
+          fontFamily: 'Avenir',
+          underline: true,
+        }),
+      });
+      tx.create({
+        id: 'fixed',
+        type: BOARD_ELEMENT_TYPES.textbox,
+        props: createTextBoxProps({
+          width: 220,
+          height: 48,
+          autoHeight: false,
+          text: longCopy,
+          fontSize: 20,
+        }),
       });
       tx.create({
         id: 'pill',
@@ -243,6 +388,7 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
           backgroundColor: '#EFF6FF',
           italic: true,
           align: 'center',
+          vAlign: 'middle',
         }),
       });
     });
@@ -256,6 +402,18 @@ describe('boards.sticky & boards.textbox preparation and ports', () => {
       paragraph: { fontWeight: 700, align: 'left' },
     });
     expect(plain.ports.map((p) => p.id)).toEqual(['top', 'right', 'bottom', 'left']);
+
+    const multiline = engine.scene.elements.multiline;
+    expect(multiline.bounds).toEqual([0, 0, 220, grownHeight]);
+    expect(multiline.ports.find((p) => p.id === 'bottom')?.position).toEqual([110, grownHeight]);
+    expect(multiline.draw[0]).toMatchObject({
+      kind: 'text',
+      paragraph: { fontFamilies: ['Avenir'] },
+      spans: [{ start: 0, end: longCopy.length, style: { decoration: 'underline' } }],
+    });
+
+    const fixed = engine.scene.elements.fixed;
+    expect(fixed.bounds).toEqual([0, 0, 220, 48]);
 
     const pill = engine.scene.elements.pill;
     expect(pill.draw).toHaveLength(2);

@@ -19,8 +19,8 @@ import {
   previewCanvasConnection, type ConnectPreview, type ReconnectPreview,
 } from './sdk-reconnect.js';
 import {
-  hitCanvasConnectorControl, hitCanvasImageCrop, movedNodes, noMovedNodes, selectionLayout,
-  type SdkRenderFrame, type SdkScene,
+  effectiveConnectorControlPlan, hitCanvasConnectorControl, hitCanvasImageCrop, movedNodes, noMovedNodes,
+  selectedPortBadgeCenter, selectionLayout, type CanvasSelectionStyle, type SdkRenderFrame, type SdkScene,
 } from './sdk-scene.js';
 import {
   containsRect, type SelectionAffine, type SelectionGesture, type SnapGuides,
@@ -63,6 +63,8 @@ export interface BuildEngineFrameInput {
   readonly mode: CanvasDragMode | null;
   readonly activeTool: string;
   readonly showPorts: CanvasPortsVisibility;
+  readonly selectionStyle?: CanvasSelectionStyle;
+  readonly showRotationHandle?: boolean;
   readonly marquee: Rect | undefined;
   readonly affine: SelectionAffine | undefined;
   readonly snapGuides: SnapGuides | undefined;
@@ -202,7 +204,8 @@ export function resolveConnectorControls(
     const node = scene.nodes[i];
     if (node.id === selectedConnection) {
       if (node.locked || !node.connection) return undefined;
-      if (connectorControlHandles(node.connection).length === 0) return undefined;
+      const bendable = node.connection.route === 'bezier' || node.connection.route === 'smoothstep';
+      if (!bendable && connectorControlHandles(node.connection).length === 0) return undefined;
       return preview ? { id: node.id, preview } : { id: node.id };
     }
   }
@@ -263,6 +266,9 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       dragActive: Boolean(pendingDragId) || mode?.kind === 'transform' || !!input.affine,
       selectedConnection,
       showPorts,
+      selectionStyle: input.selectionStyle,
+      showRotationHandle: input.showRotationHandle,
+      selectionEdgeHandles: input.selectionStyle === 'freeform' && ids.length === 1,
       selectedElements: ids.length ? selectedMap : undefined,
       marquee: input.marquee,
       transformBox,
@@ -373,7 +379,9 @@ export function sampleCanvasConnectorControl(
   if (!sameCanvasSceneStamp(state.stamp, scene.stamp)) return null;
   const node = scene.nodes[state.index];
   if (!node?.connection || node.id !== state.id || node.elementGeneration !== state.elementGeneration) return null;
-  return solveConnectorControl(node.connection, state.handleIndex, world);
+  const routePlan = effectiveConnectorControlPlan(node.connection);
+  if (!routePlan) return null;
+  return solveConnectorControl({ ...node.connection, routePlan }, state.handleIndex, world);
 }
 
 export function commitImageCropEdit(engine: CanvasEngine, command: ImageCropCommand): boolean {
@@ -444,9 +452,35 @@ export function tryBeginConnect(
 ): { readonly preview: ConnectPreview; readonly update: ConnectionPreviewUpdate } | null {
   'worklet';
   if (!content.showPorts) return null;
-  const port = nearestReconnectPort(content.scene.reconnectPorts, world, 14 / zoom, content.viewport);
-  if (!port || !acceptsNewConnection(port, 'source')) return null;
-  if (content.showPorts === 'selected' && content.selectedElements?.[port.endpoint.elementId] !== true) return null;
+  const radius = 14 / zoom;
+  let port: ConnectPreview['source'] | null = null;
+  if (content.showPorts === 'selected') {
+    const selected = content.selectedElements;
+    if (!selected) return null;
+    if (content.selectionStyle === 'freeform' && content.selectionEdgeHandles !== true) return null;
+    let bestDistance = radius * radius;
+    const ports = content.scene.reconnectPorts;
+    for (let i = 0; i < ports.length; i += 1) {
+      const candidate = ports[i];
+      if (selected[candidate.endpoint.elementId] !== true || !acceptsNewConnection(candidate, 'source')) continue;
+      const badge = selectedPortBadgeCenter(candidate.anchor.position, candidate.anchor.normal, zoom);
+      const dist = (badge[0] - world[0]) ** 2 + (badge[1] - world[1]) ** 2;
+      if (dist <= bestDistance) {
+        bestDistance = dist;
+        port = candidate;
+      }
+    }
+    if (!port && content.selectionStyle !== 'freeform') {
+      const direct = nearestReconnectPort(ports, world, radius, content.viewport);
+      if (direct && selected[direct.endpoint.elementId] === true && acceptsNewConnection(direct, 'source')) {
+        port = direct;
+      }
+    }
+  } else {
+    const direct = nearestReconnectPort(content.scene.reconnectPorts, world, radius, content.viewport);
+    if (direct && acceptsNewConnection(direct, 'source')) port = direct;
+  }
+  if (!port) return null;
   const preview = previewCanvasConnection(port, world, null);
   return {
     preview,

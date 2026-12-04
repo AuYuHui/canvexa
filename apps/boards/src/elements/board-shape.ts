@@ -18,17 +18,28 @@ import {
 import {
   BOARD_ELEMENT_TYPES,
   buildSoftShadowDraws,
+  computeVerticalTextOffset,
   createCardinalPorts,
+  isBoardStrokeStyle,
   isBoardTextAlign,
+  isBoardTextVerticalAlign,
   isHexColor,
   isOptionalTextSpans,
   isPositiveDimension,
   isValidCornerRadius,
   isValidDashArray,
+  isValidFontFamily,
   isValidFontSize,
+  isValidFontWeight,
   isValidOpacity,
+  isValidShapeGradient,
   isValidTextString,
+  mergeBaseTextSpans,
+  stripUndefined,
+  type BoardShapeGradient,
+  type BoardStrokeStyle,
   type BoardTextAlign,
+  type BoardTextVerticalAlign,
 } from './shared';
 
 export type BoardShapeCategory = 'basic' | 'flow' | 'arrow' | 'callout';
@@ -40,6 +51,30 @@ export interface BoardShapePreset {
   readonly defaultWidth: number;
   readonly defaultHeight: number;
 }
+
+export interface ShapeFillSwatch {
+  readonly id: string;
+  readonly name: string;
+  readonly fill: string;
+  readonly text: string;
+}
+
+/** 12 crisp circular fill swatches plus 'transparent' (No Fill). */
+export const SHAPE_FILL_SWATCHES: readonly ShapeFillSwatch[] = Object.freeze([
+  { id: 'white', name: 'White', fill: '#FFFFFF', text: '#0F172A' },
+  { id: 'slate', name: 'Light Gray', fill: '#E2E8F0', text: '#0F172A' },
+  { id: 'charcoal', name: 'Charcoal', fill: '#1E293B', text: '#FFFFFF' },
+  { id: 'blue', name: 'Blue', fill: '#007AFF', text: '#FFFFFF' },
+  { id: 'sky', name: 'Sky', fill: '#93C5FD', text: '#0F172A' },
+  { id: 'indigo', name: 'Indigo', fill: '#5856D6', text: '#FFFFFF' },
+  { id: 'purple', name: 'Purple', fill: '#AF52DE', text: '#FFFFFF' },
+  { id: 'pink', name: 'Pink', fill: '#FF2D55', text: '#FFFFFF' },
+  { id: 'red', name: 'Red', fill: '#FF3B30', text: '#FFFFFF' },
+  { id: 'orange', name: 'Orange', fill: '#FF9500', text: '#FFFFFF' },
+  { id: 'yellow', name: 'Yellow', fill: '#FFCC00', text: '#3B2800' },
+  { id: 'green', name: 'Green', fill: '#34C759', text: '#FFFFFF' },
+  { id: 'none', name: 'No Fill', fill: 'transparent', text: '#0F172A' },
+]);
 
 export const SHAPE_PRESETS: readonly BoardShapePreset[] = Object.freeze([
   { kind: 'rect', label: 'Rectangle', category: 'basic', defaultWidth: 180, defaultHeight: 120 },
@@ -67,6 +102,8 @@ export type BoardShapeProps = JsonObject & {
   readonly width: number;
   readonly height: number;
   readonly fill: string;
+  readonly gradientFill?: BoardShapeGradient;
+  readonly strokeStyle?: BoardStrokeStyle;
   readonly strokeColor?: string;
   readonly strokeWidth?: number;
   readonly strokeDash?: readonly number[];
@@ -76,7 +113,13 @@ export type BoardShapeProps = JsonObject & {
   readonly text: string;
   readonly textColor: string;
   readonly fontSize: number;
+  readonly fontFamily?: string;
+  readonly fontWeight?: number;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikethrough?: boolean;
   readonly align: BoardTextAlign;
+  readonly vAlign?: BoardTextVerticalAlign;
   readonly spans?: readonly TextSpan[];
 };
 
@@ -85,6 +128,7 @@ const SHAPE_DEFAULTS: BoardShapeProps = {
   width: 180,
   height: 120,
   fill: '#DBEAFE',
+  strokeStyle: 'solid',
   strokeColor: '#2563EB',
   strokeWidth: 2,
   cornerRadius: 14,
@@ -92,16 +136,10 @@ const SHAPE_DEFAULTS: BoardShapeProps = {
   text: '',
   textColor: '#0F172A',
   fontSize: 16,
+  fontWeight: 500,
   align: 'center',
+  vAlign: 'middle',
 };
-
-function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) out[key] = value;
-  }
-  return out;
-}
 
 export function createShapeProps(kind: BoardShapeKind, overrides?: Partial<BoardShapeProps>): BoardShapeProps {
   const preset = SHAPE_PRESETS.find((item) => item.kind === kind);
@@ -115,12 +153,18 @@ export function createShapeProps(kind: BoardShapeKind, overrides?: Partial<Board
   return { ...base, ...stripUndefined(overrides), kind: overrides.kind ?? kind } as BoardShapeProps;
 }
 
+function isShapeFill(value: unknown): value is string {
+  return value === '' || value === 'transparent' || isHexColor(value);
+}
+
 function isBoardShapeProps(value: JsonValue): value is BoardShapeProps {
   if (!isJsonObject(value)) return false;
   return isBoardShapeKind(value.kind)
     && isPositiveDimension(value.width)
     && isPositiveDimension(value.height)
-    && isHexColor(value.fill)
+    && isShapeFill(value.fill)
+    && (value.gradientFill === undefined || isValidShapeGradient(value.gradientFill))
+    && (value.strokeStyle === undefined || isBoardStrokeStyle(value.strokeStyle))
     && (value.strokeColor === undefined || value.strokeColor === '' || isHexColor(value.strokeColor))
     && (value.strokeWidth === undefined
       || (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth >= 0 && value.strokeWidth <= 64))
@@ -131,8 +175,33 @@ function isBoardShapeProps(value: JsonValue): value is BoardShapeProps {
     && isValidTextString(value.text)
     && isHexColor(value.textColor)
     && isValidFontSize(value.fontSize)
+    && (value.fontFamily === undefined || isValidFontFamily(value.fontFamily))
+    && (value.fontWeight === undefined || isValidFontWeight(value.fontWeight))
+    && (value.italic === undefined || typeof value.italic === 'boolean')
+    && (value.underline === undefined || typeof value.underline === 'boolean')
+    && (value.strikethrough === undefined || typeof value.strikethrough === 'boolean')
     && isBoardTextAlign(value.align)
+    && (value.vAlign === undefined || isBoardTextVerticalAlign(value.vAlign))
     && isOptionalTextSpans(value.spans);
+}
+
+function resolveStrokeDash(
+  strokeStyle: BoardStrokeStyle | undefined,
+  strokeWidth: number,
+  strokeDash: readonly number[] | undefined,
+): readonly number[] | undefined {
+  if (strokeStyle === 'dotted') {
+    return strokeDash && strokeDash.length > 0 ? strokeDash : [Math.max(1, strokeWidth), Math.max(2, strokeWidth * 2)];
+  }
+  if (strokeStyle === 'dashed') {
+    return strokeDash && strokeDash.length > 0
+      ? strokeDash
+      : [Math.max(4, strokeWidth * 3.5), Math.max(3, strokeWidth * 2.2)];
+  }
+  if (strokeStyle === 'solid') {
+    return strokeDash && strokeDash.length > 0 ? strokeDash : undefined;
+  }
+  return strokeDash && strokeDash.length > 0 ? strokeDash : undefined;
 }
 
 export const boardShapeElement = defineElement<BoardShapeProps>({
@@ -168,6 +237,8 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
       width,
       height,
       fill,
+      gradientFill,
+      strokeStyle,
       strokeColor,
       strokeWidth = 0,
       strokeDash,
@@ -177,7 +248,13 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
       text,
       textColor,
       fontSize,
+      fontFamily,
+      fontWeight = 500,
+      italic = false,
+      underline = false,
+      strikethrough = false,
       align,
+      vAlign = 'middle',
       spans,
     } = props;
 
@@ -186,11 +263,15 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
     const contours = buildShapeContours(kind, width, bodyHeight, cornerRadius);
     const draw: DrawInstruction[] = [];
 
-    if (shadow && shadowDrop > 0) {
+    const hasSolidFill = !gradientFill && fill !== '' && fill !== 'transparent';
+    const hasGradientFill = Boolean(gradientFill);
+    const hasStroke = strokeStyle !== 'none' && Boolean(strokeColor && strokeColor.length > 0 && strokeWidth > 0);
+    const resolvedDash = hasStroke ? resolveStrokeDash(strokeStyle, strokeWidth, strokeDash) : undefined;
+
+    if (shadow && shadowDrop > 0 && (hasSolidFill || hasGradientFill)) {
       draw.push(...buildSoftShadowDraws(contours, shadowDrop));
     }
 
-    const hasStroke = Boolean(strokeColor && strokeColor.length > 0 && strokeWidth > 0);
     const stroke: ShapeStroke | undefined = hasStroke && strokeColor
       ? {
         color: strokeColor,
@@ -198,15 +279,23 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
         alignment: 'inside',
         join: 'round',
         cap: 'round',
-        ...(strokeDash && strokeDash.length > 0 ? { dash: strokeDash } : {}),
+        ...(resolvedDash && resolvedDash.length > 0 ? { dash: resolvedDash } : {}),
       }
       : undefined;
+
+    const paintSlot = hasGradientFill && gradientFill
+      ? { gradientFill }
+      : hasSolidFill
+        ? { fill }
+        : stroke
+          ? {}
+          : { fill: '#00000000' };
 
     draw.push({
       kind: 'shape',
       contours,
       fillRule: 'nonzero',
-      fill,
+      ...paintSlot,
       ...(stroke ? { stroke } : {}),
     });
 
@@ -223,9 +312,8 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
     if (text.length > 0) {
       const [boxX, boxY, boxW, boxH] = getShapeTextBox(kind, width, bodyHeight);
       const lineHeight = Math.max(1, Math.round(fontSize * 1.32));
-      const estimatedLines = Math.max(1, text.split('\n').length);
-      const estimatedHeight = Math.min(boxH, estimatedLines * lineHeight);
-      const verticalOffset = Math.max(0, Math.floor((boxH - estimatedHeight) / 2));
+      const verticalOffset = computeVerticalTextOffset(boxH, text, boxW, fontSize, lineHeight, vAlign);
+      const effectiveSpans = mergeBaseTextSpans(text.length, { italic, underline, strikethrough }, spans);
 
       draw.push({
         kind: 'text',
@@ -238,9 +326,10 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
           height: Math.max(1, boxH - verticalOffset),
           align,
           lineHeight,
-          fontWeight: 500,
+          fontWeight,
+          ...(fontFamily ? { fontFamilies: [fontFamily] } : {}),
         },
-        ...(spans && spans.length > 0 ? { spans } : {}),
+        ...(effectiveSpans && effectiveSpans.length > 0 ? { spans: effectiveSpans } : {}),
       });
     }
 

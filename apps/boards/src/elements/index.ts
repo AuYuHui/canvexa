@@ -1,4 +1,14 @@
-export { BOARD_ELEMENT_TYPES, createCardinalPorts, type BoardTextAlign } from './shared';
+export {
+  BOARD_ELEMENT_TYPES,
+  buildPaperCurlShadowDraws,
+  createCardinalPorts,
+  estimateWrappedLineCount,
+  type BoardShapeGradient,
+  type BoardShapeGradientStop,
+  type BoardStrokeStyle,
+  type BoardTextAlign,
+  type BoardTextVerticalAlign,
+} from './shared';
 export {
   BOARD_SHAPE_KINDS,
   buildCylinderRimPath,
@@ -15,15 +25,18 @@ export {
   type StickyNoteProps,
 } from './sticky-note';
 export {
+  SHAPE_FILL_SWATCHES,
   SHAPE_PRESETS,
   boardShapeElement,
   createShapeProps,
   type BoardShapeCategory,
   type BoardShapePreset,
   type BoardShapeProps,
+  type ShapeFillSwatch,
 } from './board-shape';
 export {
   createTextBoxProps,
+  resolveTextBoxHeight,
   textBoxElement,
   type TextBoxProps,
 } from './text-box';

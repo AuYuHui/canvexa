@@ -3,8 +3,8 @@ import {
   connectorPathMidpoint, hitAffineClip, hitAffineRect, hitAffineShape, hitCompositeRegion, hitConnector,
   imageCropHandles, imageCropRect, localPoint, multiplyMatrix2D, pathControlHandles, sameRuntimeHit,
   type CompositeHitRegion, type ConnectorAnchor, type ConnectorDecorations, type ConnectorControlHandle,
-  type ConnectorGroupRoute, type ConnectorRouteBoundary, type ImageCropGesture, type Matrix2D,
-  type PathControlHandle, type Point, type Rect, type StrokePath,
+  type ConnectorGroupRoute, type ConnectorRouteBoundary, type ConnectorRoutePlan, type ImageCropGesture,
+  type Matrix2D, type PathControlHandle, type Point, type Rect, type StrokePath,
 } from '@canvexa/core';
 import { CANVAS_ANIMATED_IMAGE_LIMITS, type AnimatedImageSource } from './animated-image-playback.js';
 import type { ReconnectPreview } from './sdk-reconnect.js';
@@ -166,12 +166,35 @@ export function hitCanvasImageCrop(scene: SdkScene, index: number, pointer: Poin
     ? { grip: [0, 0], start: pointer } : null;
 }
 
+export const SELECTED_PORT_BADGE_OFFSET = 22;
+
+export function selectedPortBadgeCenter(point: Point, normal: Point | undefined, zoom: number): Point {
+  'worklet';
+  if (!normal) return point;
+  const len = Math.hypot(normal[0], normal[1]);
+  if (len <= 1e-6) return point;
+  const offset = SELECTED_PORT_BADGE_OFFSET / Math.max(1e-6, zoom);
+  return [point[0] + (normal[0] / len) * offset, point[1] + (normal[1] / len) * offset];
+}
+
+export function effectiveConnectorControlPlan(
+  connection: Pick<Connection, 'route' | 'routePlan'>,
+): ConnectorRoutePlan | undefined {
+  'worklet';
+  if (connection.routePlan) return connection.routePlan;
+  if (connection.route === 'bezier') return { kind: 'quadratic', controls: [[0.5, 0]] };
+  if (connection.route === 'smoothstep') return { kind: 'polyline', controls: [[0.5, 0]] };
+  return undefined;
+}
+
 export function hitCanvasConnectorControl(node: Node, [x, y]: Point, zoom: number): ConnectorControlHandle | null {
   'worklet';
   if (!node.connection || node.locked || !node.opacity) return null;
-  let closest = 12 / zoom;
+  const routePlan = effectiveConnectorControlPlan(node.connection);
+  if (!routePlan) return null;
+  let closest = 14 / zoom;
   let result: ConnectorControlHandle | null = null;
-  for (const handle of connectorControlHandles(node.connection)) {
+  for (const handle of connectorControlHandles({ ...node.connection, routePlan })) {
     const distance = Math.hypot(handle.world[0] - x, handle.world[1] - y);
     if (distance < closest) {
       closest = distance;

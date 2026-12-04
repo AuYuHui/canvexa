@@ -1,11 +1,23 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SHAPE_PRESETS, type BoardShapeKind } from '../elements';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { ShapeGlyphIcon } from './ui/icons';
 import type { BoardsTheme } from './ui/theme';
 
+export type QuickLineKind = 'line' | 'arrow' | 'connection';
+
 type ShapeCategory = 'all' | 'basic' | 'flow' | 'arrow' | 'callout';
+
+const QUICK_LINES: readonly {
+  readonly id: QuickLineKind;
+  readonly label: string;
+  readonly glyph: string;
+}[] = Object.freeze([
+  { id: 'line', label: 'Line', glyph: '╱' },
+  { id: 'arrow', label: 'Arrow', glyph: '↗' },
+  { id: 'connection', label: 'Connector', glyph: '⤴' },
+]);
 
 const CATEGORIES: readonly { readonly id: ShapeCategory; readonly label: string }[] = Object.freeze([
   { id: 'all', label: 'All' },
@@ -19,10 +31,17 @@ export interface ShapePickerSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly onSelectShape: (kind: BoardShapeKind) => void;
+  readonly onSelectLine?: (kind: QuickLineKind) => void;
   readonly theme: BoardsTheme;
 }
 
-export function ShapePickerSheet({ visible, onClose, onSelectShape, theme }: ShapePickerSheetProps) {
+export function ShapePickerSheet({
+  visible,
+  onClose,
+  onSelectShape,
+  onSelectLine,
+  theme,
+}: ShapePickerSheetProps) {
   const [category, setCategory] = useState<ShapeCategory>('all');
 
   const items = useMemo(
@@ -31,7 +50,39 @@ export function ShapePickerSheet({ visible, onClose, onSelectShape, theme }: Sha
   );
 
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title={`Insert Shape (${items.length})`} maxWidth={440}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Insert Shape" maxWidth={440}>
+      {onSelectLine ? (
+        <View style={styles.linesSection}>
+          <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>LINES & CONNECTORS</Text>
+          <View style={styles.linesRow}>
+            {QUICK_LINES.map((line) => (
+              <AnimatedPillButton
+                key={line.id}
+                theme={theme}
+                onPress={() => {
+                  onSelectLine(line.id);
+                  onClose();
+                }}
+                accessibilityLabel={`Add ${line.label}`}
+                testID={`shape-picker-line-${line.id}`}
+                style={[
+                  styles.lineTile,
+                  {
+                    backgroundColor: theme.surfaceMuted,
+                    borderColor: theme.cardBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.lineGlyph, { color: theme.accent }]}>{line.glyph}</Text>
+                <Text style={[styles.tileLabel, { color: theme.textPrimary }]} numberOfLines={1}>
+                  {line.label}
+                </Text>
+              </AnimatedPillButton>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll} contentContainerStyle={styles.categoryRow}>
         {CATEGORIES.map((item) => {
           const active = category === item.id;
@@ -89,6 +140,32 @@ export function ShapePickerSheet({ visible, onClose, onSelectShape, theme }: Sha
 }
 
 const styles = StyleSheet.create({
+  linesSection: {
+    marginBottom: 12,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+  },
+  linesRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  lineTile: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    gap: 4,
+  },
+  lineGlyph: {
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 26,
+  },
   categoryScroll: {
     flexGrow: 0,
   },
@@ -106,7 +183,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   gridScroll: {
-    maxHeight: 380,
+    maxHeight: 340,
   },
   grid: {
     flexDirection: 'row',

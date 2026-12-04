@@ -101,10 +101,12 @@ export function projectConnector(
   if (decorations.labelBounds && label) {
     const [x, y, w, h] = decorations.labelBounds;
     const { padding, size, foreground, background } = connectorLabelAppearance;
-    draw.push(Object.freeze({ kind: 'rect', rect: decorations.labelBounds, fill: background }));
+    const fill = style.labelBackground ?? background;
+    const textColor = style.labelColor ?? foreground;
+    draw.push(Object.freeze({ kind: 'rect', rect: decorations.labelBounds, fill }));
     draw.push(Object.freeze({
       kind: 'text', at: point([x + padding, y + (h + size) / 2 - 1]),
-      text: label, color: foreground, size, maxWidth: w - padding * 2,
+      text: label, color: textColor, size, maxWidth: w - padding * 2,
     }));
   }
   return {
@@ -309,7 +311,14 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, l
   for (const record of connectors) {
     const { routeControls, ...config } = connectorProps(record.props);
     const definition = connectorRoutes.get(config.route);
-    const routePlan = definition && prepareConnectorRoute(definition, routeControls);
+    const routePlan = definition
+      ? prepareConnectorRoute(definition, routeControls)
+      : routeControls?.length && (config.route === 'bezier' || config.route === 'smoothstep')
+        ? Object.freeze({
+          kind: config.route === 'bezier' ? ('quadratic' as const) : ('polyline' as const),
+          controls: Object.freeze([routeControls[0]]),
+        })
+        : undefined;
     const { source, target } = config;
     const from = resolveEndpoint(source);
     const to = resolveEndpoint(target);

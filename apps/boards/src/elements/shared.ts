@@ -1,6 +1,36 @@
-import type { DrawInstruction, JsonValue, PortDefinition, ShapeContour, TextSpan } from '@canvexa/core';
+import type {
+  DrawInstruction,
+  JsonValue,
+  PortDefinition,
+  ShapeContour,
+  TextSpan,
+  TextSpanStyle,
+} from '@canvexa/core';
 
 export type BoardTextAlign = 'left' | 'center' | 'right';
+export type BoardTextVerticalAlign = 'top' | 'middle' | 'bottom';
+export type BoardStrokeStyle = 'none' | 'solid' | 'dotted' | 'dashed';
+
+export type BoardShapeGradientStop = {
+  readonly offset: number;
+  readonly color: string;
+};
+
+export type BoardShapeGradient =
+  | {
+    readonly kind: 'linear';
+    readonly from: readonly [number, number];
+    readonly to: readonly [number, number];
+    readonly stops: readonly BoardShapeGradientStop[];
+    readonly matrix?: readonly [number, number, number, number, number, number];
+  }
+  | {
+    readonly kind: 'radial';
+    readonly center: readonly [number, number];
+    readonly radius: number;
+    readonly stops: readonly BoardShapeGradientStop[];
+    readonly matrix?: readonly [number, number, number, number, number, number];
+  };
 
 export const BOARD_ELEMENT_TYPES = {
   sticky: 'boards.sticky',
@@ -50,6 +80,18 @@ export function isBoardTextAlign(value: unknown): value is BoardTextAlign {
   return value === 'left' || value === 'center' || value === 'right';
 }
 
+export function isBoardTextVerticalAlign(value: unknown): value is BoardTextVerticalAlign {
+  return value === 'top' || value === 'middle' || value === 'bottom';
+}
+
+export function isBoardStrokeStyle(value: unknown): value is BoardStrokeStyle {
+  return value === 'none' || value === 'solid' || value === 'dotted' || value === 'dashed';
+}
+
+export function isValidFontFamily(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() === value && value.length >= 1 && value.length <= 128;
+}
+
 export function isValidTextString(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 4096;
 }
@@ -66,6 +108,45 @@ export function isValidFontWeight(value: unknown): value is number {
 
 export function isOptionalTextSpans(value: JsonValue | undefined): value is readonly TextSpan[] | undefined {
   return value === undefined || Array.isArray(value);
+}
+
+function isPointTuple(value: unknown): value is readonly [number, number] {
+  return Array.isArray(value)
+    && value.length === 2
+    && typeof value[0] === 'number'
+    && Number.isFinite(value[0])
+    && typeof value[1] === 'number'
+    && Number.isFinite(value[1]);
+}
+
+export function isValidShapeGradient(value: unknown): value is BoardShapeGradient {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  if (!Array.isArray(candidate.stops) || candidate.stops.length < 2 || candidate.stops.length > 16) return false;
+  let prev = -1;
+  for (const stop of candidate.stops) {
+    if (typeof stop !== 'object' || stop === null || Array.isArray(stop)) return false;
+    const entry = stop as Record<string, unknown>;
+    if (
+      typeof entry.offset !== 'number'
+      || !Number.isFinite(entry.offset)
+      || entry.offset < 0
+      || entry.offset > 1
+      || entry.offset <= prev
+      || !isHexColor(entry.color)
+    ) {
+      return false;
+    }
+    prev = entry.offset;
+  }
+  if (candidate.kind === 'linear') {
+    if (!isPointTuple(candidate.from) || !isPointTuple(candidate.to)) return false;
+    return candidate.from[0] !== candidate.to[0] || candidate.from[1] !== candidate.to[1];
+  }
+  if (candidate.kind === 'radial') {
+    return isPointTuple(candidate.center) && isPositiveDimension(candidate.radius);
+  }
+  return false;
 }
 
 /** Four cardinal connection ports placed at the midpoints of the element's bounding box. */
@@ -128,27 +209,159 @@ export function buildSoftShadowDraws(contours: readonly ShapeContour[], dropY: n
   ];
 }
 
-/** Merges base italic slant across the entire text while preserving explicit span styling. */
-export function mergeItalicSpans(textLength: number, spans?: readonly TextSpan[]): readonly TextSpan[] {
-  if (textLength <= 0) return [];
+/**
+ * Subtle arched bottom paper-curl shadow for sticky notes.
+ * Dips slightly deeper at bottom-left and bottom-right corners and tucks gently upward at center,
+ * staying strictly inside [0, 0, width, height] with zero offscreen blur passes.
+ */
+export function buildPaperCurlShadowDraws(width: number, height: number, curlDrop?: number): DrawInstruction[] {
+  const drop = curlDrop ?? Math.min(8, Math.max(0, height * 0.08));
+  if (drop <= 0 || width <= 2 || height <= 2) return [];
+  const cardHeight = Math.max(1, height - drop);
+  const topY = Math.max(0, cardHeight - Math.min(10, cardHeight * 0.14));
+  const outerInset = Math.min(3, width * 0.014);
+  const innerInset = Math.min(6, width * 0.028);
+
+  const outerArch: ShapeContour = {
+    from: [outerInset, topY],
+    closed: true,
+    segments: [
+      { kind: 'line', to: [outerInset, height] },
+      {
+        kind: 'cubic',
+        control1: [width * 0.28, height - drop * 0.62],
+        control2: [width * 0.72, height - drop * 0.62],
+        to: [width - outerInset, height],
+      },
+      { kind: 'line', to: [width - outerInset, topY] },
+    ],
+  };
+
+  const innerCornerY = Math.min(height, cardHeight + drop * 0.68);
+  const innerArch: ShapeContour = {
+    from: [innerInset, topY],
+    closed: true,
+    segments: [
+      { kind: 'line', to: [innerInset, innerCornerY] },
+      {
+        kind: 'cubic',
+        control1: [width * 0.3, Math.max(topY, cardHeight + drop * 0.16)],
+        control2: [width * 0.7, Math.max(topY, cardHeight + drop * 0.16)],
+        to: [width - innerInset, innerCornerY],
+      },
+      { kind: 'line', to: [width - innerInset, topY] },
+    ],
+  };
+
+  const contactTop = Math.min(cardHeight, Math.max(0, drop * 0.22));
+  const contactBottom = Math.min(height, cardHeight + drop * 0.35);
+  const contactContour: ShapeContour = {
+    from: [outerInset, contactTop],
+    closed: true,
+    segments: [
+      { kind: 'line', to: [width - outerInset, contactTop] },
+      { kind: 'line', to: [width - outerInset, contactBottom] },
+      { kind: 'line', to: [outerInset, contactBottom] },
+    ],
+  };
+
+  return [
+    { kind: 'shape', contours: [contactContour], fillRule: 'nonzero', fill: '#0F172A0B' },
+    { kind: 'shape', contours: [outerArch], fillRule: 'nonzero', fill: '#0F172A14' },
+    { kind: 'shape', contours: [innerArch], fillRule: 'nonzero', fill: '#0F172A18' },
+  ];
+}
+
+/** Deterministic wrapped line estimator supporting explicit newlines and CJK/Latin widths. */
+export function estimateWrappedLineCount(text: string, maxWidth: number, fontSize: number): number {
+  if (text.length === 0) return 1;
+  const safeWidth = Math.max(fontSize, maxWidth);
+  const paragraphs = text.split('\n');
+  let totalLines = 0;
+
+  for (const para of paragraphs) {
+    if (para.length === 0) {
+      totalLines += 1;
+      continue;
+    }
+    let lineWidth = 0;
+    let linesInPara = 1;
+    for (let i = 0; i < para.length; i += 1) {
+      const code = para.charCodeAt(i);
+      const charWidth = code >= 0x2E80 ? fontSize * 1.02 : fontSize * 0.56;
+      if (lineWidth + charWidth > safeWidth && lineWidth > 0) {
+        linesInPara += 1;
+        lineWidth = charWidth;
+      } else {
+        lineWidth += charWidth;
+      }
+    }
+    totalLines += linesInPara;
+  }
+
+  return Math.max(1, totalLines);
+}
+
+/** Computes vertical top offset inside a text box for top / middle / bottom alignment. */
+export function computeVerticalTextOffset(
+  boxHeight: number,
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  lineHeight: number,
+  vAlign: BoardTextVerticalAlign,
+): number {
+  if (vAlign === 'top' || boxHeight <= 1) return 0;
+  const lines = estimateWrappedLineCount(text, maxWidth, fontSize);
+  const contentHeight = Math.min(boxHeight, lines * lineHeight);
+  if (vAlign === 'middle') {
+    return Math.max(0, Math.floor((boxHeight - contentHeight) / 2));
+  }
+  return Math.max(0, Math.floor(boxHeight - contentHeight));
+}
+
+/** Merges base italic/underline/strikethrough styles across text while preserving explicit span overrides. */
+export function mergeBaseTextSpans(
+  textLength: number,
+  base: { readonly italic?: boolean; readonly underline?: boolean; readonly strikethrough?: boolean },
+  spans?: readonly TextSpan[],
+): readonly TextSpan[] | undefined {
+  const baseStyle: TextSpanStyle = {
+    ...(base.italic ? { fontSlant: 'italic' as const } : {}),
+    ...(base.underline
+      ? { decoration: 'underline' as const }
+      : base.strikethrough
+        ? { decoration: 'line-through' as const }
+        : {}),
+  };
+  const hasBase = Object.keys(baseStyle).length > 0;
+  if (!hasBase) {
+    return spans && spans.length > 0 ? spans : undefined;
+  }
+  if (textLength <= 0) return undefined;
   if (!spans || spans.length === 0) {
-    return [{ start: 0, end: textLength, style: { fontSlant: 'italic' } }];
+    return [{ start: 0, end: textLength, style: baseStyle }];
   }
   const merged: TextSpan[] = [];
   let cursor = 0;
   for (const span of spans) {
     if (span.start > cursor) {
-      merged.push({ start: cursor, end: span.start, style: { fontSlant: 'italic' } });
+      merged.push({ start: cursor, end: span.start, style: baseStyle });
     }
     merged.push({
       start: span.start,
       end: span.end,
-      style: { fontSlant: 'italic', ...span.style },
+      style: { ...baseStyle, ...span.style },
     });
     cursor = span.end;
   }
   if (cursor < textLength) {
-    merged.push({ start: cursor, end: textLength, style: { fontSlant: 'italic' } });
+    merged.push({ start: cursor, end: textLength, style: baseStyle });
   }
   return merged;
+}
+
+/** @deprecated Prefer mergeBaseTextSpans. Preserved for backwards compatibility. */
+export function mergeItalicSpans(textLength: number, spans?: readonly TextSpan[]): readonly TextSpan[] {
+  return mergeBaseTextSpans(textLength, { italic: true }, spans) ?? [];
 }

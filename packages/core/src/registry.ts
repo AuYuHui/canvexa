@@ -634,15 +634,18 @@ export function endpoint(value: unknown): Endpoint {
 
 type ConnectorProps = JsonObject & { source: Endpoint; target: Endpoint; route: ConnectorRoute };
 
+const CONNECTOR_MARKERS = new Set<string>(['none', 'arrow', 'open-arrow', 'barbed-arrow', 'dot', 'open-dot', 'bar']);
+
 export function connectorProps(props: JsonValue): {
   source: Endpoint; target: Endpoint; route: ConnectorRoute; style: ConnectorStyle; label?: string; routeControls?: readonly Point[];
 } {
   check(isJsonObject(props), 'INVALID_CONNECTION', 'Expected connector props');
   const { route, style, label } = props;
   const custom = isCustomConnectorRouteKey(route);
+  const bendableBuiltin = route === 'bezier' || route === 'smoothstep';
   check(route === 'straight' || route === 'bezier' || route === 'step' || route === 'smoothstep' || route === 'group-boundary' || custom,
     'INVALID_CONNECTION', 'Unsupported connector route');
-  check(props.routeControls === undefined || custom, 'INVALID_ROUTE_CONTROLS', 'Controls require a custom connector route');
+  check(props.routeControls === undefined || custom || bendableBuiltin, 'INVALID_ROUTE_CONTROLS', 'Controls require a custom or bendable connector route');
   const routeControls = props.routeControls === undefined ? undefined : normalizeConnectorControls(props.routeControls);
   check(style === undefined || isJsonObject(style), 'INVALID_CONNECTION', 'Invalid connector style');
   check(label === undefined || (typeof label === 'string' && label.length <= 4096),
@@ -650,6 +653,19 @@ export function connectorProps(props: JsonValue): {
   const arrowheads = style?.arrowheads;
   check(arrowheads === undefined || arrowheads === 'none' || arrowheads === 'source'
     || arrowheads === 'target' || arrowheads === 'both', 'INVALID_CONNECTION', 'Invalid connector arrowheads');
+  const startMarker = style?.startMarker;
+  check(startMarker === undefined || (typeof startMarker === 'string' && CONNECTOR_MARKERS.has(startMarker)),
+    'INVALID_CONNECTION', 'Invalid connector startMarker');
+  const endMarker = style?.endMarker;
+  check(endMarker === undefined || (typeof endMarker === 'string' && CONNECTOR_MARKERS.has(endMarker)),
+    'INVALID_CONNECTION', 'Invalid connector endMarker');
+  let dash: readonly number[] | undefined;
+  if (style?.dash !== undefined) {
+    check(Array.isArray(style.dash) && style.dash.length >= 1 && style.dash.length <= 16
+      && style.dash.every((entry): entry is number => typeof entry === 'number' && Number.isFinite(entry) && entry > 0 && entry <= 1_000_000),
+    'INVALID_CONNECTION', 'Invalid connector dash pattern');
+    dash = Object.freeze([...style.dash]);
+  }
   const cornerRadius = style?.cornerRadius === undefined ? 8 : style.cornerRadius;
   check(typeof cornerRadius === 'number' && Number.isFinite(cornerRadius) && cornerRadius >= 0 && cornerRadius <= 1_000_000,
     'INVALID_CONNECTION', 'Invalid connector corner radius');
@@ -659,6 +675,11 @@ export function connectorProps(props: JsonValue): {
     cornerRadius,
     ...(arrowheads === undefined ? {} : { arrowheads }),
     ...(style?.arrowSize === undefined ? {} : { arrowSize: positive(style.arrowSize, 'connector arrow size') }),
+    ...(dash === undefined ? {} : { dash }),
+    ...(startMarker === undefined ? {} : { startMarker: startMarker as ConnectorStyle['startMarker'] }),
+    ...(endMarker === undefined ? {} : { endMarker: endMarker as ConnectorStyle['endMarker'] }),
+    ...(style?.labelBackground === undefined ? {} : { labelBackground: color(style.labelBackground) }),
+    ...(style?.labelColor === undefined ? {} : { labelColor: color(style.labelColor) }),
   });
   return { source: endpoint(props.source), target: endpoint(props.target), route, style: stroke,
     ...(routeControls ? { routeControls } : {}),

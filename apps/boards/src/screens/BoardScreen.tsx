@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import {
-  CanvasEngine, isJsonObject, screenToWorld,
-  type CameraPose, type ElementRecord, type JsonObject, type SelectionArrangement, type TextSpan,
+  CanvasEngine, screenToWorld,
+  type CameraPose, type ElementRecord, type JsonObject, type SelectionArrangement,
 } from '@canvexa/core';
 import {
-  Background, CanvasMiniMap, CanvasProvider, CanvasView,
+  Background, CanvasAnchoredOverlay, CanvasMiniMap, CanvasProvider, CanvasView,
   useCanvas, useCommand, useHistory, useSelection, useViewport,
   type CanvasFlipAxis, type CanvasReorderOperation, type CanvasRuntimeTool,
 } from '@canvexa/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  BOARD_ELEMENT_TYPES, boardsPlugin, createShapeProps, createStickyProps, createTextBoxProps,
-  STICKY_COLORS, type BoardShapeKind,
+  BOARD_ELEMENT_TYPES, boardsPlugin, type BoardShapeKind,
 } from '../elements';
 import {
   createBoardAutosave,
   type BoardBackgroundPreset, type BoardGridVariant, type BoardMeta, type BoardRepository,
   type BoardScene,
 } from '../storage';
+import {
+  buildDefaultConnectorStyle, buildShapeInsertProps, buildStickyInsertProps,
+  buildTextBoxInsertProps, buildTextEditorDraft, buildTextSaveProps, computeSelectionWorldBounds,
+  nextFrontOrder, resolveFacingEndpoints,
+} from '../components/BoardHelpers';
 import { ContextActionBar } from '../components/ContextActionBar';
 import { CreationPill } from '../components/CreationPill';
 import { DrawToolbar, resolveCanvasPenStyle, type DrawState } from '../components/DrawToolbar';
@@ -28,33 +32,13 @@ import {
 import { InsertMediaSheet } from '../components/InsertMediaSheet';
 import { MediaPreviewModal } from '../components/MediaPreviewModal';
 import { ScenesNavigator } from '../components/ScenesNavigator';
-import { ShapePickerSheet } from '../components/ShapePickerSheet';
+import { ShapePickerSheet, type QuickLineKind } from '../components/ShapePickerSheet';
+import { type CopiedElementStyle, type StyleSourceKind } from '../components/StyleClipboard';
 import { TextEditorModal, type TextEditorDraft, type TextEditorResult } from '../components/TextEditorModal';
 import { TopChrome } from '../components/TopChrome';
 import { AnimatedPillButton, FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
 import { ConnectIcon, DotsGridIcon } from '../components/ui/icons';
 import { CANVAS_PRESETS, getBoardTheme, glassPillStyle, useBoardLayout } from '../components/ui/theme';
-
-function nextFrontOrder(engine: CanvasEngine): string {
-  let maxOrder: string | null = null;
-  for (const el of Object.values(engine.document.elements)) {
-    if (el.parentId !== null) continue;
-    if (maxOrder === null || el.order > maxOrder) {
-      maxOrder = el.order;
-    }
-  }
-  if (maxOrder === null || 'z0000010' > maxOrder) {
-    return 'z0000010';
-  }
-  const match = /^z(\d{7})$/.exec(maxOrder);
-  if (match) {
-    const nextNum = Number(match[1]) + 10;
-    if (nextNum <= 9_999_999) {
-      return `z${String(nextNum).padStart(7, '0')}`;
-    }
-  }
-  return maxOrder.length < 95 ? `${maxOrder}1` : 'z9999999z';
-}
 
 export interface BoardScreenProps {
   readonly board: BoardMeta;
@@ -208,6 +192,12 @@ function BoardWorkspace({
     useCallback(() => runtime.getTool(), [runtime]),
   );
 
+  const editingSnap = useSyncExternalStore(
+    useCallback((listener: () => void) => runtime.subscribeEditing(listener), [runtime]),
+    useCallback(() => runtime.getEditing(), [runtime]),
+    useCallback(() => runtime.getEditing(), [runtime]),
+  );
+
   const [isInteracting, setIsInteracting] = useState(false);
   const [miniMapVisible, setMiniMapVisible] = useState(false);
   const [showConnectors, setShowConnectors] = useState(false);
@@ -218,6 +208,9 @@ function BoardWorkspace({
   const [previewRecord, setPreviewRecord] = useState<ElementRecord | null>(null);
   const [cropElementId, setCropElementId] = useState<string | null>(null);
   const [presentingIndex, setPresentingIndex] = useState<number | null>(null);
+  const [copiedStyle, setCopiedStyle] = useState<CopiedElementStyle | null>(null);
+  const [insertStyles, setInsertStyles] = useState<Partial<Record<StyleSourceKind, CopiedElementStyle>>>({});
+  const [constrainProportions, setConstrainProportions] = useState(false);
   const [drawState, setDrawState] = useState<DrawState>({
     brush: 'pen',
     color: '#1E293B',
@@ -227,7 +220,6 @@ function BoardWorkspace({
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const insertOffsetRef = useRef(0);
-  const stickyColorIndexRef = useRef(0);
 
   const showToast = useCallback((message: string, allowUndo = false) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -252,6 +244,9 @@ function BoardWorkspace({
     : null;
   const penStyle = useMemo(() => resolveCanvasPenStyle(drawState), [drawState]);
   const zoomPercent = Math.max(10, Math.round(viewport.camera.zoom * 100));
+  const selectionBounds = selection.hasSelection
+    ? computeSelectionWorldBounds(engine, selection.ids)
+    : null;
 
   const nextInsertionPoint = useCallback((width: number, height: number): readonly [number, number] => {
     const centerScreen: readonly [number, number] = [viewport.viewport[0] / 2, viewport.viewport[1] / 2];
@@ -262,12 +257,7 @@ function BoardWorkspace({
   }, [viewport.camera, viewport.viewport]);
 
   const handleAddSticky = useCallback(() => {
-    const idx = stickyColorIndexRef.current;
-    stickyColorIndexRef.current += 1;
-    const palette = idx === 0
-      ? { fill: '#FFE46B', text: '#3B2800' }
-      : STICKY_COLORS[(idx - 1) % STICKY_COLORS.length];
-    const props = createStickyProps({ fill: palette.fill, textColor: palette.text, text: 'New idea' });
+    const props = buildStickyInsertProps(insertStyles.sticky);
     const [x, y] = nextInsertionPoint(props.width, props.height);
     const order = nextFrontOrder(engine);
     let createdId = '';
@@ -279,10 +269,10 @@ function BoardWorkspace({
       select([createdId]);
       showToast('Added sticky note', true);
     }
-  }, [engine, nextInsertionPoint, select, setTool, showToast]);
+  }, [engine, insertStyles.sticky, nextInsertionPoint, select, setTool, showToast]);
 
   const handleAddShape = useCallback((kind: BoardShapeKind) => {
-    const props = createShapeProps(kind);
+    const props = buildShapeInsertProps(kind, insertStyles.shape);
     const [x, y] = nextInsertionPoint(props.width, props.height);
     const order = nextFrontOrder(engine);
     let createdId = '';
@@ -294,13 +284,66 @@ function BoardWorkspace({
       select([createdId]);
       showToast('Added shape', true);
     }
-  }, [engine, nextInsertionPoint, select, setTool, showToast]);
+  }, [engine, insertStyles.shape, nextInsertionPoint, select, setTool, showToast]);
+
+  const handleAddLine = useCallback((kind: QuickLineKind) => {
+    const [x, y] = nextInsertionPoint(180, 72);
+    const order = nextFrontOrder(engine);
+    const route = kind === 'connection' ? 'bezier' : 'straight';
+    const saved = insertStyles.connector;
+    const style = saved?.connectorStyle
+      ? { ...buildDefaultConnectorStyle(preset.isDark, kind), ...saved.connectorStyle }
+      : buildDefaultConnectorStyle(preset.isDark, kind);
+    let createdId = '';
+    engine.transaction(`Add ${kind}`, (tx) => {
+      createdId = tx.create('connector', {
+        order,
+        props: {
+          source: { point: [x, y + 60] },
+          target: { point: [x + 180, y] },
+          route: saved?.connectorRoute ?? route,
+          style,
+        } as JsonObject,
+      });
+    });
+    if (createdId) {
+      setTool('select');
+      select([createdId]);
+      showToast(kind === 'line' ? 'Added line' : kind === 'arrow' ? 'Added arrow' : 'Added connector', true);
+    }
+  }, [engine, insertStyles.connector, nextInsertionPoint, preset.isDark, select, setTool, showToast]);
+
+  const handleConnectSelection = useCallback(() => {
+    if (selection.ids.length < 2) return;
+    const [sourceId, targetId] = selection.ids;
+    if (!sourceId || !targetId) return;
+    const [source, target] = resolveFacingEndpoints(engine, sourceId, targetId);
+    const order = nextFrontOrder(engine);
+    const saved = insertStyles.connector;
+    const style = saved?.connectorStyle
+      ? { ...buildDefaultConnectorStyle(preset.isDark, 'connection'), ...saved.connectorStyle }
+      : buildDefaultConnectorStyle(preset.isDark, 'connection');
+    let createdId = '';
+    engine.transaction('Add connection line', (tx) => {
+      createdId = tx.create('connector', {
+        order,
+        props: {
+          source,
+          target,
+          route: saved?.connectorRoute ?? 'bezier',
+          style,
+        } as JsonObject,
+      });
+    });
+    if (createdId) {
+      setTool('select');
+      select([createdId]);
+      showToast('Connected elements', true);
+    }
+  }, [engine, insertStyles.connector, preset.isDark, select, selection.ids, setTool, showToast]);
 
   const handleAddTextBox = useCallback(() => {
-    const props = createTextBoxProps({
-      text: 'Text block',
-      textColor: preset.isDark ? '#F8FAFC' : '#0F172A',
-    });
+    const props = buildTextBoxInsertProps(preset.isDark, insertStyles.textbox);
     const [x, y] = nextInsertionPoint(props.width, props.height);
     const order = nextFrontOrder(engine);
     let createdId = '';
@@ -312,7 +355,7 @@ function BoardWorkspace({
       select([createdId]);
       showToast('Added text box', true);
     }
-  }, [engine, nextInsertionPoint, preset.isDark, select, setTool, showToast]);
+  }, [engine, insertStyles.textbox, nextInsertionPoint, preset.isDark, select, setTool, showToast]);
 
   const handleToggleDraw = useCallback(() => {
     if (isDrawMode) {
@@ -357,31 +400,16 @@ function BoardWorkspace({
   }, [marqueeActive, setTool, showToast]);
 
   const handleOpenTextEditor = useCallback((record: ElementRecord) => {
-    const props = isJsonObject(record.props) ? record.props : {};
-    if (record.type === 'connector') {
-      setTextDraft({
-        elementId: record.id,
-        title: 'Connector Label',
-        text: typeof props.label === 'string' ? props.label : '',
-        showTypography: false,
-      });
-      return;
-    }
-    const rawAlign = props.align;
-    const align = rawAlign === 'center' || rawAlign === 'right' ? rawAlign : 'left';
-    setTextDraft({
-      elementId: record.id,
-      title: record.type === BOARD_ELEMENT_TYPES.sticky ? 'Edit Sticky Note' : 'Edit Text',
-      text: typeof props.text === 'string' ? props.text : '',
-      spans: Array.isArray(props.spans) ? (props.spans as unknown as readonly TextSpan[]) : undefined,
-      fontSize: typeof props.fontSize === 'number' ? props.fontSize : 16,
-      align,
-      showTypography: true,
-    });
+    setTextDraft(buildTextEditorDraft(record));
   }, []);
 
   const handleTextEditFallback = useCallback((elementId: string) => {
     const record = engine.document.elements[elementId];
+    if (record) handleOpenTextEditor(record);
+  }, [engine, handleOpenTextEditor]);
+
+  const handleConnectorDoubleTap = useCallback((connectorId: string) => {
+    const record = engine.document.elements[connectorId];
     if (record) handleOpenTextEditor(record);
   }, [engine, handleOpenTextEditor]);
 
@@ -402,26 +430,10 @@ function BoardWorkspace({
   const handleSaveTextEditor = useCallback((elementId: string, result: TextEditorResult) => {
     const record = engine.document.elements[elementId];
     if (!record) return;
-    const current = isJsonObject(record.props) ? record.props : {};
     engine.transaction('Edit text', (tx) => {
-      if (record.type === 'connector') {
-        tx.setProps(elementId, { ...current, label: result.text } as JsonObject);
-        return;
-      }
-      const next: Record<string, unknown> = {
-        ...current,
-        text: result.text,
-        ...(result.fontSize !== undefined ? { fontSize: result.fontSize } : {}),
-        ...(result.align !== undefined ? { align: result.align } : {}),
-      };
-      if (result.spans && result.spans.length > 0) {
-        next.spans = result.spans;
-      } else {
-        delete next.spans;
-      }
-      tx.setProps(elementId, next as JsonObject);
+      tx.setProps(elementId, buildTextSaveProps(record, result, preset.isDark));
     });
-  }, [engine]);
+  }, [engine, preset.isDark]);
 
   const handleAddScene = useCallback(() => {
     const nextScene: BoardScene = {
@@ -493,6 +505,7 @@ function BoardWorkspace({
 
   const topPadding = Math.max(12, insets.top + 8);
   const bottomPadding = Math.max(14, insets.bottom + 10);
+  const portsVisible = showConnectors || activeTool === 'connect';
 
   return (
     <View style={[styles.root, { backgroundColor: preset.canvasBg }]}>
@@ -502,7 +515,10 @@ function BoardWorkspace({
         enableInPlaceEditing
         allowMultilineInPlace
         onTextEditFallback={handleTextEditFallback}
-        showPorts={showConnectors || activeTool === 'connect' ? 'selected' : 'connect-only'}
+        onConnectorDoubleTap={handleConnectorDoubleTap}
+        selectionStyle="freeform"
+        showRotationHandle={false}
+        showPorts={portsVisible ? 'selected' : 'connect-only'}
         enableSnap={board.snapEnabled}
         enableInertia
         animateCamera
@@ -518,8 +534,8 @@ function BoardWorkspace({
           variant={board.gridVariant}
           color={preset.gridColor}
           majorColor={preset.gridMajorColor}
-          gap={28}
-          dotRadius={1.4}
+          gap={24}
+          dotRadius={1.05}
         />
       </CanvasView>
 
@@ -565,25 +581,40 @@ function BoardWorkspace({
         ) : null}
       </View>
 
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.contextAnchor,
-          { top: topPadding + (layout.isRegular ? 56 : 54) },
-        ]}
+      <CanvasAnchoredOverlay
+        bounds={selectionBounds}
+        visible={!isInteracting && !isDrawMode && selection.hasSelection && !editingSnap.active}
+        clearanceTop={portsVisible ? 48 : 16}
+        topSafeInset={topPadding + 52}
+        testID="boards-context-overlay"
       >
         <ContextActionBar
-          visible={!isInteracting && !isDrawMode && selection.hasSelection}
+          visible={!isInteracting && !isDrawMode && selection.hasSelection && !editingSnap.active}
           theme={theme}
           engine={engine}
           selectedIds={selection.ids}
           croppingElementId={activeCropId}
+          copiedStyle={copiedStyle}
+          constrainProportions={constrainProportions}
+          onCopyStyle={(style) => {
+            setCopiedStyle(style);
+            showToast('Style copied');
+          }}
+          onSaveInsertStyle={(style) => {
+            setInsertStyles((prev) => ({ ...prev, [style.sourceType]: style }));
+            showToast(`Saved default ${style.sourceType} style`);
+          }}
+          onToggleConstrainProportions={(next) => {
+            setConstrainProportions(next);
+            showToast(next ? 'Proportions constrained' : 'Free proportions');
+          }}
           onToggleCrop={(id) => {
             setCropElementId(id);
             if (id) showToast('Drag crop handles to frame image');
           }}
           onOpenMedia={(record) => setPreviewRecord(record)}
           onEditText={handleOpenTextEditor}
+          onAddConnectionLine={handleConnectSelection}
           onArrange={(operation: SelectionArrangement) => { dispatch({ kind: 'arrange', operation }); }}
           onReorder={(operation: CanvasReorderOperation) => { dispatch({ kind: 'reorder', operation }); }}
           onFlip={(axis: CanvasFlipAxis) => { dispatch({ kind: 'flip', axis }); }}
@@ -592,13 +623,14 @@ function BoardWorkspace({
           onToggleLock={(locked) => { dispatch({ kind: 'lock', locked }); showToast(locked ? 'Locked' : 'Unlocked'); }}
           onDuplicate={() => { dispatch({ kind: 'duplicate' }); showToast('Duplicated', true); }}
           onDelete={() => { dispatch({ kind: 'delete' }); showToast('Deleted', true); }}
+          onStatusMessage={(msg) => showToast(msg)}
         />
-      </View>
+      </CanvasAnchoredOverlay>
 
       <UndoToast
         message={toast?.message ?? null}
         theme={theme}
-        topOffset={topPadding + (selection.hasSelection && !isDrawMode ? 108 : 56)}
+        topOffset={topPadding + 56}
         onUndo={toast?.allowUndo && history.canUndo ? () => { history.undo(); setToast(null); } : undefined}
       />
 
@@ -667,6 +699,9 @@ function BoardWorkspace({
           onZoomReset={() => {
             viewport.setCamera({ ...viewport.camera, zoom: 1 }, { immediate: true });
           }}
+          onSetZoom={(zoom) => {
+            viewport.setCamera({ ...viewport.camera, zoom }, { immediate: true });
+          }}
           onFitAll={() => { viewport.fitAll(48); }}
           onFitSelection={() => { viewport.fitSelection(48); }}
         />
@@ -733,6 +768,7 @@ function BoardWorkspace({
         visible={shapePickerOpen}
         onClose={() => setShapePickerOpen(false)}
         onSelectShape={handleAddShape}
+        onSelectLine={handleAddLine}
         theme={theme}
       />
 
@@ -813,13 +849,6 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     alignItems: 'center',
-  },
-  contextAnchor: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    alignItems: 'center',
-    zIndex: 18,
   },
   bottomCenter: {
     position: 'absolute',
