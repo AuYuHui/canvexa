@@ -4,7 +4,7 @@ import type { CanvasEngine } from '@canvexa/core';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  BOARD_ELEMENT_TYPES, createFileCardProps, createLinkCardProps,
+  BOARD_ELEMENT_TYPES, createFileCardProps, createLinkCardProps, createPhotoRectProps,
 } from '../elements';
 import { fetchLinkMetadata, importLocalMediaAsset } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
@@ -65,11 +65,11 @@ export function InsertMediaSheet({
     let createdId = '';
     engine.transaction('Insert photo', (tx) => {
       tx.putAsset(asset);
-      createdId = tx.create('image', {
+      createdId = tx.create('rect', {
         x,
         y,
         order,
-        props: { width, height, assetId: asset.id, fit: 'cover' },
+        props: createPhotoRectProps(asset.id, { width, height, fit: 'cover' }),
       });
     });
     if (createdId) {

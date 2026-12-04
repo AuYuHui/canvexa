@@ -7,9 +7,14 @@ import {
 } from '@canvexa/core';
 import type { CanvasFlipAxis, CanvasReorderOperation } from '@canvexa/react-native';
 import {
-  BOARD_ELEMENT_TYPES,
-  type BoardShapeGradient, type BoardStrokeStyle, type BoardTextAlign, type BoardTextVerticalAlign,
+  applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, changeShapeKindProps,
+  getPhotoStyle, getSharedSelectionStyle, isBoardShapeKind, isPhotoElement,
+  type BatchStylePatch, type BoardShapeGradient, type BoardShapeKind, type BoardStrokeStyle,
+  type BoardTextAlign, type BoardTextVerticalAlign, type PhotoStylePatch,
 } from '../elements';
+import {
+  BatchColorPopover, BatchTextPopover, ChangeShapePopover, ImageStylePopover,
+} from './BatchAndMediaPopovers';
 import {
   ArrangePopover, ConnectorEndsPopover, ConnectorStrokePopover, ConnectorStylePopover,
   type BoardConnectorMarker,
@@ -40,6 +45,8 @@ export interface ContextActionBarProps {
   readonly onSaveInsertStyle: (style: CopiedElementStyle) => void;
   readonly onToggleConstrainProportions: (constrain: boolean) => void;
   readonly onToggleCrop?: (elementId: string | null) => void;
+  readonly onReplaceImage?: (record: ElementRecord) => void;
+  readonly onSelectIds?: (ids: readonly string[]) => void;
   readonly onOpenMedia?: (record: ElementRecord) => void;
   readonly onEditText: (record: ElementRecord) => void;
   readonly onAddConnectionLine?: () => void;
@@ -64,13 +71,8 @@ function resolveConnectorMarker(
   side: 'start' | 'end',
 ): BoardConnectorMarker {
   if (
-    explicit === 'none'
-    || explicit === 'arrow'
-    || explicit === 'open-arrow'
-    || explicit === 'barbed-arrow'
-    || explicit === 'dot'
-    || explicit === 'open-dot'
-    || explicit === 'bar'
+    explicit === 'none' || explicit === 'arrow' || explicit === 'open-arrow'
+    || explicit === 'barbed-arrow' || explicit === 'dot' || explicit === 'open-dot' || explicit === 'bar'
   ) {
     return explicit;
   }
@@ -82,25 +84,21 @@ function resolveConnectorMarker(
 
 function resolveShapeStrokeStyle(props: JsonObject): BoardStrokeStyle {
   if (
-    props.strokeStyle === 'none'
-    || props.strokeStyle === 'solid'
-    || props.strokeStyle === 'dotted'
-    || props.strokeStyle === 'dashed'
+    props.strokeStyle === 'none' || props.strokeStyle === 'solid'
+    || props.strokeStyle === 'dotted' || props.strokeStyle === 'dashed'
   ) {
     return props.strokeStyle;
   }
   if (typeof props.strokeWidth === 'number' && props.strokeWidth <= 0) return 'none';
   if (Array.isArray(props.strokeDash) && props.strokeDash.length > 0) {
-    const first = typeof props.strokeDash[0] === 'number' ? props.strokeDash[0] : 8;
-    return first <= 3 ? 'dotted' : 'dashed';
+    return (typeof props.strokeDash[0] === 'number' ? props.strokeDash[0] : 8) <= 3 ? 'dotted' : 'dashed';
   }
   return 'solid';
 }
 
 function resolveConnectorDashMode(styleObj: JsonObject): 'solid' | 'dotted' | 'dashed' {
   if (!Array.isArray(styleObj.dash) || styleObj.dash.length === 0) return 'solid';
-  const first = typeof styleObj.dash[0] === 'number' ? styleObj.dash[0] : 8;
-  return first <= 3 ? 'dotted' : 'dashed';
+  return (typeof styleObj.dash[0] === 'number' ? styleObj.dash[0] : 8) <= 3 ? 'dotted' : 'dashed';
 }
 
 function markerSymbol(marker: BoardConnectorMarker): string {
@@ -127,6 +125,8 @@ export function ContextActionBar({
   onSaveInsertStyle,
   onToggleConstrainProportions,
   onToggleCrop,
+  onReplaceImage,
+  onSelectIds,
   onOpenMedia,
   onEditText,
   onAddConnectionLine,
@@ -149,25 +149,59 @@ export function ContextActionBar({
   const setPopover = (kind: FormatPopoverKind) => setPopoverState({ key: selectionKey, kind });
 
   const count = selectedIds.length;
-  const primary = count === 1 ? engine.document.elements[selectedIds[0]] : undefined;
+  const selectedRecords: ElementRecord[] = [];
+  for (const id of selectedIds) {
+    const rec = engine.document.elements[id];
+    if (rec) selectedRecords.push(rec);
+  }
+  const primary = count === 1 ? selectedRecords[0] : undefined;
   const props = readProps(primary);
-  const anyLocked = selectedIds.some((id) => engine.document.elements[id]?.locked === true);
+  const shared = getSharedSelectionStyle(selectedRecords);
+  const anyLocked = selectedRecords.some((rec) => rec.locked === true);
 
-  const patchSingleProps = (
-    label: string,
-    patch: Record<string, unknown>,
-    removeKeys?: readonly string[],
-  ) => {
+  const patchSingleProps = (label: string, patch: Record<string, unknown>, removeKeys?: readonly string[]) => {
     if (!primary) return;
     const next: Record<string, unknown> = { ...readProps(primary), ...patch };
     if (removeKeys) {
-      for (const key of removeKeys) {
-        delete next[key];
-      }
+      for (const key of removeKeys) delete next[key];
     }
     engine.transaction(label, (tx) => {
       tx.setProps(primary.id, next as JsonObject);
     });
+  };
+
+  const applyBatchPatch = (label: string, patch: BatchStylePatch) => {
+    if (selectedRecords.length === 0) return;
+    engine.transaction(label, (tx) => {
+      for (const rec of selectedRecords) {
+        const nextProps = applyBatchStylePatch(rec, patch);
+        if (nextProps) tx.setProps(rec.id, nextProps);
+      }
+    });
+  };
+
+  const applyPhotoPatch = (label: string, patch: PhotoStylePatch) => {
+    if (!primary || !isPhotoElement(primary)) return;
+    const result = applyPhotoStylePatch(primary, patch);
+    if (!result) return;
+    if (!result.convertedToRect) {
+      engine.transaction(label, (tx) => {
+        tx.setProps(primary.id, result.props);
+      });
+      return;
+    }
+    let nextId = '';
+    engine.transaction(label, (tx) => {
+      nextId = tx.create(result.type, {
+        transform: primary.transform,
+        order: primary.order,
+        parentId: primary.parentId,
+        locked: primary.locked,
+        props: result.props,
+      });
+      tx.remove(primary.id);
+    });
+    if (nextId) onSelectIds?.([nextId]);
   };
 
   const patchConnectorStyle = (
@@ -181,9 +215,7 @@ export function ContextActionBar({
     const curStyle = isJsonObject(current.style) ? current.style : {};
     const nextStyle: Record<string, unknown> = { ...curStyle, ...stylePatch };
     if (removeStyleKeys) {
-      for (const key of removeStyleKeys) {
-        delete nextStyle[key];
-      }
+      for (const key of removeStyleKeys) delete nextStyle[key];
     }
     engine.transaction(label, (tx) => {
       tx.setProps(primary.id, { ...current, ...(topPatch ?? {}), style: nextStyle } as JsonObject);
@@ -193,77 +225,63 @@ export function ContextActionBar({
   const handleToggleList = (mode: 'bullet' | 'number') => {
     if (!primary) return;
     const text = typeof props.text === 'string' ? props.text : '';
-    const updated = toggleListPrefix(text, mode);
-    patchSingleProps('Toggle list', { text: updated });
+    patchSingleProps('Toggle list', { text: toggleListPrefix(text, mode) });
   };
 
   const handleCopyStyle = () => {
     const extracted = extractElementStyle(primary);
-    if (!extracted) return;
-    onCopyStyle(extracted);
+    if (extracted) onCopyStyle(extracted);
   };
 
   const handleSaveInsertStyle = () => {
     const extracted = extractElementStyle(primary);
-    if (!extracted) return;
-    onSaveInsertStyle(extracted);
+    if (extracted) onSaveInsertStyle(extracted);
   };
 
   const handlePasteStyle = () => {
-    if (!copiedStyle || selectedIds.length === 0) return;
+    if (!copiedStyle || selectedRecords.length === 0) return;
     let applied = 0;
     engine.transaction('Paste style', (tx) => {
-      for (const id of selectedIds) {
-        const rec = engine.document.elements[id];
-        if (!rec) continue;
+      for (const rec of selectedRecords) {
         const nextProps = buildStylePatchForRecord(rec, copiedStyle);
         if (nextProps) {
-          tx.setProps(id, nextProps as JsonObject);
+          tx.setProps(rec.id, nextProps as JsonObject);
           applied += 1;
         }
       }
     });
-    if (applied > 0) {
-      onStatusMessage?.(applied === 1 ? 'Style pasted' : `Style pasted to ${applied} items`);
-    } else {
-      onStatusMessage?.('Style not compatible with selection');
-    }
+    onStatusMessage?.(
+      applied > 0
+        ? (applied === 1 ? 'Style pasted' : `Style pasted to ${applied} items`)
+        : 'Style not compatible with selection',
+    );
   };
 
   const handleResetCrop = () => {
-    if (!primary || primary.type !== 'image') return;
-    const current = readProps(primary);
-    if (current.crop === undefined) {
+    if (!primary || !isPhotoElement(primary)) return;
+    const info = getPhotoStyle(primary);
+    if (!info?.crop) {
       onStatusMessage?.('Image has no active crop');
       return;
     }
-    const next: Record<string, unknown> = { ...current };
-    delete next.crop;
-    engine.transaction('Reset image crop', (tx) => {
-      tx.setProps(primary.id, next as JsonObject);
-    });
+    applyPhotoPatch('Reset image crop', { crop: null });
     onToggleCrop?.(null);
     onStatusMessage?.('Crop reset');
-  };
-
-  const handleToggleShadow = (nextShadow: boolean) => {
-    if (!primary) return;
-    if (primary.type === BOARD_ELEMENT_TYPES.sticky || primary.type === BOARD_ELEMENT_TYPES.shape) {
-      patchSingleProps('Toggle shadow', { shadow: nextShadow });
-    }
   };
 
   const isSticky = primary?.type === BOARD_ELEMENT_TYPES.sticky;
   const isShape = primary?.type === BOARD_ELEMENT_TYPES.shape;
   const isTextBox = primary?.type === BOARD_ELEMENT_TYPES.textbox;
   const isConnector = primary?.type === 'connector';
-  const isImage = primary?.type === 'image';
+  const isPhoto = isPhotoElement(primary);
+  const isPen = primary?.type === 'pen';
   const isGroup = primary?.type === 'group';
   const isMedia = primary?.type === BOARD_ELEMENT_TYPES.linkCard
     || primary?.type === BOARD_ELEMENT_TYPES.fileCard
     || primary?.type === 'video'
     || primary?.type === 'audio';
 
+  const photoStyle = isPhoto ? getPhotoStyle(primary) : null;
   const currentFill = typeof props.fill === 'string' ? props.fill : '#FCE272';
   const hasGradient = isJsonObject(props.gradientFill);
   const currentOpacity = typeof props.opacity === 'number' ? props.opacity : 1;
@@ -271,7 +289,7 @@ export function ContextActionBar({
   const shapeStrokeWidth = typeof props.strokeWidth === 'number' ? props.strokeWidth : 2;
   const shapeStrokeColor = typeof props.strokeColor === 'string' && props.strokeColor ? props.strokeColor : '#007AFF';
   const shapeCornerRadius = typeof props.cornerRadius === 'number' ? props.cornerRadius : 14;
-  const shapeKind = typeof props.kind === 'string' ? props.kind : 'rounded-rect';
+  const shapeKind: BoardShapeKind = isBoardShapeKind(props.kind) ? props.kind : 'rounded-rect';
   const showCornerRadius = shapeKind === 'rect' || shapeKind === 'rounded-rect';
   const shapeWidth = typeof props.width === 'number' ? props.width : 180;
   const shapeHeight = typeof props.height === 'number' ? props.height : 120;
@@ -289,9 +307,7 @@ export function ContextActionBar({
   const textColor = typeof props.textColor === 'string' ? props.textColor : '#0F172A';
 
   const connectorRoute: BuiltinConnectorRoute =
-    props.route === 'straight' || props.route === 'smoothstep' || props.route === 'bezier'
-      ? props.route
-      : 'bezier';
+    props.route === 'straight' || props.route === 'smoothstep' || props.route === 'bezier' ? props.route : 'bezier';
   const connectorStyleObj = isJsonObject(props.style) ? props.style : {};
   const connectorColor = typeof connectorStyleObj.color === 'string' ? connectorStyleObj.color : '#334155';
   const connectorWidth = typeof connectorStyleObj.width === 'number' ? connectorStyleObj.width : 3;
@@ -299,9 +315,16 @@ export function ContextActionBar({
   const startMarker = resolveConnectorMarker(connectorStyleObj.startMarker, connectorStyleObj.arrowheads, 'start');
   const endMarker = resolveConnectorMarker(connectorStyleObj.endMarker, connectorStyleObj.arrowheads, 'end');
 
-  const shadowEnabled = isSticky ? props.shadow !== false : props.shadow === true;
+  const penStrokeObj = isJsonObject(props.stroke) ? props.stroke : {};
+  const penColor = typeof penStrokeObj.color === 'string' ? penStrokeObj.color : '#1E293B';
+
+  const shadowEnabled = isPhoto
+    ? Boolean(photoStyle?.shadow)
+    : isSticky
+      ? props.shadow !== false
+      : props.shadow === true;
   const canCopyStyle = Boolean(primary && (isSticky || isShape || isTextBox || isConnector));
-  const showShadowToggle = Boolean(isSticky || isShape);
+  const showShadowToggle = Boolean(isSticky || isShape || isPhoto);
   const editActionLabel = isConnector
     ? 'Edit Connector Label'
     : (isSticky || isShape || isTextBox)
@@ -310,40 +333,64 @@ export function ContextActionBar({
 
   if (!visible || count === 0) return null;
 
+  const batchColorMode: 'fill' | 'sticky' | 'ink' = shared.allPen || isPen
+    ? 'ink'
+    : shared.allStickies
+      ? 'sticky'
+      : 'fill';
+  const batchSwatchColor = shared.allPen
+    ? (shared.commonStrokeColor ?? '#1E293B')
+    : (shared.commonFill ?? (shared.allStickies ? '#FCE272' : '#007AFF'));
+
   const renderLeadingControls = () => {
     if (count >= 2) {
       return (
-        <AnimatedPillButton
-          onPress={() => setPopover('arrange')}
-          accessibilityLabel="Arrange selection"
-          testID="context-arrange-trigger"
-          style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}
-        >
-          <Text style={[styles.chipLabel, { color: theme.accent }]}>Arrange ({count})</Text>
-          <ChevronIcon direction="down" size={11} color={theme.accent} />
-        </AnimatedPillButton>
+        <>
+          <AnimatedPillButton
+            onPress={() => setPopover('arrange')}
+            accessibilityLabel="Arrange selection"
+            testID="context-arrange-trigger"
+            style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}
+          >
+            <Text style={[styles.chipLabel, { color: theme.accent }]}>Arrange ({count})</Text>
+            <ChevronIcon direction="down" size={11} color={theme.accent} />
+          </AnimatedPillButton>
+
+          {shared.hasFill || shared.allPen ? (
+            <AnimatedPillButton
+              onPress={() => setPopover('batch-color')}
+              accessibilityLabel="Batch color"
+              testID="context-batch-color"
+              style={styles.swatchTrigger}
+            >
+              <View style={[styles.swatchCircle, { backgroundColor: batchSwatchColor, borderColor: theme.cardBorder }]} />
+              <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+            </AnimatedPillButton>
+          ) : null}
+
+          {shared.hasText ? (
+            <AnimatedPillButton
+              onPress={() => setPopover('batch-text')}
+              accessibilityLabel="Batch text formatting"
+              testID="context-batch-text"
+              style={styles.chipBtn}
+            >
+              <Text style={[styles.aaLabel, { color: theme.textPrimary }]}>Aa</Text>
+              <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+            </AnimatedPillButton>
+          ) : null}
+        </>
       );
     }
 
     if (isSticky) {
       return (
         <>
-          <AnimatedPillButton
-            onPress={() => setPopover('sticky-fill')}
-            accessibilityLabel="Sticky fill color"
-            testID="context-sticky-fill"
-            style={styles.swatchTrigger}
-          >
+          <AnimatedPillButton onPress={() => setPopover('sticky-fill')} accessibilityLabel="Sticky fill color" testID="context-sticky-fill" style={styles.swatchTrigger}>
             <View style={[styles.swatchCircle, { backgroundColor: currentFill, borderColor: theme.cardBorder }]} />
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('text-format')}
-            accessibilityLabel="Text formatting"
-            testID="context-text-format"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton onPress={() => setPopover('text-format')} accessibilityLabel="Text formatting" testID="context-text-format" style={styles.chipBtn}>
             <Text style={[styles.aaLabel, { color: theme.textPrimary }]}>Aa</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
@@ -355,12 +402,7 @@ export function ContextActionBar({
       const noFill = !hasGradient && (currentFill === '' || currentFill === 'transparent');
       return (
         <>
-          <AnimatedPillButton
-            onPress={() => setPopover('shape-fill')}
-            accessibilityLabel="Shape fill"
-            testID="context-shape-fill"
-            style={styles.swatchTrigger}
-          >
+          <AnimatedPillButton onPress={() => setPopover('shape-fill')} accessibilityLabel="Shape fill" testID="context-shape-fill" style={styles.swatchTrigger}>
             <View
               style={[
                 styles.swatchCircle,
@@ -375,13 +417,7 @@ export function ContextActionBar({
             </View>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('shape-border')}
-            accessibilityLabel="Shape border"
-            testID="context-shape-border"
-            style={styles.swatchTrigger}
-          >
+          <AnimatedPillButton onPress={() => setPopover('shape-border')} accessibilityLabel="Shape border" testID="context-shape-border" style={styles.swatchTrigger}>
             <View
               style={[
                 styles.borderSwatch,
@@ -395,13 +431,7 @@ export function ContextActionBar({
             </View>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('text-format')}
-            accessibilityLabel="Shape text format"
-            testID="context-text-format"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton onPress={() => setPopover('text-format')} accessibilityLabel="Shape text format" testID="context-text-format" style={styles.chipBtn}>
             <Text style={[styles.aaLabel, { color: theme.textPrimary }]}>Aa</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
@@ -412,32 +442,15 @@ export function ContextActionBar({
     if (isTextBox) {
       return (
         <>
-          <AnimatedPillButton
-            onPress={() => setPopover('text-color')}
-            accessibilityLabel="Text color"
-            testID="context-text-color"
-            style={styles.swatchTrigger}
-          >
+          <AnimatedPillButton onPress={() => setPopover('text-color')} accessibilityLabel="Text color" testID="context-text-color" style={styles.swatchTrigger}>
             <View style={[styles.swatchCircle, { backgroundColor: textColor, borderColor: theme.cardBorder }]} />
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('text-format')}
-            accessibilityLabel="Text formatting"
-            testID="context-text-format"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton onPress={() => setPopover('text-format')} accessibilityLabel="Text formatting" testID="context-text-format" style={styles.chipBtn}>
             <Text style={[styles.aaLabel, { color: theme.textPrimary }]}>Aa</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('text-size')}
-            accessibilityLabel="Font size"
-            testID="context-text-size"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton onPress={() => setPopover('text-size')} accessibilityLabel="Font size" testID="context-text-size" style={styles.chipBtn}>
             <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>{textSize}</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
@@ -449,34 +462,15 @@ export function ContextActionBar({
       const routeLabel = connectorRoute === 'straight' ? 'Straight' : connectorRoute === 'smoothstep' ? 'Elbow' : 'Curved';
       return (
         <>
-          <AnimatedPillButton
-            onPress={() => setPopover('connector-stroke')}
-            accessibilityLabel="Line stroke"
-            testID="context-connector-stroke"
-            style={styles.swatchTrigger}
-          >
+          <AnimatedPillButton onPress={() => setPopover('connector-stroke')} accessibilityLabel="Line stroke" testID="context-connector-stroke" style={styles.swatchTrigger}>
             <View style={[styles.swatchCircle, { backgroundColor: connectorColor, borderColor: theme.cardBorder }]} />
             <Text style={[styles.miniValue, { color: theme.textSecondary }]}>{connectorWidth}pt</Text>
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('connector-ends')}
-            accessibilityLabel="Line endpoints"
-            testID="context-connector-ends"
-            style={styles.chipBtn}
-          >
-            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>
-              {markerSymbol(startMarker)}·{markerSymbol(endMarker)}
-            </Text>
+          <AnimatedPillButton onPress={() => setPopover('connector-ends')} accessibilityLabel="Line endpoints" testID="context-connector-ends" style={styles.chipBtn}>
+            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>{markerSymbol(startMarker)}·{markerSymbol(endMarker)}</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            onPress={() => setPopover('connector-style')}
-            accessibilityLabel="Connection style"
-            testID="context-connector-style"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton onPress={() => setPopover('connector-style')} accessibilityLabel="Connection style" testID="context-connector-style" style={styles.chipBtn}>
             <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>{routeLabel}</Text>
             <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
           </AnimatedPillButton>
@@ -484,11 +478,16 @@ export function ContextActionBar({
       );
     }
 
-    if (isImage && primary) {
+    if (isPhoto && primary) {
       const isCropping = croppingElementId === primary.id;
-      const hasCrop = props.crop !== undefined;
+      const hasCrop = Boolean(photoStyle?.crop);
       return (
         <>
+          {onReplaceImage ? (
+            <AnimatedPillButton onPress={() => onReplaceImage(primary)} testID="context-image-replace" style={styles.chipBtn}>
+              <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Replace</Text>
+            </AnimatedPillButton>
+          ) : null}
           <AnimatedPillButton
             active={isCropping}
             theme={theme}
@@ -500,27 +499,30 @@ export function ContextActionBar({
               {isCropping ? 'Done' : 'Crop'}
             </Text>
           </AnimatedPillButton>
-
-          <AnimatedPillButton
-            disabled={!hasCrop}
-            onPress={handleResetCrop}
-            testID="context-reset-crop"
-            style={styles.chipBtn}
-          >
+          <AnimatedPillButton disabled={!hasCrop} onPress={handleResetCrop} testID="context-reset-crop" style={styles.chipBtn}>
             <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Reset</Text>
           </AnimatedPillButton>
+          <AnimatedPillButton onPress={() => setPopover('image-style')} testID="context-image-style" style={styles.chipBtn}>
+            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Style</Text>
+            <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+          </AnimatedPillButton>
         </>
+      );
+    }
+
+    if (isPen) {
+      return (
+        <AnimatedPillButton onPress={() => setPopover('batch-color')} accessibilityLabel="Stroke color" testID="context-pen-color" style={styles.swatchTrigger}>
+          <View style={[styles.swatchCircle, { backgroundColor: penColor, borderColor: theme.cardBorder }]} />
+          <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+        </AnimatedPillButton>
       );
     }
 
     if (isMedia && primary) {
       const actionLabel = primary.type === 'video' || primary.type === 'audio' ? 'Play' : 'Open';
       return (
-        <AnimatedPillButton
-          onPress={() => onOpenMedia?.(primary)}
-          testID="context-open-media"
-          style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}
-        >
+        <AnimatedPillButton onPress={() => onOpenMedia?.(primary)} testID="context-open-media" style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}>
           <Text style={[styles.chipLabel, { color: theme.accent }]}>{actionLabel}</Text>
         </AnimatedPillButton>
       );
@@ -528,10 +530,7 @@ export function ContextActionBar({
 
     if (isGroup && primary) {
       return (
-        <AnimatedPillButton
-          onPress={() => onUngroup(primary.id)}
-          style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}
-        >
+        <AnimatedPillButton onPress={() => onUngroup(primary.id)} style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}>
           <Text style={[styles.chipLabel, { color: theme.accent }]}>Ungroup</Text>
         </AnimatedPillButton>
       );
@@ -547,30 +546,13 @@ export function ContextActionBar({
 
         <View style={[styles.sep, { backgroundColor: theme.divider }]} />
 
-        <AnimatedPillButton
-          onPress={onDuplicate}
-          accessibilityLabel="Duplicate selection"
-          testID="context-duplicate"
-          style={styles.iconBtn}
-        >
+        <AnimatedPillButton onPress={onDuplicate} accessibilityLabel="Duplicate selection" testID="context-duplicate" style={styles.iconBtn}>
           <DuplicateIcon size={15} color={theme.textPrimary} />
         </AnimatedPillButton>
-
-        <AnimatedPillButton
-          onPress={onDelete}
-          accessibilityLabel="Delete selection"
-          testID="context-delete"
-          style={styles.iconBtn}
-        >
+        <AnimatedPillButton onPress={onDelete} accessibilityLabel="Delete selection" testID="context-delete" style={styles.iconBtn}>
           <TrashIcon size={15} color={theme.danger} />
         </AnimatedPillButton>
-
-        <AnimatedPillButton
-          onPress={() => setPopover('more')}
-          accessibilityLabel="More actions"
-          testID="context-more"
-          style={styles.iconBtn}
-        >
+        <AnimatedPillButton onPress={() => setPopover('more')} accessibilityLabel="More actions" testID="context-more" style={styles.iconBtn}>
           <MoreDotsIcon size={16} color={theme.textPrimary} />
         </AnimatedPillButton>
       </View>
@@ -582,7 +564,6 @@ export function ContextActionBar({
         currentFill={currentFill}
         onSelectColor={(fill, textCol) => patchSingleProps('Sticky color', { fill, textColor: textCol })}
       />
-
       <ShapeFillPopover
         visible={popover === 'shape-fill'}
         onClose={() => setPopover(null)}
@@ -600,7 +581,6 @@ export function ContextActionBar({
         )}
         onChangeOpacity={(opacity) => patchSingleProps('Shape opacity', { opacity })}
       />
-
       <ShapeBorderPopover
         visible={popover === 'shape-border'}
         onClose={() => setPopover(null)}
@@ -621,7 +601,20 @@ export function ContextActionBar({
         onChangeCornerRadius={(cornerRadius) => patchSingleProps('Shape corner radius', { cornerRadius })}
         onToggleShadow={(shadow) => patchSingleProps('Shape shadow', { shadow })}
       />
-
+      <ChangeShapePopover
+        visible={popover === 'change-shape'}
+        onClose={() => setPopover(null)}
+        theme={theme}
+        currentKind={shapeKind}
+        onSelectKind={(nextKind) => {
+          if (!primary || !isShape) return;
+          const nextProps = changeShapeKindProps(readProps(primary), nextKind);
+          engine.transaction('Change shape', (tx) => {
+            tx.setProps(primary.id, nextProps);
+          });
+          onStatusMessage?.('Changed shape');
+        }}
+      />
       <TextFormatPopover
         visible={popover === 'text-format'}
         onClose={() => setPopover(null)}
@@ -640,7 +633,6 @@ export function ContextActionBar({
         onToggleList={handleToggleList}
         onOpenFullEditor={() => { if (primary) onEditText(primary); }}
       />
-
       <TextColorPopover
         visible={popover === 'text-color'}
         onClose={() => setPopover(null)}
@@ -648,7 +640,6 @@ export function ContextActionBar({
         currentColor={textColor}
         onSelectColor={(col) => patchSingleProps('Text color', { textColor: col })}
       />
-
       <TextSizePopover
         visible={popover === 'text-size'}
         onClose={() => setPopover(null)}
@@ -656,7 +647,6 @@ export function ContextActionBar({
         fontSize={textSize}
         onSelectSize={(fontSize) => patchSingleProps('Text size', { fontSize })}
       />
-
       <ConnectorStrokePopover
         visible={popover === 'connector-stroke'}
         onClose={() => setPopover(null)}
@@ -665,14 +655,11 @@ export function ContextActionBar({
         width={connectorWidth}
         color={connectorColor}
         onChangeDash={(dash) => (
-          dash
-            ? patchConnectorStyle('Connector dash', { dash })
-            : patchConnectorStyle('Connector solid', {}, ['dash'])
+          dash ? patchConnectorStyle('Connector dash', { dash }) : patchConnectorStyle('Connector solid', {}, ['dash'])
         )}
         onChangeWidth={(width) => patchConnectorStyle('Connector width', { width })}
         onChangeColor={(color) => patchConnectorStyle('Connector color', { color })}
       />
-
       <ConnectorEndsPopover
         visible={popover === 'connector-ends'}
         onClose={() => setPopover(null)}
@@ -682,7 +669,6 @@ export function ContextActionBar({
         onChangeStart={(marker) => patchConnectorStyle('Connector start marker', { startMarker: marker })}
         onChangeEnd={(marker) => patchConnectorStyle('Connector end marker', { endMarker: marker })}
       />
-
       <ConnectorStylePopover
         visible={popover === 'connector-style'}
         onClose={() => setPopover(null)}
@@ -691,7 +677,41 @@ export function ContextActionBar({
         onSelectRoute={(route) => patchSingleProps('Connector style', { route })}
         onEditLabel={() => { if (primary) onEditText(primary); }}
       />
-
+      <ImageStylePopover
+        visible={popover === 'image-style'}
+        onClose={() => setPopover(null)}
+        theme={theme}
+        cornerRadius={photoStyle?.cornerRadius ?? 0}
+        shadow={photoStyle?.shadow ?? false}
+        opacity={photoStyle?.opacity ?? 1}
+        onChangeCornerRadius={(cornerRadius) => applyPhotoPatch('Image corner radius', { cornerRadius })}
+        onToggleShadow={(shadow) => applyPhotoPatch('Image shadow', { shadow })}
+        onChangeOpacity={(opacity) => applyPhotoPatch('Image opacity', { opacity })}
+      />
+      <BatchColorPopover
+        visible={popover === 'batch-color'}
+        onClose={() => setPopover(null)}
+        theme={theme}
+        mode={batchColorMode}
+        currentColor={isPen ? penColor : batchSwatchColor}
+        onSelectColor={(color, textCol) => applyBatchPatch(
+          batchColorMode === 'ink' ? 'Recolor strokes' : 'Batch color',
+          batchColorMode === 'ink'
+            ? { strokeColor: color }
+            : { fill: color, ...(textCol ? { textColor: textCol } : {}) },
+        )}
+      />
+      <BatchTextPopover
+        visible={popover === 'batch-text'}
+        onClose={() => setPopover(null)}
+        theme={theme}
+        onAdjustSize={(fontSizeDelta) => applyBatchPatch('Batch text size', { fontSizeDelta })}
+        onToggleBold={() => applyBatchPatch('Batch bold', { fontWeight: (shared.commonFontWeight ?? 400) >= 600 ? 400 : 700 })}
+        onToggleItalic={() => applyBatchPatch('Batch italic', { italic: !shared.commonItalic })}
+        onToggleUnderline={() => applyBatchPatch('Batch underline', { underline: !shared.commonUnderline })}
+        onAlign={(align) => applyBatchPatch('Batch align', { align })}
+        onSelectTextColor={(col) => applyBatchPatch('Batch text color', { textColor: col })}
+      />
       <ArrangePopover
         visible={popover === 'arrange'}
         onClose={() => setPopover(null)}
@@ -703,7 +723,6 @@ export function ContextActionBar({
         onUngroup={isGroup && primary ? () => onUngroup(primary.id) : undefined}
         onAddConnectionLine={onAddConnectionLine}
       />
-
       <MoreActionsPopover
         visible={popover === 'more'}
         onClose={() => setPopover(null)}
@@ -716,15 +735,20 @@ export function ContextActionBar({
         constrainProportions={constrainProportions}
         anyLocked={anyLocked}
         editActionLabel={editActionLabel}
+        showChangeShape={Boolean(isShape)}
         onCopyStyle={handleCopyStyle}
         onPasteStyle={handlePasteStyle}
         onSaveInsertStyle={handleSaveInsertStyle}
         onReorder={onReorder}
-        onToggleShadow={handleToggleShadow}
+        onToggleShadow={(nextShadow) => {
+          if (isPhoto) applyPhotoPatch('Image shadow', { shadow: nextShadow });
+          else if (isSticky || isShape) patchSingleProps('Toggle shadow', { shadow: nextShadow });
+        }}
         onToggleConstrainProportions={onToggleConstrainProportions}
         onFlip={onFlip}
         onToggleLock={onToggleLock}
         onEditAction={primary ? () => onEditText(primary) : undefined}
+        onChangeShape={isShape ? () => setPopover('change-shape') : undefined}
       />
     </>
   );

@@ -1,6 +1,18 @@
 export {
-  CanvasView, type CanvasPortsVisibility, type CanvasSelectionStyle, type CanvasViewProps, type CanvasViewEngineProps,
+  cursorForDragMode, resolveCanvasHoverFeedback, type CanvasCursorKind, type CanvasHoverFeedback,
+  type CanvasHoverTargetKind, type ResolveHoverInput,
+} from './canvas-hover-cursor.js';
+export {
+  CanvasView, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasElementHandleMode,
+  type CanvasMarqueeMode, type CanvasPortsVisibility, type CanvasSelectionStyle,
+  type CanvasTransformPreview, type CanvasViewProps, type CanvasViewEngineProps,
 } from './canvas-view.js';
+export {
+  appendLassoPoint, collectLassoHits, cornerRadiusKnobPosition, LONG_PRESS_MARQUEE_MS, pointInPolygon,
+  ROTATION_SNAP_STEP_DEG, ROTATION_SNAP_THRESHOLD_DEG, rotationDegreesFromGesture, snapRotationRadians,
+  textBoxScaleKnobPosition,
+} from './canvas-view-special-handles.js';
+export { rectsIntersect } from './sdk-selection-transform.js';
 export {
   CanvasAnchoredOverlay, computeAnchoredOverlayPosition,
   type AnchoredOverlayPlacement, type CanvasAnchoredOverlayProps,

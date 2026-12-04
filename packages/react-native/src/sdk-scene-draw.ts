@@ -22,7 +22,7 @@ import {
 } from './sdk-scene-query.js';
 import {
   computePortOutwardNormal, drawConnectorControlHandles, drawConnectorMarkers,
-  drawFreeformSelectionControls, drawSelectedPortBadge,
+  drawFreeformSelectionControls, drawHoverFeedback, drawLassoPath, drawSelectedPortBadge,
 } from './sdk-scene-draw-chrome.js';
 
 export const FLOATING_ORIGIN_THRESHOLD = 1024;
@@ -321,10 +321,13 @@ function applyVectorShapeMask(canvas: SkCanvas, mask: VectorShapeMask) {
 }
 
 function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handlePaint: SkPaint, affine?: SelectionAffine, skew = false,
-  ox = 0, oy = 0, selectionStyle: SdkRenderFrame['selectionStyle'] = 'classic', edgeHandles = false, showRotationHandle = true) {
+  ox = 0, oy = 0, selectionStyle: SdkRenderFrame['selectionStyle'] = 'classic', edgeHandles = false, showRotationHandle = true,
+  handleMode: SdkRenderFrame['selectionHandleMode'] = 'default', cornerRadiusKnob?: Point) {
   'worklet';
   if (selectionStyle === 'freeform') {
-    drawFreeformSelectionControls(canvas, rect, zoom, handlePaint, affine, skew, edgeHandles, showRotationHandle, ox, oy);
+    drawFreeformSelectionControls(
+      canvas, rect, zoom, handlePaint, affine, skew, edgeHandles, showRotationHandle, ox, oy, handleMode, cornerRadiusKnob,
+    );
     return;
   }
   const controls = selectionControls(rect, zoom);
@@ -494,7 +497,14 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
     drawSelectionControls(
       canvas, transformBox, zoom, handlePaint, affine, skewHandles, ox, oy,
       frame.selectionStyle ?? 'classic', frame.selectionEdgeHandles === true, showRotation,
+      frame.selectionHandleMode ?? 'default', frame.cornerRadiusKnob,
     );
+  }
+  if (!contentOnly && frame.lassoPoints && frame.lassoPoints.length >= 2) {
+    drawLassoPath(canvas, frame.lassoPoints, zoom, handlePaint, ox, oy);
+  }
+  if (!contentOnly && frame.hoverFeedback) {
+    drawHoverFeedback(canvas, frame.hoverFeedback, zoom, handlePaint, frame.renderCustomHoverCursor === true, ox, oy);
   }
   if (editing) {
     const shape = editing.preview?.shape ?? scene.nodes[editing.index].shape;

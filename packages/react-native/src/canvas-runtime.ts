@@ -26,7 +26,7 @@ import {
 import { CanvasResourceLedger } from './resource-ledger.js';
 import { initialQualityEnvelope, type QualityEnvelopeState } from './sdk-image-quality.js';
 
-export type CanvasRuntimeTool = 'select' | 'pan' | 'marquee' | 'connect' | 'pen' | 'eraser' | (string & {});
+export type CanvasRuntimeTool = 'select' | 'pan' | 'marquee' | 'connect' | 'pen' | 'eraser' | 'lasso' | (string & {});
 
 export interface CanvasViewportSnapshot {
   readonly camera: CameraPose;

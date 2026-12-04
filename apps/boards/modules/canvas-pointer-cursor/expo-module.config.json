@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["CanvasPointerCursorModule"]
+  },
+  "android": {
+    "modules": ["dev.canvexa.boards.cursor.CanvasPointerCursorModule"]
+  }
+}

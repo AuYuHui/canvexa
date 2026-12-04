@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { CanvasRuntimeTool } from '@canvexa/react-native';
 import { AnimatedPillButton } from './ui/MotionPrimitives';
 import { ConnectIcon, DrawIcon, ShapesIcon, StickyNoteIcon, TextBoxIcon } from './ui/icons';
@@ -25,41 +25,41 @@ export function CreationPill({
   onToggleDraw,
   onToggleConnect,
 }: CreationPillProps) {
-  const isDrawActive = activeTool === 'pen' || activeTool === 'eraser';
+  const isDrawActive = activeTool === 'pen' || activeTool === 'eraser' || activeTool === 'lasso';
   const isConnectActive = activeTool === 'connect';
 
   const items = [
     {
       id: 'sticky',
-      label: 'Sticky',
+      label: 'Sticky Note',
       active: false,
       onPress: onAddSticky,
       icon: (color: string) => <StickyNoteIcon size={20} color={color} />,
     },
     {
       id: 'shapes',
-      label: 'Shape',
+      label: 'Shapes & Lines',
       active: false,
       onPress: onOpenShapes,
       icon: (color: string) => <ShapesIcon size={20} color={color} />,
     },
     {
       id: 'textbox',
-      label: 'Text',
+      label: 'Text Box',
       active: false,
       onPress: onAddTextBox,
       icon: (color: string) => <TextBoxIcon size={20} color={color} />,
     },
     {
       id: 'draw',
-      label: 'Draw',
+      label: 'Drawing Tools',
       active: isDrawActive,
       onPress: onToggleDraw,
       icon: (color: string) => <DrawIcon size={20} color={color} />,
     },
     {
       id: 'connect',
-      label: isConnectActive ? 'Connect' : 'Insert',
+      label: isConnectActive ? 'Connect Mode' : 'Insert Media',
       active: isConnectActive,
       onPress: onToggleConnect,
       icon: (color: string) => <ConnectIcon size={20} color={color} />,
@@ -81,11 +81,6 @@ export function CreationPill({
             style={[styles.toolBtn, compact ? styles.toolBtnCompact : styles.toolBtnRegular]}
           >
             {item.icon(iconColor)}
-            {!compact ? (
-              <Text style={[styles.toolLabel, { color: item.active ? theme.accent : theme.textSecondary }]}>
-                {item.label}
-              </Text>
-            ) : null}
           </AnimatedPillButton>
         );
       })}
@@ -97,31 +92,25 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 5,
-    paddingHorizontal: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 5,
   },
   pillCompact: {
     gap: 4,
   },
   pillRegular: {
-    gap: 4,
+    gap: 3,
   },
   toolBtn: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
   },
   toolBtnCompact: {
     width: 44,
     height: 40,
   },
   toolBtnRegular: {
-    height: 38,
-    paddingHorizontal: 12,
-  },
-  toolLabel: {
-    fontSize: 12.5,
-    fontWeight: '600',
+    width: 38,
+    height: 36,
   },
 });

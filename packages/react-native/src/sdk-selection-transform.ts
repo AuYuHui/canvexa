@@ -7,12 +7,18 @@ export interface SelectionGesture {
   readonly pivot: Point;
   readonly corner?: Point;
   readonly axis?: 'x' | 'y';
+  readonly constrain?: boolean;
+  readonly snapAngle?: boolean;
   readonly skew?: SelectionSkewHandle;
 }
 
 export interface SelectionTransformOptions {
   readonly showRotationHandle?: boolean;
   readonly edgeHandles?: boolean;
+  readonly outerCornerRotate?: boolean;
+  readonly constrainProportions?: boolean;
+  readonly horizontalEdgesOnly?: boolean;
+  readonly handleHitRadiusDp?: number;
 }
 
 export interface SelectionSkewHandle {
@@ -43,6 +49,11 @@ export function selectionRect(first: Point, second: Point): Rect {
 export function containsRect([x, y, width, height]: Rect, [left, top, w, h]: Rect): boolean {
   'worklet';
   return left >= x && top >= y && left + w <= x + width && top + h <= y + height;
+}
+
+export function rectsIntersect([ax, ay, aw, ah]: Rect, [bx, by, bw, bh]: Rect): boolean {
+  'worklet';
+  return ax <= bx + bw && ax + aw >= bx && ay <= by + bh && ay + ah >= by;
 }
 
 export function selectionControls([x, y, width, height]: Rect, zoom: number) {
@@ -91,7 +102,7 @@ export function beginSelectionTransform(bounds: Rect, pointer: Point, zoom: numb
   mode: 'transform' | 'skew' = 'transform', options?: SelectionTransformOptions): SelectionGesture | null {
   'worklet';
   const { corners, rotate, center } = selectionControls(bounds, zoom);
-  const radius = 12 / zoom;
+  const radius = (options?.handleHitRadiusDp ?? 12) / zoom;
   const start = base ? mapSelectionPoint(base.inverse, pointer) : pointer;
   if (mode === 'skew') {
     let closest: SelectionSkewHandle | undefined;
@@ -105,21 +116,59 @@ export function beginSelectionTransform(bounds: Rect, pointer: Point, zoom: numb
   }
   if (options?.showRotationHandle !== false) {
     const rotationHandle = base ? mapSelectionPoint(base.matrix, rotate) : rotate;
-    if (Math.hypot(pointer[0] - rotationHandle[0], pointer[1] - rotationHandle[1]) <= radius) return { kind: 'rotate', start, pivot: center };
+    if (Math.hypot(pointer[0] - rotationHandle[0], pointer[1] - rotationHandle[1]) <= radius) {
+      return { kind: 'rotate', start, pivot: center, ...(options?.outerCornerRotate ? { snapAngle: true } : {}) };
+    }
   }
   if (bounds[2] > 0 && bounds[3] > 0) {
-    for (let index = 0; index < corners.length; index += 1) {
-      const corner = corners[index];
-      const handle = base ? mapSelectionPoint(base.matrix, corner) : corner;
-      if (Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]) <= radius) {
-        return { kind: 'resize', start, corner, pivot: corners[(index + 2) % corners.length] };
+    let bestGesture: SelectionGesture | null = null;
+    let bestDistance = radius;
+    if (options?.horizontalEdgesOnly) {
+      for (const grip of selectionEdgeHandles(bounds)) {
+        if (grip.axis !== 'x') continue;
+        const handle = base ? mapSelectionPoint(base.matrix, grip.handle) : grip.handle;
+        const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
+        if (dist <= bestDistance) {
+          bestDistance = dist;
+          bestGesture = { kind: 'resize', start, corner: grip.handle, pivot: grip.pivot, axis: 'x' };
+        }
+      }
+    } else {
+      for (let index = 0; index < corners.length; index += 1) {
+        const corner = corners[index];
+        const handle = base ? mapSelectionPoint(base.matrix, corner) : corner;
+        const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
+        if (dist <= bestDistance) {
+          bestDistance = dist;
+          bestGesture = {
+            kind: 'resize',
+            start,
+            corner,
+            pivot: corners[(index + 2) % corners.length],
+            ...(options?.constrainProportions ? { constrain: true } : {}),
+          };
+        }
+      }
+      if (options?.edgeHandles) {
+        for (const grip of selectionEdgeHandles(bounds)) {
+          const handle = base ? mapSelectionPoint(base.matrix, grip.handle) : grip.handle;
+          const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
+          if (dist < bestDistance) {
+            bestDistance = dist;
+            bestGesture = { kind: 'resize', start, corner: grip.handle, pivot: grip.pivot, axis: grip.axis };
+          }
+        }
       }
     }
-    if (options?.edgeHandles) {
-      for (const grip of selectionEdgeHandles(bounds)) {
-        const handle = base ? mapSelectionPoint(base.matrix, grip.handle) : grip.handle;
-        if (Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]) <= radius) {
-          return { kind: 'resize', start, corner: grip.handle, pivot: grip.pivot, axis: grip.axis };
+    if (bestGesture) return bestGesture;
+    if (options?.outerCornerRotate && !containsRect(bounds, [start[0], start[1], 0, 0])) {
+      const innerHalo = Math.max(radius, (options?.handleHitRadiusDp !== undefined ? options.handleHitRadiusDp + 2 : 12) / zoom);
+      const outerHalo = innerHalo + 18 / zoom;
+      for (let index = 0; index < corners.length; index += 1) {
+        const handle = base ? mapSelectionPoint(base.matrix, corners[index]) : corners[index];
+        const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
+        if (dist >= innerHalo && dist <= outerHalo) {
+          return { kind: 'rotate', start, pivot: center, snapAngle: true };
         }
       }
     }
@@ -148,13 +197,23 @@ export function selectionMatrix(gesture: SelectionGesture, pointer: Point): Matr
     return axis === 0 ? [1, 0, factor, 1, 0, 0] : [1, factor, 0, 1, 0, 0];
   }
   if (gesture.kind === 'resize' && corner) {
-    const sx = gesture.axis === 'y' ? 1 : resizeFactor(1 + dx / (corner[0] - pivot[0]));
-    const sy = gesture.axis === 'x' ? 1 : resizeFactor(1 + dy / (corner[1] - pivot[1]));
+    let sx = gesture.axis === 'y' ? 1 : resizeFactor(1 + dx / (corner[0] - pivot[0]));
+    let sy = gesture.axis === 'x' ? 1 : resizeFactor(1 + dy / (corner[1] - pivot[1]));
+    if (gesture.constrain && !gesture.axis) {
+      const uniform = Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy;
+      sx = uniform;
+      sy = uniform;
+    }
     return [sx, 0, 0, sy, 0, 0];
   }
   if (gesture.kind === 'rotate') {
-    const angle = Math.atan2(pointer[1] - pivot[1], pointer[0] - pivot[0])
+    let angle = Math.atan2(pointer[1] - pivot[1], pointer[0] - pivot[0])
       - Math.atan2(start[1] - pivot[1], start[0] - pivot[0]);
+    if (gesture.snapAngle) {
+      const deg = (angle * 180) / Math.PI;
+      const snapped = Math.round(deg / 15) * 15;
+      if (Math.abs(deg - snapped) <= 4) angle = (snapped * Math.PI) / 180;
+    }
     const sin = Math.sin(angle), cos = Math.cos(angle);
     return [cos, sin, -sin, cos, 0, 0];
   }
@@ -202,7 +261,8 @@ export function solveSelectionTransform(
     const { pointer: adjusted, ...guides } = snapSkew(gesture, pointer, zoom, snap);
     return { matrix: selectionMatrix(gesture, adjusted), ...guides };
   }
-  if (!snap || gesture.kind === 'rotate' || (start[0] === pointer[0] && start[1] === pointer[1])) {
+  if (!snap || gesture.kind === 'rotate' || (gesture.kind === 'resize' && gesture.constrain && !gesture.axis)
+    || (start[0] === pointer[0] && start[1] === pointer[1])) {
     return { matrix: selectionMatrix(gesture, pointer) };
   }
   const dx = pointer[0] - start[0];

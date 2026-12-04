@@ -12,12 +12,16 @@ export type FormatPopoverKind =
   | 'sticky-fill'
   | 'shape-fill'
   | 'shape-border'
+  | 'change-shape'
   | 'text-format'
   | 'text-color'
   | 'text-size'
   | 'connector-stroke'
   | 'connector-ends'
   | 'connector-style'
+  | 'image-style'
+  | 'batch-color'
+  | 'batch-text'
   | 'arrange'
   | 'more';
 

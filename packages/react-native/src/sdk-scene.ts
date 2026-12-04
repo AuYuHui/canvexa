@@ -1,5 +1,5 @@
-export type { CanvasSceneOptions, CanvasSceneSource, CanvasSelectionStyle, CanvasToolbarTarget, MovedNodes,
-  SdkDrawCounts, SdkPreparationCache, SdkPreparationCounts, SdkRenderFrame, SdkScene } from './sdk-scene-types.js';
+export type { CanvasElementHandleMode, CanvasSceneOptions, CanvasSceneSource, CanvasSelectionStyle, CanvasToolbarTarget,
+  MovedNodes, SdkDrawCounts, SdkPreparationCache, SdkPreparationCounts, SdkRenderFrame, SdkScene } from './sdk-scene-types.js';
 export { noMovedNodes } from './sdk-scene-types.js';
 export { createSdkPaints } from './sdk-scene-paint.js';
 export { clearImplicitPolicyPictures, disposeCanvasScene, disposePreparationCache, prepareCanvasAppearance, prepareCanvasScene } from './sdk-scene-prepare.js';

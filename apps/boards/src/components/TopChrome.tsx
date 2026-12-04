@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 import type { BoardBackgroundPreset, BoardGridVariant, BoardMeta } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import {
-  BackIcon, ChevronIcon, MarqueeIcon, MiniMapIcon, MoreDotsIcon, RedoIcon, ShareIcon, UndoIcon,
+  BackIcon, ChevronIcon, MarqueeIcon, MiniMapIcon, MoreDotsIcon, RedoIcon, SearchIcon, ShareIcon, UndoIcon,
 } from './ui/icons';
 import { CANVAS_PRESET_LIST, glassPillStyle, type BoardsTheme } from './ui/theme';
 
@@ -15,12 +15,14 @@ export interface TopChromeProps {
   readonly canRedo: boolean;
   readonly marqueeActive: boolean;
   readonly miniMapVisible: boolean;
+  readonly searchActive?: boolean;
   readonly saveIndicator: string;
   readonly onBack: () => void;
   readonly onUndo: () => void;
   readonly onRedo: () => void;
   readonly onToggleMarquee: () => void;
   readonly onToggleMiniMap: () => void;
+  readonly onToggleSearch?: () => void;
   readonly onOpenExport: () => void;
   readonly onRename: (title: string) => void;
   readonly onChangeBackground: (preset: BoardBackgroundPreset) => void;
@@ -46,12 +48,14 @@ export function TopChrome({
   canRedo,
   marqueeActive,
   miniMapVisible,
+  searchActive = false,
   saveIndicator,
   onBack,
   onUndo,
   onRedo,
   onToggleMarquee,
   onToggleMiniMap,
+  onToggleSearch,
   onOpenExport,
   onRename,
   onChangeBackground,
@@ -140,6 +144,19 @@ export function TopChrome({
           </AnimatedPillButton>
 
           <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          {onToggleSearch ? (
+            <AnimatedPillButton
+              active={searchActive}
+              theme={theme}
+              onPress={onToggleSearch}
+              accessibilityLabel="Find on board"
+              testID="board-search-trigger"
+              style={styles.iconBtn}
+            >
+              <SearchIcon size={16} color={searchActive ? theme.accent : theme.textPrimary} />
+            </AnimatedPillButton>
+          ) : null}
 
           <AnimatedPillButton
             active={marqueeActive}

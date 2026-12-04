@@ -3,6 +3,8 @@ import {
   type Point, type Rect, type StrokePath,
 } from '@canvexa/core';
 import { PaintStyle, Skia, type SkCanvas, type SkColor, type SkPaint } from 'react-native-skia';
+import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import type { CanvasElementHandleMode } from './sdk-scene-types.js';
 import {
   mapSelectionPoint, selectionControls, selectionEdgeHandles, selectionSkewHandles,
   type SelectionAffine,
@@ -10,6 +12,12 @@ import {
 
 const freeformBlue = Skia.Color('#007AFF');
 const freeformBorder = Skia.Color('rgba(0, 122, 255, 0.45)');
+const lassoFill = Skia.Color('rgba(0, 122, 255, 0.08)');
+const hoverBlueHalo = Skia.Color('rgba(0, 122, 255, 0.22)');
+const hoverGreenHalo = Skia.Color('rgba(52, 199, 89, 0.25)');
+const cursorDark = Skia.Color('#111827');
+const cursorShadow = Skia.Color('rgba(15, 23, 42, 0.24)');
+const hoverPenDot = Skia.Color('rgba(15, 23, 42, 0.55)');
 const freeformGreen = Skia.Color('#34C759');
 const handleWhite = Skia.Color('#FFFFFF');
 const handleShadow = Skia.Color('rgba(15, 23, 42, 0.16)');
@@ -48,6 +56,8 @@ export function drawFreeformSelectionControls(
   showRotationHandle: boolean,
   ox = 0,
   oy = 0,
+  handleMode: CanvasElementHandleMode = 'default',
+  cornerRadiusKnob?: Point,
 ): void {
   'worklet';
   const controls = selectionControls(rect, zoom);
@@ -74,13 +84,27 @@ export function drawFreeformSelectionControls(
     return;
   }
   if (rect[2] > 0 && rect[3] > 0) {
-    for (const [x, y] of corners) {
-      drawCircularHandle(canvas, handlePaint, x, y, 4.5, freeformBlue, zoom);
-    }
-    if (edgeHandles) {
-      for (const { handle } of selectionEdgeHandles(rect)) {
-        const [wx, wy] = affine ? mapSelectionPoint(affine.matrix, handle) : handle;
+    if (handleMode === 'textbox') {
+      for (const grip of selectionEdgeHandles(rect)) {
+        if (grip.axis !== 'x') continue;
+        const [wx, wy] = affine ? mapSelectionPoint(affine.matrix, grip.handle) : grip.handle;
         drawCircularHandle(canvas, handlePaint, wx - ox, wy - oy, 4.5, freeformBlue, zoom);
+      }
+      const [brx, bry] = corners[2];
+      drawCircularHandle(canvas, handlePaint, brx, bry, 5, freeformGreen, zoom);
+    } else {
+      for (const [x, y] of corners) {
+        drawCircularHandle(canvas, handlePaint, x, y, 4.5, freeformBlue, zoom);
+      }
+      if (edgeHandles) {
+        for (const { handle } of selectionEdgeHandles(rect)) {
+          const [wx, wy] = affine ? mapSelectionPoint(affine.matrix, handle) : handle;
+          drawCircularHandle(canvas, handlePaint, wx - ox, wy - oy, 4.5, freeformBlue, zoom);
+        }
+      }
+      if (handleMode === 'rounded-rect' && cornerRadiusKnob) {
+        const [kx, ky] = affine ? mapSelectionPoint(affine.matrix, cornerRadiusKnob) : cornerRadiusKnob;
+        drawCircularHandle(canvas, handlePaint, kx - ox, ky - oy, 5, freeformGreen, zoom);
       }
     }
   }
@@ -94,6 +118,334 @@ export function drawFreeformSelectionControls(
     handlePaint.setStrokeWidth(1 / zoom);
     canvas.drawLine(...stem, ...rotate, handlePaint);
     drawCircularHandle(canvas, handlePaint, rotate[0], rotate[1], 4.5, freeformBlue, zoom);
+  }
+}
+
+export function drawLassoPath(
+  canvas: SkCanvas,
+  points: readonly Point[],
+  zoom: number,
+  paint: SkPaint,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  if (points.length < 2) return;
+  const invZoom = 1 / Math.max(1e-6, zoom);
+  if (typeof Skia.PathBuilder?.Make === 'function') {
+    const builder = Skia.PathBuilder.Make();
+    let path: ReturnType<typeof builder.detach> | null = null;
+    const dash = typeof Skia.PathEffect?.MakeDash === 'function'
+      ? Skia.PathEffect.MakeDash([6 * invZoom, 4 * invZoom], 0)
+      : null;
+    try {
+      builder.moveTo(points[0][0] - ox, points[0][1] - oy);
+      for (let i = 1; i < points.length; i += 1) {
+        builder.lineTo(points[i][0] - ox, points[i][1] - oy);
+      }
+      if (points.length >= 3) builder.close();
+      path = builder.detach();
+      if (points.length >= 3) {
+        paint.setStyle(PaintStyle.Fill);
+        paint.setColor(lassoFill);
+        canvas.drawPath(path, paint);
+      }
+      paint.setStyle(PaintStyle.Stroke);
+      paint.setColor(freeformBlue);
+      paint.setStrokeWidth(1.6 * invZoom);
+      if (dash) paint.setPathEffect(dash);
+      canvas.drawPath(path, paint);
+    } finally {
+      if (dash) {
+        paint.setPathEffect(null);
+        dash.dispose();
+      }
+      paint.setStyle(PaintStyle.Stroke);
+      path?.dispose();
+      builder.dispose();
+    }
+    return;
+  }
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(freeformBlue);
+  paint.setStrokeWidth(1.6 * invZoom);
+  for (let i = 1; i < points.length; i += 1) {
+    canvas.drawLine(points[i - 1][0] - ox, points[i - 1][1] - oy, points[i][0] - ox, points[i][1] - oy, paint);
+  }
+}
+
+function drawTwoPassCursorPath(
+  canvas: SkCanvas,
+  path: ReturnType<ReturnType<typeof Skia.PathBuilder.Make>['detach']>,
+  invZoom: number,
+  paint: SkPaint,
+): void {
+  'worklet';
+  canvas.save();
+  canvas.translate(0, 0.8 * invZoom);
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(cursorShadow);
+  paint.setStrokeWidth(3.6 * invZoom);
+  canvas.drawPath(path, paint);
+  canvas.restore();
+
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(2.8 * invZoom);
+  canvas.drawPath(path, paint);
+
+  paint.setStyle(PaintStyle.Fill);
+  paint.setColor(cursorDark);
+  canvas.drawPath(path, paint);
+  paint.setStyle(PaintStyle.Stroke);
+}
+
+function drawResizeArrowCursor(
+  canvas: SkCanvas,
+  wx: number,
+  wy: number,
+  angleRad: number,
+  invZoom: number,
+  paint: SkPaint,
+): void {
+  'worklet';
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  const s = invZoom;
+  // 19dp closed symmetrical double-headed arrow polygon along X-axis
+  const verts: readonly (readonly [number, number])[] = [
+    [-9.5, 0], [-4.6, -4.5], [-4.6, -1.15], [4.6, -1.15], [4.6, -4.5],
+    [9.5, 0], [4.6, 4.5], [4.6, 1.15], [-4.6, 1.15], [-4.6, 4.5],
+  ];
+  if (typeof Skia.PathBuilder?.Make === 'function') {
+    const builder = Skia.PathBuilder.Make();
+    let path: ReturnType<typeof builder.detach> | null = null;
+    try {
+      for (let i = 0; i < verts.length; i += 1) {
+        const lx = verts[i][0] * s;
+        const ly = verts[i][1] * s;
+        const px = wx + lx * cos - ly * sin;
+        const py = wy + lx * sin + ly * cos;
+        if (i === 0) builder.moveTo(px, py);
+        else builder.lineTo(px, py);
+      }
+      builder.close();
+      path = builder.detach();
+      drawTwoPassCursorPath(canvas, path, invZoom, paint);
+    } finally {
+      path?.dispose();
+      builder.dispose();
+    }
+    return;
+  }
+  const dx = 9 * s * cos;
+  const dy = 9 * s * sin;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(3.4 * s);
+  canvas.drawLine(wx - dx, wy - dy, wx + dx, wy + dy, paint);
+  paint.setColor(cursorDark);
+  paint.setStrokeWidth(1.6 * s);
+  canvas.drawLine(wx - dx, wy - dy, wx + dx, wy + dy, paint);
+}
+
+function drawRotateArcCursor(
+  canvas: SkCanvas,
+  wx: number,
+  wy: number,
+  cornerIndex: number | undefined,
+  invZoom: number,
+  paint: SkPaint,
+): void {
+  'worklet';
+  // Orient curved double-headed arc tangentially around the hovered corner
+  const baseAngle = cornerIndex === 0 ? (-3 * Math.PI) / 4
+    : cornerIndex === 1 ? -Math.PI / 4
+    : cornerIndex === 2 ? Math.PI / 4
+    : cornerIndex === 3 ? (3 * Math.PI) / 4
+    : -Math.PI / 2;
+  const cosB = Math.cos(baseAngle);
+  const sinB = Math.sin(baseAngle);
+  const s = invZoom;
+  const cx = -7.8;
+  const rMid = 9.2;
+  const rOut = rMid + 1.15;
+  const rIn = rMid - 1.15;
+  const halfSweep = 0.68; // ~39° each side (~78° ribbon + 2 arrowheads ~= 18dp chord)
+  const tipSweep = 1.02;  // ~58° to arrowhead tip
+  const wingIn = rMid - 4.1;
+  const wingOut = rMid + 4.1;
+
+  if (typeof Skia.PathBuilder?.Make === 'function') {
+    const builder = Skia.PathBuilder.Make();
+    let path: ReturnType<typeof builder.detach> | null = null;
+    try {
+      const addPt = (lx: number, ly: number, first: boolean) => {
+        const px = wx + (lx * cosB - ly * sinB) * s;
+        const py = wy + (lx * sinB + ly * cosB) * s;
+        if (first) builder.moveTo(px, py);
+        else builder.lineTo(px, py);
+      };
+      // Start at negative-angle tip -> outer wing -> outer arc -> positive outer wing -> positive tip
+      addPt(cx + rMid * Math.cos(-tipSweep), rMid * Math.sin(-tipSweep), true);
+      addPt(cx + wingOut * Math.cos(-halfSweep), wingOut * Math.sin(-halfSweep), false);
+      const steps = 6;
+      for (let i = 0; i <= steps; i += 1) {
+        const a = -halfSweep + (2 * halfSweep * i) / steps;
+        addPt(cx + rOut * Math.cos(a), rOut * Math.sin(a), false);
+      }
+      addPt(cx + wingOut * Math.cos(halfSweep), wingOut * Math.sin(halfSweep), false);
+      addPt(cx + rMid * Math.cos(tipSweep), rMid * Math.sin(tipSweep), false);
+      addPt(cx + wingIn * Math.cos(halfSweep), wingIn * Math.sin(halfSweep), false);
+      for (let i = steps; i >= 0; i -= 1) {
+        const a = -halfSweep + (2 * halfSweep * i) / steps;
+        addPt(cx + rIn * Math.cos(a), rIn * Math.sin(a), false);
+      }
+      addPt(cx + wingIn * Math.cos(-halfSweep), wingIn * Math.sin(-halfSweep), false);
+      builder.close();
+      path = builder.detach();
+      drawTwoPassCursorPath(canvas, path, invZoom, paint);
+    } finally {
+      path?.dispose();
+      builder.dispose();
+    }
+    return;
+  }
+  const span = 7 * s;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(3.2 * s);
+  canvas.drawLine(wx - span, wy, wx + span, wy, paint);
+  paint.setColor(cursorDark);
+  paint.setStrokeWidth(1.6 * s);
+  canvas.drawLine(wx - span, wy, wx + span, wy, paint);
+}
+
+function drawCrosshairCursor(
+  canvas: SkCanvas,
+  wx: number,
+  wy: number,
+  invZoom: number,
+  paint: SkPaint,
+  penWidth: number | undefined,
+): void {
+  'worklet';
+  const arm = 9 * invZoom;
+  const gap = 1.6 * invZoom;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(3.4 * invZoom);
+  canvas.drawLine(wx - arm, wy, wx - gap, wy, paint);
+  canvas.drawLine(wx + gap, wy, wx + arm, wy, paint);
+  canvas.drawLine(wx, wy - arm, wx, wy - gap, paint);
+  canvas.drawLine(wx, wy + gap, wx, wy + arm, paint);
+
+  paint.setColor(cursorDark);
+  paint.setStrokeWidth(1.5 * invZoom);
+  canvas.drawLine(wx - arm, wy, wx - gap, wy, paint);
+  canvas.drawLine(wx + gap, wy, wx + arm, wy, paint);
+  canvas.drawLine(wx, wy - arm, wx, wy - gap, paint);
+  canvas.drawLine(wx, wy + gap, wx, wy + arm, paint);
+
+  if (penWidth !== undefined && penWidth > 0) {
+    const r = Math.max(1.5 * invZoom, Math.min(6 * invZoom, penWidth * 0.5));
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(hoverPenDot);
+    canvas.drawCircle(wx, wy, r, paint);
+    paint.setStyle(PaintStyle.Stroke);
+  }
+}
+
+function drawEraserCursor(
+  canvas: SkCanvas,
+  wx: number,
+  wy: number,
+  invZoom: number,
+  paint: SkPaint,
+): void {
+  'worklet';
+  const r = 8 * invZoom;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(3.4 * invZoom);
+  canvas.drawCircle(wx, wy, r, paint);
+  paint.setColor(cursorDark);
+  paint.setStrokeWidth(1.5 * invZoom);
+  canvas.drawCircle(wx, wy, r, paint);
+}
+
+export function drawHoverFeedback(
+  canvas: SkCanvas,
+  feedback: CanvasHoverFeedback,
+  zoom: number,
+  paint: SkPaint,
+  renderCustomCursor = false,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  const invZoom = 1 / Math.max(1e-6, zoom);
+  const { targetKind, targetPoint, worldPoint, cursor, cornerIndex, penWidth } = feedback;
+
+  // 1. Subtle handle highlight halo (always drawn when hovering handles/knobs/ports)
+  if (targetPoint && (targetKind === 'corner' || targetKind === 'edge'
+    || targetKind === 'connector-handle' || targetKind === 'connector-port')) {
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(hoverBlueHalo);
+    canvas.drawCircle(targetPoint[0] - ox, targetPoint[1] - oy, 9 * invZoom, paint);
+    paint.setStyle(PaintStyle.Stroke);
+  } else if (targetPoint && (targetKind === 'corner-radius' || targetKind === 'textbox-scale'
+    || targetKind === 'connector-bend')) {
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(hoverGreenHalo);
+    canvas.drawCircle(targetPoint[0] - ox, targetPoint[1] - oy, 9.5 * invZoom, paint);
+    paint.setStyle(PaintStyle.Stroke);
+  }
+
+  // 2. Crisp 2-pass macOS/Figma-grade Skia vector cursor (iPadOS/iOS when native blob is hidden)
+  const wx = worldPoint[0] - ox;
+  const wy = worldPoint[1] - oy;
+  if (renderCustomCursor) {
+    if (cursor === 'ew-resize') {
+      drawResizeArrowCursor(canvas, wx, wy, 0, invZoom, paint);
+      return;
+    }
+    if (cursor === 'ns-resize') {
+      drawResizeArrowCursor(canvas, wx, wy, Math.PI * 0.5, invZoom, paint);
+      return;
+    }
+    if (cursor === 'nwse-resize') {
+      drawResizeArrowCursor(canvas, wx, wy, Math.PI * 0.25, invZoom, paint);
+      return;
+    }
+    if (cursor === 'nesw-resize') {
+      drawResizeArrowCursor(canvas, wx, wy, -Math.PI * 0.25, invZoom, paint);
+      return;
+    }
+    if (cursor === 'rotate') {
+      drawRotateArcCursor(canvas, wx, wy, cornerIndex, invZoom, paint);
+      return;
+    }
+    if (cursor === 'crosshair') {
+      drawCrosshairCursor(canvas, wx, wy, invZoom, paint, penWidth);
+      return;
+    }
+    if (cursor === 'eraser') {
+      drawEraserCursor(canvas, wx, wy, invZoom, paint);
+      return;
+    }
+    return;
+  }
+
+  // 3. Minimal non-cursor tool reticles when platform renders native pointer icons (e.g. Android)
+  if (cursor === 'eraser') {
+    drawEraserCursor(canvas, wx, wy, invZoom, paint);
+  } else if (penWidth !== undefined && penWidth > 0) {
+    const r = Math.max(2 * invZoom, penWidth * 0.5);
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(hoverPenDot);
+    canvas.drawCircle(wx, wy, r, paint);
+    paint.setStyle(PaintStyle.Stroke);
   }
 }
 

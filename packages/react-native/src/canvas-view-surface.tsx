@@ -2,7 +2,7 @@ import type { CanvasEngine } from '@canvexa/core';
 import { useCallback, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
-  GestureDetector, type useCompetingGestures, type useManualGesture,
+  GestureDetector, type useCompetingGestures, type useManualGesture, type useSimultaneousGestures,
 } from 'react-native-gesture-handler';
 import type {
   CanvasEditingSnapshot, CanvasRuntime, CanvasSelectionSnapshot,
@@ -22,7 +22,8 @@ export interface CanvasViewSurfaceProps extends Omit<GraphiteCanvasProps, 'frame
 
 export interface CanvasViewFrameProps extends CanvasViewSurfaceProps {
   readonly frame: GraphiteCanvasProps['frame'];
-  readonly gesture?: ReturnType<typeof useCompetingGestures> | ReturnType<typeof useManualGesture>;
+  readonly gesture?: ReturnType<typeof useCompetingGestures> | ReturnType<typeof useManualGesture>
+    | ReturnType<typeof useSimultaneousGestures>;
 }
 
 const ignoreFault: GraphiteCanvasProps['onFault'] = () => {};

@@ -52,4 +52,22 @@ export {
   formatFileSize,
   type FileCardProps,
 } from './file-card';
+export {
+  applyBatchStylePatch,
+  changeShapeKindProps,
+  getSharedSelectionStyle,
+  type BatchStylePatch,
+  type SharedSelectionStyle,
+} from './batch-ops';
+export {
+  applyPhotoStylePatch,
+  createPhotoRectProps,
+  getPhotoStyle,
+  isPhotoElement,
+  type CreatePhotoRectOptions,
+  type PhotoFit,
+  type PhotoStyleInfo,
+  type PhotoStylePatch,
+  type PhotoStylePatchResult,
+} from './image-style';
 export { boardsPlugin } from './plugin';

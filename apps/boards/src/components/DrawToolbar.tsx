@@ -1,10 +1,10 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CanvasPenStyle } from '@canvexa/react-native';
 import { AnimatedPillButton, SpringPopView } from './ui/MotionPrimitives';
-import { CheckIcon, DrawIcon, EraserIcon } from './ui/icons';
+import { CheckIcon, DrawIcon, EraserIcon, MarqueeIcon } from './ui/icons';
 import { glassPanelStyle, INK_SWATCHES, type BoardsTheme } from './ui/theme';
 
-export type DrawBrushKind = 'pen' | 'pressure' | 'highlighter' | 'eraser';
+export type DrawBrushKind = 'pen' | 'pressure' | 'highlighter' | 'lasso' | 'eraser';
 
 export interface DrawState {
   readonly brush: DrawBrushKind;
@@ -58,11 +58,13 @@ const BRUSHES: readonly { readonly id: DrawBrushKind; readonly label: string }[]
   { id: 'pen', label: 'Pen' },
   { id: 'pressure', label: 'Brush' },
   { id: 'highlighter', label: 'Marker' },
+  { id: 'lasso', label: 'Lasso' },
   { id: 'eraser', label: 'Eraser' },
 ]);
 
 export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToolbarProps) {
   const isEraser = state.brush === 'eraser';
+  const isLasso = state.brush === 'lasso';
 
   return (
     <View style={[glassPanelStyle(theme, 24), styles.tray, compact ? styles.trayCompact : styles.trayRegular]}>
@@ -75,7 +77,7 @@ export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToo
         >
           {BRUSHES.map((item) => {
             const active = state.brush === item.id;
-            const accentColor = item.id === 'eraser' ? theme.textPrimary : state.color;
+            const accentColor = item.id === 'eraser' || item.id === 'lasso' ? theme.textPrimary : state.color;
             return (
               <SpringPopView key={item.id} active={active} lift={compact ? -5 : -7}>
                 <AnimatedPillButton
@@ -94,6 +96,8 @@ export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToo
                 >
                   {item.id === 'eraser' ? (
                     <EraserIcon size={compact ? 16 : 18} color={active ? theme.accent : theme.textPrimary} />
+                  ) : item.id === 'lasso' ? (
+                    <MarqueeIcon size={compact ? 16 : 17} color={active ? theme.accent : theme.textPrimary} />
                   ) : (
                     <View style={styles.nibPreview}>
                       <DrawIcon size={compact ? 15 : 16} color={active ? theme.accent : theme.textPrimary} />
@@ -135,7 +139,19 @@ export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToo
         </AnimatedPillButton>
       </View>
 
-      {!isEraser ? (
+      {isEraser ? (
+        <View style={[styles.eraserHintRow, { borderTopColor: theme.divider }]}>
+          <Text style={[styles.eraserHint, { color: theme.textMuted }]}>
+            Drag across drawn ink strokes to erase them cleanly
+          </Text>
+        </View>
+      ) : isLasso ? (
+        <View style={[styles.eraserHintRow, { borderTopColor: theme.divider }]}>
+          <Text style={[styles.eraserHint, { color: theme.textMuted }]}>
+            Circle strokes or items to select, move, or recolor them
+          </Text>
+        </View>
+      ) : (
         <View style={[styles.bottomRow, { borderTopColor: theme.divider }]}>
           <View style={styles.widthGroup}>
             {STROKE_WIDTHS.map((w, index) => {
@@ -183,12 +199,6 @@ export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToo
             })}
           </ScrollView>
         </View>
-      ) : (
-        <View style={[styles.eraserHintRow, { borderTopColor: theme.divider }]}>
-          <Text style={[styles.eraserHint, { color: theme.textMuted }]}>
-            Drag across drawn ink strokes to erase them cleanly
-          </Text>
-        </View>
       )}
     </View>
   );
@@ -206,8 +216,8 @@ const styles = StyleSheet.create({
     maxWidth: 440,
   },
   trayRegular: {
-    width: 520,
-    maxWidth: '92%',
+    width: 560,
+    maxWidth: '94%',
   },
   topRow: {
     flexDirection: 'row',
@@ -240,8 +250,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    minWidth: 54,
-    paddingHorizontal: 7,
+    minWidth: 50,
+    paddingHorizontal: 6,
     paddingVertical: 6,
     borderRadius: 13,
   },

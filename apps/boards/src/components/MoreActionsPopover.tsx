@@ -15,6 +15,7 @@ export interface MoreActionsPopoverProps {
   readonly constrainProportions: boolean;
   readonly anyLocked: boolean;
   readonly editActionLabel?: string;
+  readonly showChangeShape?: boolean;
   readonly onCopyStyle: () => void;
   readonly onPasteStyle: () => void;
   readonly onSaveInsertStyle: () => void;
@@ -24,6 +25,7 @@ export interface MoreActionsPopoverProps {
   readonly onFlip: (axis: CanvasFlipAxis) => void;
   readonly onToggleLock: (locked: boolean) => void;
   readonly onEditAction?: () => void;
+  readonly onChangeShape?: () => void;
 }
 
 const LAYER_OPS: readonly { readonly op: CanvasReorderOperation; readonly label: string }[] = Object.freeze([
@@ -45,6 +47,7 @@ export function MoreActionsPopover({
   constrainProportions,
   anyLocked,
   editActionLabel,
+  showChangeShape = false,
   onCopyStyle,
   onPasteStyle,
   onSaveInsertStyle,
@@ -54,10 +57,26 @@ export function MoreActionsPopover({
   onFlip,
   onToggleLock,
   onEditAction,
+  onChangeShape,
 }: MoreActionsPopoverProps) {
   return (
     <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="More Actions" maxWidth={350}>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
+        {showChangeShape && onChangeShape ? (
+          <View style={styles.section}>
+            <AnimatedPillButton
+              onPress={() => {
+                onClose();
+                onChangeShape();
+              }}
+              testID="more-change-shape"
+              style={[styles.fullBtn, { backgroundColor: theme.accentSoft }]}
+            >
+              <Text style={[styles.btnText, { color: theme.accent }]}>Change Shape</Text>
+            </AnimatedPillButton>
+          </View>
+        ) : null}
+
         {editActionLabel && onEditAction ? (
           <View style={styles.section}>
             <AnimatedPillButton

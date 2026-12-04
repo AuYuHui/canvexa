@@ -7,6 +7,7 @@ import {
   type SnapGuideSegment, type TransformCommand,
 } from '@canvexa/core';
 import type { SkImage } from 'react-native-skia';
+import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
 import type { CanvasRuntime } from './canvas-runtime.js';
 import { buildPenPreview, type CanvasPenStyle } from './canvas-view-tools.js';
 import type { CanvasGraphiteFrame } from './graphite-canvas.js';
@@ -18,12 +19,16 @@ import {
   acceptsNewConnection, acceptsReconnect, closestHandle, nearestReconnectPort,
   previewCanvasConnection, type ConnectPreview, type ReconnectPreview,
 } from './sdk-reconnect.js';
+import type {
+  CanvasMarqueeMode, CornerRadiusDragState, TextBoxScaleDragState,
+} from './canvas-view-special-handles.js';
 import {
   effectiveConnectorControlPlan, hitCanvasConnectorControl, hitCanvasImageCrop, movedNodes, noMovedNodes,
-  selectedPortBadgeCenter, selectionLayout, type CanvasSelectionStyle, type SdkRenderFrame, type SdkScene,
+  selectedPortBadgeCenter, selectionLayout, type CanvasElementHandleMode, type CanvasSelectionStyle,
+  type SdkRenderFrame, type SdkScene,
 } from './sdk-scene.js';
 import {
-  containsRect, type SelectionAffine, type SelectionGesture, type SnapGuides,
+  containsRect, rectsIntersect, type SelectionAffine, type SelectionGesture, type SnapGuides,
 } from './sdk-selection-transform.js';
 
 export type CanvasPortsVisibility = 'connect-only' | 'selected' | 'all' | 'never';
@@ -46,8 +51,11 @@ export type CanvasDragMode =
   | { readonly kind: 'marquee'; readonly start: Point }
   | { readonly kind: 'pen' }
   | { readonly kind: 'eraser' }
+  | { readonly kind: 'lasso' }
   | { readonly kind: 'crop'; readonly crop: ImageCropDragState }
   | { readonly kind: 'connector-control'; readonly control: ConnectorControlDragState }
+  | { readonly kind: 'corner-radius'; readonly drag: CornerRadiusDragState }
+  | { readonly kind: 'textbox-scale'; readonly drag: TextBoxScaleDragState }
   | { readonly kind: 'drag'; readonly elementId: string }
   | { readonly kind: 'transform'; readonly gesture: SelectionGesture; readonly bounds: Rect; readonly ids: readonly string[] }
   | { readonly kind: 'connect'; readonly preview: ConnectPreview }
@@ -65,6 +73,11 @@ export interface BuildEngineFrameInput {
   readonly showPorts: CanvasPortsVisibility;
   readonly selectionStyle?: CanvasSelectionStyle;
   readonly showRotationHandle?: boolean;
+  readonly selectionHandleMode?: CanvasElementHandleMode;
+  readonly cornerRadiusKnob?: Point;
+  readonly lassoPoints?: readonly Point[];
+  readonly hoverFeedback?: CanvasHoverFeedback;
+  readonly renderCustomHoverCursor?: boolean;
   readonly marquee: Rect | undefined;
   readonly affine: SelectionAffine | undefined;
   readonly snapGuides: SnapGuides | undefined;
@@ -123,12 +136,20 @@ export function buildSceneSnap(
   return createSmartSnap(rects, gridSpacing);
 }
 
-export function collectMarqueeHits(scene: SdkScene, box: Rect): readonly string[] {
+export function collectMarqueeHits(
+  scene: SdkScene,
+  box: Rect,
+  mode: CanvasMarqueeMode = 'contain',
+): readonly string[] {
   'worklet';
   const hits: string[] = [];
   for (let i = 0; i < scene.nodes.length; i += 1) {
     const node = scene.nodes[i];
-    if (node.worldBounds && node.opacity > 0 && containsRect(box, node.worldBounds)) hits.push(node.id);
+    if (!node.worldBounds || !(node.opacity > 0)) continue;
+    const matched = mode === 'intersect'
+      ? rectsIntersect(box, node.worldBounds)
+      : containsRect(box, node.worldBounds);
+    if (matched) hits.push(node.id);
   }
   return hits;
 }
@@ -269,6 +290,11 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       selectionStyle: input.selectionStyle,
       showRotationHandle: input.showRotationHandle,
       selectionEdgeHandles: input.selectionStyle === 'freeform' && ids.length === 1,
+      selectionHandleMode: input.selectionHandleMode,
+      cornerRadiusKnob: input.cornerRadiusKnob,
+      lassoPoints: input.lassoPoints,
+      hoverFeedback: input.hoverFeedback,
+      renderCustomHoverCursor: input.renderCustomHoverCursor,
       selectedElements: ids.length ? selectedMap : undefined,
       marquee: input.marquee,
       transformBox,
