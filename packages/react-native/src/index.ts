@@ -42,6 +42,24 @@ export { CANVAS_RULER_INSETS, drawCanvasRulers } from './canvas-rulers.js';
 export { GRAPHITE_PENDING_LIMIT, GraphiteRecordingTracker, recordGraphiteFrame, settleUnsettledRecording,
   type RecordingGenerationScope, type RecordingStage, type RecordingTimings } from './graphite-recording.js';
 export { decodeCanvasImage } from './image-decode.js';
+export {
+  DEFAULT_IMAGE_PUBLISH_COALESCE_MS, DEFAULT_MAX_ENCODED_IMAGE_BYTES, createDefaultCanvasImageLoader,
+  readRemoteCanvasImage, useCanvasImages, type CanvasImageEncodedPayload, type CanvasImageEncodedSource,
+  type CanvasImageLoadSource, type CanvasImagePrefetchStatus, type CanvasImagePreloadedSource,
+  type CanvasImageSourceLoader, type CanvasImageStatus, type DefaultCanvasImageLoaderOptions,
+  type UseCanvasImagesOptions, type UseCanvasImagesResult,
+} from './use-canvas-images.js';
+export { ENCODED_IMAGE_BUDGET, EncodedImageBudget } from './encoded-image-budget.js';
+export {
+  IMAGE_CACHE_LIMITS, IMAGE_PREFETCH_LIMITS, ImageCache, hasDistinctThumbnail, imageKey, imageRectangles,
+  imageRequests, isOriginalImageKey, originalImageKey, type ImageCacheLimits, type ImageEncodedAdmission,
+  type ImageLoadPriority, type ImagePin, type ImageRasterAdmission, type ImageRequest, type ImageSnapshot,
+  type LoadedImage, type PinnedImage,
+} from './sdk-image-cache.js';
+export {
+  IMAGE_LOD_DWELL_MS, MAX_ORIGINAL_IMAGES, ORIGINAL_ENTER_RATIO, ORIGINAL_EXIT_RATIO, advanceImageLod,
+  chooseOriginals, type ImageLodState,
+} from './sdk-image-lod.js';
 export { createSkiaExportRenderer, type SkiaExportRendererOptions } from './sdk-export.js';
 export { registerCanvasShaderEffect } from './shader-effect.js';
 export { prepareUiHitProgram } from './prepare-ui-hit.js';

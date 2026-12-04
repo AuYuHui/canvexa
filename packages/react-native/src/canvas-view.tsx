@@ -3,7 +3,7 @@ import {
   type CameraCenter, type CameraPose, type CanvasEngine, type CanvasSnap, type Matrix2D,
   type Point, type Rect, type SnapGuideSegment, type TransformCommand,
 } from '@canvexa/core';
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector, useCompetingGestures, useManualGesture, usePanGesture,
@@ -34,6 +34,7 @@ import {
   beginSelectionTransform, containsRect, previewAffine, resolveSelectionTransform, selectionRect,
   type SelectionAffine, type SelectionGesture, type SnapGuides,
 } from './sdk-selection-transform.js';
+import { useCanvasImages, type CanvasImageStatus, type UseCanvasImagesOptions } from './use-canvas-images.js';
 import { useEngineSceneHandoff } from './use-engine-scene-handoff.js';
 
 interface CanvasViewSurfaceProps extends Omit<GraphiteCanvasProps, 'frame' | 'onFault'> {
@@ -47,10 +48,12 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly initialCamera?: CameraPose;
   readonly initialTool?: CanvasRuntimeTool;
   readonly sceneOptions?: Omit<CanvasSceneOptions, 'cache'>;
+  readonly imageOptions?: UseCanvasImagesOptions;
   readonly enableInPlaceEditing?: boolean;
   readonly enableSnap?: boolean;
   readonly showSemantics?: boolean;
   readonly onSelectionChange?: (elementId: string | undefined) => void;
+  readonly onImageStatusChange?: (status: CanvasImageStatus) => void;
   readonly onExportRecovery?: (serializedDocument: string) => void;
 }
 
@@ -132,10 +135,13 @@ function EngineCanvas({
   initialCamera = defaultCamera,
   initialTool: _initialTool,
   sceneOptions,
+  imageOptions,
+  imageDemand,
   enableInPlaceEditing = true,
   enableSnap = true,
   showSemantics = false,
   onSelectionChange,
+  onImageStatusChange,
   onExportRecovery,
   onAccessDocument,
   onExportDocument,
@@ -147,6 +153,13 @@ function EngineCanvas({
   const { runtime, registerUiBridge } = useCanvasContext();
   const [bootstrap] = useState(() => emptyCanvasScene(engine.scene.stamp));
   const scene = useEngineSceneHandoff(engine, sceneOptions, onFault);
+  const {
+    atlas: imageAtlas, adaptive: adaptiveImages, enabled: imagesEnabled,
+    requestViewportImages, status: imageStatus,
+  } = useCanvasImages(engine, { adaptive: true, ledger: runtime.resourceLedger, ...imageOptions });
+  const onImageStatusChangeRef = useRef(onImageStatusChange);
+  useEffect(() => { onImageStatusChangeRef.current = onImageStatusChange; }, [onImageStatusChange]);
+  useEffect(() => { onImageStatusChangeRef.current?.(imageStatus); }, [imageStatus]);
 
   const selectionSnap = useSyncExternalStore(
     useCallback((cb) => runtime.subscribeSelection(cb), [runtime]),
@@ -354,6 +367,7 @@ function EngineCanvas({
         connecting: connecting.get(),
         zoom: pose.zoom,
         revision: revision.get(),
+        imageAtlas: imageAtlas.get(),
         viewport: [-pose.x / pose.zoom, -pose.y / pose.zoom, width / pose.zoom, height / pose.zoom],
       },
     };
@@ -606,6 +620,18 @@ function EngineCanvas({
     else onExportRecovery?.(engine.save());
   }, [engine, onExportDocument, onExportRecovery]);
 
+  const resolvedImageDemand = useMemo(() => {
+    if (!imagesEnabled || !adaptiveImages) return imageDemand;
+    if (!imageDemand) return { onDemand: requestViewportImages };
+    return {
+      onDemand: (next: Parameters<typeof requestViewportImages>[0]) => {
+        requestViewportImages(next);
+        imageDemand.onDemand(next);
+      },
+      onDrawTier: imageDemand.onDrawTier,
+    };
+  }, [adaptiveImages, imageDemand, imagesEnabled, requestViewportImages]);
+
   const activeElement = editingSnap.elementId ? engine.scene.elements[editingSnap.elementId] : undefined;
   const currentViewport = runtime.getViewport().viewport;
 
@@ -616,6 +642,7 @@ function EngineCanvas({
       gesture={gesture}
       onLayout={onLayout}
       onFault={onFault}
+      imageDemand={resolvedImageDemand}
       resourceLedger={runtime.resourceLedger}
       onQualityChange={handleQualityChange}
       onAccessDocument={onAccessDocument}
