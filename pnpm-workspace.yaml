@@ -15,4 +15,3 @@ catalog:
 
 patchedDependencies:
   react-native-skia@3.13.1: patches/react-native-skia@3.13.1.patch
-  react-native-worklets@0.14.1: patches/react-native-worklets@0.14.1.patch

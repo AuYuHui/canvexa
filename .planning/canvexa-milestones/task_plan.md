@@ -2,8 +2,8 @@
 
 目标是按《RN Infinite Canvas Engine · Skia V3 实施方案与工程验收规范》v1.1 完成 M0–M4。规格文件 SHA-256 为 `44302fc5d765698794c1f27b4934a9962f8feb6172430d2db5be1c2c413f526d`。范围见规格 §2 和 §14，验收采用 §15–§17。
 
-- **当前阶段（2026-12-04）**：Stage 1–4 架构收敛、全部 P0（27 项）与 P1（18 项）代码缺口、93/93 测试文件（426/426 Vitest 用例）、4/4 Python 测试、340-worklet Babel 作用域零未绑定全局审计、外部消费端 `.tgz` 双端 Expo Hermes 打包，以及 iOS 27.0 / Android API 36 Release 模拟器回归已全部闭环。
-- **诚实 Gate 判定（§2.2 / ARC-22）**：所有物理真机专属门槛显式延后，因此 M0–M3 总体 Gate 均保持 `BLOCKED`（0 `PASS`）。完整逐项台账见 [功能矩阵](../../docs/feature-parity-matrix.md) 与 [H0–H5 专项台账](hardening.md)。
+- **当前阶段（2026-12-04）**：Stage 1–4 架构收敛、H1–H2 底层补丁审计与最小化收敛（移除 `saxes@6.0.0.patch` 与 `react-native-worklets@*.patch`，仅保留 `react-native-skia@3.13.1.patch`）、全部 P0（27 项）与 P1（18 项）代码缺口、**99/99 测试文件（492/492 Vitest 用例）**、4/4 Python 测试、340-worklet Babel 作用域零未绑定全局审计、外部消费端 `.tgz` 双端 Expo Hermes 打包，以及双端物理真机关键门槛（**Android 零主动 GC 30 min E12 混合长稳 `PASS` `+15,188 KiB`**、Android B02/B06 FrameTimeline 120 Hz、Android B07 `333.43 ms`、iPhone 18 Pro B02/B06 120 Hz / B05 9 事件交接 / B10 5× 冷启 / 独立 Consumer）已闭环。
+- **诚实 Gate 判定（§2.2 / ARC-22）**：尚余 iOS 30 min E12、Android Consumer 真机 USB 安装确认（`INSTALL_FAILED_USER_RESTRICTED`）、profileable `heapprofd` 原生栈归属、多档物理机型矩阵、物理 IME/读屏/外设、真实驱动 `gpu.lost` 与 WP17.P0 传递许可审计，因此 M0–M3 总体 Gate 继续保持 `BLOCKED`（0 `PASS`）。完整逐项台账见 [功能矩阵](../../docs/feature-parity-matrix.md)、[H0–H5 专项台账](hardening.md) 与 [补丁审计表](../../docs/wp/WP11/P0/patch-audit.md)。
 
 | 里程碑 | 状态 | 代码与模拟器闭环 | 待补物理真机与发布签收 |
 |---|---|---|---|

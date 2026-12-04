@@ -3,8 +3,8 @@
 本矩阵依据《RN Infinite Canvas Engine · Skia V3 实施方案与工程验收规范》v1.1 §2、§14.4 与 §17.1 维护，逐项追踪全部 **61 项稳定 Feature ID**（P0 27 项、P1 18 项、P2 16 项）。
 
 - **工程基线**：`734444b` + Stage 1–4 收敛与双端模拟器全绿 · 规范 SHA-256 `44302fc5d765698794c1f27b4934a9962f8feb6172430d2db5be1c2c413f526d`
-- **全工作区自动化验证（2026-12-04）**：**93/93 测试文件、426/426 Vitest 用例 PASS** + 4/4 Python 测试 PASS + **340-worklet Babel 作用域审计（0 未绑定全局）PASS** + `pnpm lint`（0 warning/0 error）+ `pnpm typecheck` + `scripts/check-file-length.mjs` + 外部打包消费端 iOS/Android Expo Hermes 打包均 PASS。
-- **双端 Release 模拟器验证（iOS 27.0 iPhone 18 Pro Max + Android API 36 `emulator-5554`）**：iOS/Android 四阶段 Graphite 录制故障恢复、20 轮 `CanvasResourceLedger` 探针（`live=0/bytes=0/disposed=80/leaked=0`）、`DefaultGpuUnavailableView`、P1 位图遮罩/组隔离/PNG 导出（568×440）、`±1,000,000` Floating Origin（`32×`/`1/64×`）、收敛后 M1 SDK + 原位 `TextInput` + 语义抽屉 + L1 网格与 B05 全部 0 崩溃 PASS。
+- **全工作区自动化验证（2026-12-04）**：**99/99 测试文件、492/492 Vitest 用例 PASS** + 4/4 Python 测试 PASS + **340-worklet Babel 作用域审计（0 未绑定全局）PASS** + `pnpm lint`（0 warning/0 error）+ `pnpm typecheck` + `scripts/check-file-length.mjs` + 零补丁外部打包消费端 iOS/Android Expo Hermes 打包均 PASS。
+- **双端物理真机与模拟器验证（2026-12-04）**：Redmi `23049RAD8C`（Android 15）通过 H1-03C A/B/C/D 隔离、B02/B03 20 轮、B11 10× 零增长、B07 `333.43 ms`、B02/B06 SurfaceFlinger FrameTimeline 与 **Candidate C 零主动 GC 30 min E12 混合长稳 `PASS`（`+15,188 KiB`）**；iPhone 18 Pro（iOS 27.2.1）通过 M1/B05 9 事件交接、B02 5×/B06 120 Hz、B10 5× 冷启与独立 `.tgz` Consumer；双端 Release 模拟器全量回归通过。
 - **上游固定提交**：Leafer Core `e416702`、Leafer UI `32f360d`、Leafer-in `4b94e5b`、xyflow `9635a06`、React Native Skia `v3.13.1` (`13bdf30`)（完整源码哈希与许可审计见 [WP00 审计](wp/WP00/P0/acceptance.md) 与 [provenance.md](provenance.md)）
 - **状态诚实原则（§2.2、ARC-22）**：
   - 仅使用规范枚举：`NOT_STARTED` / `IN_PROGRESS` / `PASS` / `FAIL` / `BLOCKED` / `NOT_IN_RELEASE`。

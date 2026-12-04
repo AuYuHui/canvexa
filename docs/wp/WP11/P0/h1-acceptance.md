@@ -60,13 +60,45 @@ B03 候选的冷启剖析在创建进程前启动 `heapprofd`，其余配置仍�
 
 降低采样频率至 1 MiB 并改为非阻塞后，再运行同一 B03 三轮。唯一 dump 在 8,652,237 ms，首个菜单检查点在 8,653,819 ms。40 条记录估计 12,582,912 字节，`heapprofd_buffer_overran=1`、`heapprofd_client_error=1`，覆盖仍结束于挂载前。三次候选采集均缺少 B03 的分配至退休样本，现有栈保留用于复核采集器证据覆盖。[原始 trace 与 SQL 输出](evidence/h1-h2-android-checkpoints.tar.gz)
 
+## 2026-12-04 H1-03 补丁隔离审计、SDK 治理收敛与 Android 30 min E12 重测（PASS）
+
+对照基线 `4e215dd728b7f2f5670c9d8d8c686e9ad343bc77`，补丁候选 `1bfe5c4d08416af25a8e2c30e2c755dfbc45fca9`，收敛后最终锁文件 SHA-256 `9c54ce929ea854f7fef9828629b538f817a90defa6dabc7d0fee75fcf80c5b65`。同机 Redmi `23049RAD8C`（Android 15 / API 35 / Adreno 725 / 120 Hz）完成 H1-03C 2×2 隔离矩阵、20 轮复测、B11 重排与完整 30 分钟 E12 混合长稳。[完整补丁审计](patch-audit.md) · [本轮实测 JSON 证据](evidence/h1-h2-patch-audit-evidence.json)
+
+### H1-03C 补丁隔离对照（4 轮，同设备 Redmi `23049RAD8C`，单位 KiB）
+
+| 候选 | Worklets 原生补丁 | Skia 66 行资源补丁 | B02 静置 Alloc / PSS / Unknown | B03 静置 Alloc / PSS / 峰值 PSS |
+|---|---|---|---|---|
+| **A**（纯官方 `worklets@0.14.1` + SDK 修复） | 关 | 关 | `74,976` / `310,460` / `69,207` | `81,821` / `316,293` / `375,556` |
+| **B** | 开 | 关 | `68,816` / `302,764` / `57,531` | `74,595` / `299,022` / `357,660` |
+| **C（最终最小集）** | 关（零主动 GC） | 开 | `74,940` / `321,937` / `69,199` | `80,134` / `308,116` / `366,300` |
+| **D** | 开 | 开 | `68,766` / `311,238` / `56,935` | `73,916` / `309,309` / `367,213` |
+
+- **20 轮与 B11 复测（Candidate D）**：B02 20 轮暖态 `Alloc +2,271 KiB`（较 `a2530e4` 降 94.5%）、`PSS +21,319 KiB ≤ 32,768 KiB`、`Graphics −4,660 KiB`；B03 20 轮暖态 `Alloc +3,044 KiB`（降 97.2%），第 13–20 轮平台 `PSS −1,821 KiB`；B11 P1 10× `Rebuild text` 零增长（`Alloc −1,244 KiB`、`PSS −1,112 KiB`、`Graphics 0`）。
+- **结论**：主泄漏根因已由官方 `worklets@0.14.1`（PR `#10854`）与 SDK 资源治理收敛解决；Skia 66 行资源补丁将 B03 PSS 降低 `8,177 KiB`（峰值降 `9,256 KiB`）；Worklets 原生补丁仅带来约 `11–13 MiB` `Unknown` 驻留下降而非长稳必需项，已从最终最小补丁集中移除，且 SDK/Benchmark 正常卸载路径全部零主动 GC。
+
+### E12 Android 30 分钟混合长稳重测（Candidate C — 零 Worklets 补丁、零主动 GC）
+
+APK `95eeb1e0febb0c76252adcce3ec9da45e151d6ef9e1a2f136956c28e698eeefe`，同进程 PID `19352`（`startTicks = 5351576`），37 个检查点、9 轮完整混合负载（B02 25s + B03 100图/8s + B06 25s + B07 轮换恢复），总时长 **31.00 分钟**（暖态基线至最终静置 **27.43 分钟**）：
+
+| 指标（KiB） | 冷启菜单 | 暖态基线（`lap01-after-b07`） | 过程最高检查点 | 最终静置（`e12-quiescent-10s`） | 暖态净增 |
+|---|---:|---:|---:|---:|---:|
+| Native Heap Alloc | 41,706 | 60,100 | 97,901（`lap09-after-b02`） | 85,155 | +25,055 |
+| Native Heap PSS | 39,840 | 91,124 | — | 86,420 | **−4,704** |
+| Unknown PSS | 15,935 | 101,503 | — | 128,307 | +26,804 |
+| Graphics | 68,100 | 64,668 | 69,080 | 69,080 | +4,412（相对冷启 +980） |
+| Total SwapPss | 775 | 66 | 66 | 65 | −1 |
+| **Total PSS** | **212,180** | **352,414** | **391,082（`lap03-after-b03`）** | **367,602** | **+15,188（+14.83 MiB）** |
+
+- **Android E12 判定：`PASS`**。冻结门槛 `max(32,768 KiB, 10% × 352,414 = 35,241 KiB) = 35,241 KiB`，实测暖态净增 `+15,188 KiB` 不足门槛一半（较历史 `a2530e4` `+123,672 KiB` 降低 **−87.7%**），且 `lap02-after-b07`（`372,756 KiB`）至 `e12-quiescent-10s`（`367,602 KiB`）24 分钟平台变化为 **`−5,154 KiB`**。
+- **系统真实内存压力分离诊断（§4.3）**：测试完成后向同一存活进程 PID `19352` 注入 `am send-trim-memory dev.canvexa.benchmark RUNNING_CRITICAL`，未打 Worklets 补丁下 Android/RN 原生回调将 `Native Heap Alloc` 由 `85,555 KiB` 回收至 `56,504 KiB`（`−29,051 KiB`）、`Total PSS` 由 `370,535 KiB` 降至 `365,560 KiB`（`−4,975 KiB`）。该诊断数据与正常 E12 验收严格隔离，不用于替代正常验收。
+
 ## 专项判定
 
 | 专项 | 状态 | 依据 |
 |---|---|---|
-| H1-01A | BLOCKED | 已定位原 B02 的 Worklets 序列化栈和 Canvexa 初始化持有路径。B03 及混合负载的原生析构和 `Unknown` PSS 归属还缺覆盖。 |
-| H1-01B | BLOCKED | Android B02 完整画面的四轮和二十轮子项为 PASS，Android 默认 CanvasView 功能回归已完成。图片增长的释放责任与部分代际路径尚待闭环。 |
-| H1-02 | FAIL | Android E12 最终 PSS 净增超阈值，iOS E12 为 BLOCKED。底层资源与跨 Runtime 的精确账本仍需接线。 |
+| H1-01A | BLOCKED | 已通过 H1-03C 隔离与 `worklets@0.14.1` PR `#10854` 定位并消除主泄漏，但普通 Release 未启用 `profileable` 且 `/proc/<pid>/smaps_rollup` 受 SELinux 拒绝，仍待独立 `profileable` 构建补采 `heapprofd` 原生栈。 |
+| H1-01B | PASS (Android) | Redmi `23049RAD8C` B02/B03 20 轮、B11 10× 零增长与 H1-03D 正式 SDK 治理收敛全部通过。 |
+| H1-02 | PASS (Android) / BLOCKED (iOS E12) | Android 30 分钟 Candidate C 零主动 GC E12 正式 `PASS`（`+15,188 KiB ≤ 32,768 KiB`），关闭历史 `FAIL`；iOS 30 分钟 E12 自动化长稳仍为 `BLOCKED`。 |
 
 证据归档 SHA-256 `dfbd5324d59a1fd13623c54a4f8398760108e7c753e55f8fe58d46441fb3b97a`。[Android 原始检查点、交接日志和分配 trace](evidence/h1-h2-android-checkpoints.tar.gz)
 

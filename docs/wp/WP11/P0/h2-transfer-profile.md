@@ -62,3 +62,15 @@ APK SHA-256 `fc3bd24fec467ab62962f2acfd279af5e9f2eca7e510b65b5b56a9422d080f1a`�
 六次原有命令顺序及最终内容版本保留。窗口分别读回 `1:17`、`1:33`、`1:49`、`1:65`、`1:81`、`1:97`，每次消费 8 个回执且剩余为零。两次 Android 独立全量样本满足 1 秒**提交诊断**门槛。App 层 RN 编码仍占全量主要成本，样本缺少 native 侧单独的反序列化时钟。
 
 同一候选在 Android 的 12 轮混合长稳中，普通增量、强制全量和丢 ACK 各作四轮。普通从解除压力到提交为 292.28–359.71 ms，四个全量样本为 798.45–829.88 ms，丢 ACK 为 349.79–372.92 ms。每轮最终消费 8 条应消账回执，余数为 0。Android 全量提交子项为 PASS。首个有效实际呈现仍缺逐帧关联，同一 iOS Release 在目标设备上尚无法启动，H2-03 总体保持 BLOCKED。[Android 原始日志](evidence/h1-h2-android-checkpoints.tar.gz) · [E12](h1-acceptance.md#e12-android-混合长稳)
+
+### 2026-12-04 H2-04 / H2-05 双端物理真机复测（静态合批加固 + `worklets@0.14.1`）
+
+本轮修复静态合批阴影/模糊/外描边越界裁剪、跨网格拖拽脏桶失效、`applyCanvasSceneDelta` 错用新 `batchId` 索引旧桶及容器隔离/遮罩差异判定，并在双端物理真机完成复测（[原始汇总](evidence/h1-h2-patch-audit-evidence.json)）：
+
+| 平台与负载 | 观测口径 | 实测结果 | 判定 |
+|---|---|---|---|
+| **Android B07 压力与全量恢复**（Redmi `23049RAD8C`） | 10,000 元素 + 100 缩略图 + `Test expired delta` | `loadMs = 661.98 ms`，`peakRaster = 14.75 MiB ≤ 16 MiB`，`encodedPeak = 97,375 B`，`timeouts = 0`；**过期增量全量恢复 `afterReleaseMs = 333.43 ms ≤ 1,000 ms`**（较 `a2530e4` `772–830 ms` 提速 >2×），`sequences = [1..8]`、`stillPending = 0`、`serializedScene.live = 0` | Android 全量恢复 `PASS` |
+| **Android B02 / B06**（Redmi `23049RAD8C`，120 Hz） | SurfaceFlinger `FrameTimeline`（5s–25s 暖态） | **B02**（`n = 2,290`，`jankSlices = 0`）：`p50 = 8.409 / p95 = 8.436 / p99 = 16.823 / max = 25.247 ms`（`>10ms` 3.32%，`>18ms` 0.52%）；**B06**（`n = 2,378`，`jankSlices = 0`）：`p50 = 8.409 / p95 = 8.425 / p99 = 8.439 / max = 8.553 ms`（`0.00% miss`） | 120 Hz 帧间隔 `PASS` |
+| **iPhone 18 Pro B02 / B06 / B10 / B05**（iOS 27.2.1，120 Hz） | Metal `MTLDrawable.presentedTime` + 纹理回读 | **B02 5×**（`pending=2`）：每轮均 `p50 = 8.335 / p95 = 8.340–8.341 / p99 = 8.342 / max = 12.502 ms / over25Ms = 0`；**B06 3×**（`pending=2` 与 `pending=1`）：均 `p95 = 8.340–8.341 / max = 8.342 ms`；**B10 5×**：冷启 `488.25–511.08 ms`、首次效果 `77.90–92.62 ms`；**B05 9 事件交接**：`dpError = 0.1458 dp ≤ 0.5 dp`、`editorRetired = true` | 120 Hz 锁稳与交接 `PASS` |
+
+尚缺：物理触控输入至有效画面呈现的端到端因果关联、60 Hz / 边界机型覆盖与真实驱动 `gpu.lost` 恢复，因此 H2 完整发布门槛保持 `BLOCKED`。

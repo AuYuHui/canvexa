@@ -2,7 +2,7 @@
 
 范围为 Skia V3 实施与验收规格 v1.1 的 R01–R12。状态对应已取得的工程证据。**SPECIFIED** 表示契约已定义。**IMPLEMENTED** 表示已有候选实现及可运行用例。**VERIFIED** 要求对应 Review 的适用生产范围（含双端物理真机与发布门槛）全部达到验收。
 
-- **Stage 1–4 代码与双端 Release 模拟器闭环（2026-12-04）**：全工作区 **93/93 测试文件、426/426 Vitest 用例** + 4/4 Python 测试 + **340-worklet Babel 作用域零未绑定全局审计** + 独立消费端 `.tgz` 双端 Expo Hermes 构建 + iOS 27.0 & Android API 36 Release 模拟器验证全部通过；所有实机专属门槛显式延后，因此 R01–R12 均保持 **IMPLEMENTED**（0 项 **VERIFIED**）。
+- **Stage 1–4 与 H1–H2 真机强化进展（2026-12-04）**：全工作区 **99/99 测试文件、492/492 Vitest 用例** + 4/4 Python 测试 + **340-worklet Babel 作用域零未绑定全局审计** + 零补丁独立消费端 `.tgz` 双端 Expo Hermes 构建均通过；Redmi `23049RAD8C` 真机通过 **30 min E12 零主动 GC 混合长稳 `PASS`（`+15,188 KiB`）**、B02/B06 FrameTimeline、B07 `333.43 ms` 与 B11 10× 零增长，iPhone 18 Pro 真机通过 B02/B06 120 Hz、B05 9 事件交接与 B10 5× 冷启。因 iOS 30 min E12、多档边界机型、物理 IME/读屏、真实 `gpu.lost` 与 WP17 许可审计尚未补齐，R01–R12 继续保持 **IMPLEMENTED**（0 项 **VERIFIED**）。
 
 | Review | 规格 | 退出用例 | 当前状态与证据（代码 + 模拟器已闭环部分） | 尚缺证据（真机专属延后项） |
 |---|---|---|---|---|
