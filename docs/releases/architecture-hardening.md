@@ -53,9 +53,13 @@ Android 进程冷启 5 次，加载到正常画面 284–339 ms，首次条纹�
 
 ## 里程碑签收
 
-H1–H2 最新候选保留完整场景和现有三层 Graphite 路径。Android B02 四轮后静置的 Native Heap Alloc 净增 29,458 KiB。Android B07 全量提交诊断在独立与混合负载的六次样本中为 772–830 ms，独立轮均读回目标 stamp。Android 同进程混合负载完成 30 分钟，最终 PSS 净增 123,672 KiB，H1-02 为 FAIL。iOS 真机运行及双端首个有效实际呈现保持 BLOCKED。[场景交接](../architecture/scene-handoff.md) · [资源契约](../architecture/resource-lifecycle.md) · [H1 验收](../wp/WP11/P0/h1-acceptance.md) · [B07 分段记录](../wp/WP11/P0/h2-transfer-profile.md)
+H1–H2 早期真机基线 `a2530e4` 保留完整场景和三层 Graphite 路径：Android B02 四轮静置 Native Heap Alloc 净增 29,458 KiB；Android B07 全量提交诊断 772–830 ms 并读回目标 stamp；Android 同进程混合负载 30 分钟最终 PSS 净增 123,672 KiB（H1-02 历史记录为 `FAIL`），iOS 真机运行与双端首个有效实际呈现保持 `BLOCKED`。[场景交接](../architecture/scene-handoff.md) · [资源契约](../architecture/resource-lifecycle.md) · [H1 验收](../wp/WP11/P0/h1-acceptance.md) · [B07 分段记录](../wp/WP11/P0/h2-transfer-profile.md)
 
-M0 技术准入、M1 纵向闭环及 M2 SDK 发布沿用各自的发布证据。M0 仍缺关联输入与有效内容的呈现证据及设备资源预算。M1 仍缺 B05 双端完整逐帧与输入法验收。M2 还依赖 M0/M1、性能与长稳门槛、独立 Release 消费和 WP17.P0 签收。阶段性真机证据进入 WP01，历史模拟器证据保持原记录。[M0](../wp/WP01/P0/acceptance.md) · [M1](../profiles/m1.md) · [M2](p0.md)
+**Stage 1–4 架构收敛与双端模拟器验证（2026-12-04）**：
+- **代码与契约闭环**：补齐 `@canvexa/core`（`defineElement`、`engine.use`、`ElementHandle`、`nodeTypes`/`edgeTypes`、多目标仿射链、Native 原位资格、`EditSession` 草稿恢复/`DEFERRED_COMPOSITION`、`exportPolicy`/`AssetPinLedger`、`ReadyPresentationUnit`）与 `@canvexa/react-native`（`CanvasProvider`、9 个 §13.1 Hooks、全功能 `<CanvasView engine={engine}>`、`<Background />`、公开受限原位 `TextInput` Host、`CanvasSemantics`、10 桶全接线 `CanvasResourceLedger` 与泄漏修复、`DefaultGpuUnavailableView`、Floating Origin ±1M、显式 4 态 `QualityState`、P1 位图遮罩/组隔离、`CanvasFontRegistry`、iOS 第二指接管与动画打断恢复）。独立 Consumer 删减 982 净行重复胶水（0 私有导入），Benchmark 网格/语义/原位编辑器收敛至 SDK。
+- **自动化全绿**：`pnpm lint`（0 warning/0 error，含 1000 行门禁）、`pnpm typecheck`、`pnpm test`（**93/93 文件、426/426 Vitest 用例 PASS**）、4/4 Python 测试及 **340-worklet Babel 作用域审计（0 未绑定全局）**全部通过；打包消费端 iOS（1,500 模块）与 Android（1,499 模块）`expo export` 均通过。
+- **双端 Release 模拟器全绿（iOS 27.0 iPhone 18 Pro Max + Android API 36 `emulator-5554`）**：iOS/Android 四阶段 Graphite 录制故障恢复、20 轮 `CanvasResourceLedger` 探针（`live=0 · bytes=0 · disposed=80 · leaked=0 · peakLive=6`）、`DefaultGpuUnavailableView`、P1 位图遮罩/组隔离/PNG 导出（`568×440`）、`±1,000,000` Floating Origin（`32×`/`1/64×`）、收敛后 M1 SDK + 原位 `TextInput` + 语义抽屉 + 网格与 B05 全部 0 崩溃通过。
+- **诚实 Gate 判定**：代码与模拟器缺口已清零，但因物理真机专属门槛（硬件机型矩阵、`MTLDrawable.presentedTime` / Perfetto `FrameTimeline` 因果延迟、修复后 30 min 物理长稳重测、B10 5× 硬件冷启、物理 IME/外设/读屏/驱动丢失及 WP17 传递许可审计）延后执行，**M0 / M1 / M2 / M3 总体 Gate 均保持 `BLOCKED`**（0 `PASS`）。[ADR-01..08](../adr/ADR-01.md) · [功能矩阵](../feature-parity-matrix.md) · [Review 追踪](../review-traceability.md)
 
 ## 代码行数
 

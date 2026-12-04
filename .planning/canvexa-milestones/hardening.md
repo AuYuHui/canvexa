@@ -5,12 +5,12 @@
 | 专项 | 状态 | 基线问题与影响范围 | 下一份判定证据 |
 |---|---|---|---|
 | H0 基线与观测 | BLOCKED | 已固定提交、规范、锁和旧证据；新增 Android 同进程采集。有效内容与物理输入的双端关联仍缺覆盖 | 用同一运行记录关联 APK、固定负载、设备时钟、实际呈现和输入序列，保存采集配置与原件 |
-| H1-01 Android Native Heap | BLOCKED | B02 初始大投影的增长已定位。最终候选保留完整画面，独立二十轮静置后净增 40,952 KiB。B03 二十轮静置后净增 108,585 KiB，默认 CanvasView 已完成 Android 真机四次重挂 | 继续追踪 B03 退出后的分配归属和精确 native 析构时点。[H1 证据](../../docs/wp/WP11/P0/h1-acceptance.md) |
-| H1-02 资源总账及 30 分钟 | FAIL | Android 同进程混合负载 30 分钟后 PSS 净增 123,672 KiB，超出 32,768 KiB 门槛。iOS 设备连接 BLOCKED。应用 Ledger 已接入场景、缓存图片及导出 pin | 定位进程映射残留并补齐底层 GPU、Recording、历史、Native 和媒体对账。[真机数据](../../docs/wp/WP11/P0/h1-acceptance.md#e12-android-混合长稳) · [资源契约](../../docs/architecture/resource-lifecycle.md) |
-| H2 三层调度与恢复 | BLOCKED | 历史 B02 窗口与 drawable P95 约 25 ms。B07 Android 独立样本全量提交为 772／830 ms，四个混合样本为 798–830 ms | 继续核对 B02、双端正式配置及有效内容实际呈现。App 阶段时间和窗口读回已分别归档。[B07 分段记录](../../docs/wp/WP11/P0/h2-transfer-profile.md) |
-| H3 Canvas Runtime | BLOCKED | Benchmark 与 CanvasView 持有各自交互／宿主实现，迁移涉及公开消费链 | 先记录 [接口与迁移边界](../../docs/architecture/canvas-runtime.md)，随后迁移生产路径，第三方仅用公开包复验文档权威、原位、交互和释放 |
-| H4 M0／M1／M2 独立签收 | BLOCKED | B02、B07、长稳仍失败，B05 逐帧、B10 完整冷态及设备矩阵仍欠样本 | 同一签名 Release 候选，按冻结清单关闭适用 ARC、FUNC、PERF、REV，分别独立签收 |
-| H5 P1／M3 | BLOCKED | 依赖 M2 通过 | 使用既定 P1 清单与受影响的 P0 回归，独立签收 WP17.P1 |
+| H1-01 Android Native Heap | BLOCKED | 历史基线 `a2530e4` B02 二十轮净增 40,952 KiB、B03 二十轮净增 108,585 KiB。Stage 1B 已定位并修复图像/动图/栅格/场景释放泄漏，双端 Release 模拟器 20 轮总账探针通过 (`live=0/bytes=0/leaked=0`) | 在物理真机上重测修复后候选的 B02/B03 20 轮 Native Heap 与 `heapprofd` 析构时点。[H1 证据](../../docs/wp/WP11/P0/h1-acceptance.md) |
+| H1-02 资源总账及 30 分钟 | FAIL (real-device retest pending) | 历史基线 `a2530e4` Android 30 分钟 PSS 净增 123,672 KiB（`FAIL`），iOS 连接 `BLOCKED`。Stage 1B/2A 已完成 10 桶全链路 `CanvasResourceLedger` 接线（含录制/栅格/图像/动图/导出/历史/原生宿主/媒体）与释放修复，双端模拟器 20 轮零泄漏通过 | 在双端物理真机重跑 30 分钟 E12 混合长稳，验证 PSS / `phys_footprint` ≤ max(32 MiB, 10%) 后方可关闭历史 `FAIL`。[真机数据](../../docs/wp/WP11/P0/h1-acceptance.md#e12-android-混合长稳) · [资源契约](../../docs/architecture/resource-lifecycle.md) |
+| H2 三层调度与恢复 | BLOCKED | 历史 B02 真机 P95 约 25 ms；B07 Android 全量提交 772–830 ms。Stage 1B/4 已落地显式 4 态 `QualityState`、`ReadyPresentationUnit`、`DefaultGpuUnavailableView`、Floating Origin ±1M 及 iOS/Android 双端模拟器四阶段录制恢复 | 在双端物理真机核对 B02/B06 呈现间隔、有效内容因果关联与真实驱动丢失恢复。[B07 分段记录](../../docs/wp/WP11/P0/h2-transfer-profile.md) |
+| H3 Canvas Runtime | BLOCKED (code & simulator DONE; real-device pending) | Stage 1–4 已完成代码与模拟器收敛：`CanvasProvider` + 9 个 §13.1 Hooks + 全功能 `<CanvasView engine={engine}>` + `<Background />` + 公开原位编辑器与语义桥；`examples/react-native-consumer` 删减 982 净行胶水（0 私有导入，双端 `.tgz` Expo 打包 PASS）；Benchmark 委托至 SDK；93 文件 426 项测试 + 340-worklet 审计全绿 | 在双端物理真机运行收敛后的独立 Consumer Release 构建，完成 E09/M1/REV-18 物理机终验。[ADR-08](../../docs/adr/ADR-08.md) · [接口契约](../../docs/architecture/canvas-runtime.md) |
+| H4 M0／M1／M2 独立签收 | BLOCKED | 代码缺口与双端 Release 模拟器回归已全部清零，治理文档 `docs/adr/ADR-01..08.md` 与 `docs/feature-parity-matrix.md` 已齐备；全部实机专属门槛延后 | 物理机型矩阵就绪后，用同一签名 Release 候选关闭实机呈现、E12 长稳、B05 逐帧/IME、B10 5× 冷启与 WP17.P0 传递许可签收 |
+| H5 P1／M3 | BLOCKED | 全部 18 项 P1 代码（含位图遮罩/组隔离、公开字体/富文本、iOS 指针/动画打断、显式 4 态质量与媒体总账）与双端模拟器验证已完成；依赖 M2 与真机签收 | 使用既定 P1 清单与受影响的 P0 回归，在物理真机独立签收 WP17.P1 |
 
 每项使用下列交付记录，与本表相互链接。PASS 只适用于证据覆盖的对应专项。
 
