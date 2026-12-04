@@ -4,6 +4,7 @@ import { PixelRatio, Pressable, StyleSheet, Text, View, type StyleProp, type Vie
 import { useFrameCallback, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { Skia, SkiaGraphiteView, type SkFont, type SkGraphiteContext, type SkGraphiteRecording, type SkiaGraphiteViewRef } from 'react-native-skia';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import { acquireActiveGraphiteView, releaseActiveGraphiteView } from './graphite-active-views.js';
 import { useCanvasAnimatedImageAtlas, type CanvasAnimatedImageOptions } from './animated-image-atlas.js';
 import { GraphiteRecordingTracker, recordGraphiteFrame } from './graphite-recording.js';
 import { computeFloatingOrigin, drawSdkScene } from './sdk-scene-draw.js';
@@ -135,13 +136,15 @@ export function GraphiteCanvas(props: GraphiteCanvasProps) {
   const gpu = useCanvasGpuStatus();
   const [retryEpoch, setRetryEpoch] = useState(0);
   const [fault, setFault] = useState<CanvasGpuFault | null>(null);
+  const onFaultRef = useRef(props.onFault);
+  useEffect(() => { onFaultRef.current = props.onFault; }, [props.onFault]);
 
   const activeFault = fault && (fault.generation === null || fault.generation === gpu.generation) ? fault : null;
 
   const handleFault = useCallback((stage: string, message: string) => {
     setFault({ stage, message, generation: gpu.generation });
-    props.onFault(stage, message);
-  }, [gpu.generation, props]);
+    onFaultRef.current(stage, message);
+  }, [gpu.generation]);
 
   const retry = useCallback(() => {
     setFault(null);
@@ -193,7 +196,7 @@ function GraphiteProducer({
   const context = useSharedValue<{ context: SkGraphiteContext; device: string } | null>(null);
   const unsettled = useSharedValue<SkGraphiteRecording | null>(null);
   const failed = useSharedValue(false);
-  const { atlas, retain, setConstrained } = useCanvasAnimatedImageAtlas(animatedImages);
+  const { atlas, retain, setConstrained } = useCanvasAnimatedImageAtlas(animatedImages, ledger);
   const animationEnabled = !!animatedImages;
   const demandedAnimations = useSharedValue<readonly string[]>([]);
   const constrainedAnimation = useSharedValue(false);
@@ -208,6 +211,7 @@ function GraphiteProducer({
   const demandPlan = useSharedValue<CanvasFramePlan | null>(null);
   const previousFont = useSharedValue(rulerFont);
   const previousRasterDraws = useSharedValue<number | undefined>(undefined);
+  const lastTrackedPending = useSharedValue(0);
   const resourceSample = useSharedValue<CanvasResourceSample | null>(null);
   const qualityEnvelope = useSharedValue<QualityEnvelopeState>(initialQualityEnvelope);
   const surfaceGeneration = useSharedValue(0);
@@ -241,6 +245,7 @@ function GraphiteProducer({
   }, [gpuGeneration, syncRasterLedger]);
 
   useEffect(() => {
+    acquireActiveGraphiteView();
     let active: SkGraphiteContext | null = null;
     failed.set(false);
     try {
@@ -250,9 +255,24 @@ function GraphiteProducer({
       onFault('context', String(error));
     }
     return () => {
+      const remainingViews = releaseActiveGraphiteView();
+      const shouldPurgeGlobal = remainingViews === 0;
+      failed.set(true);
       context.set(null);
       const disposeContext = active;
-      if (typeof scheduleOnUI === 'function') {
+      const finishRnCleanup = (detachedRasters: CanvasRasterState | null, detachedMail: ReturnType<typeof mail.get>) => {
+        if (detachedRasters && (detachedRasters.bytes > 0 || Object.keys(detachedRasters.entries).length > 0)) {
+          disposeRasterEntries(detachedRasters.entries);
+        }
+        if (detachedMail) disposeRasterReply(detachedMail);
+        retireRasterLedger('graphite producer unmounted', false);
+        recordingTrackerRef.current?.retireAll('graphite producer unmounted', !Skia.gpu.isAvailable);
+        if (demandedAnimations.get().length) {
+          demandedAnimations.set([]);
+          retain([]);
+        }
+      };
+      if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
         scheduleOnUI(() => {
           'worklet';
           const current = context.get();
@@ -260,6 +280,16 @@ function GraphiteProducer({
             failed.set(true);
             context.set(null);
           }
+          const detachedRasters = rasterState.get();
+          rasterState.set(emptyCanvasRasterState);
+          const detachedMail = mail.get();
+          mail.set(null);
+          unsettled.set(null);
+          previous.set(null);
+          demandPlan.set(null);
+          lodState.set(undefined);
+          cachedUnits.set(null);
+          resourceSample.set(null);
           if (disposeContext) {
             try {
               disposeContext.dispose();
@@ -267,56 +297,44 @@ function GraphiteProducer({
               // Context may already be disposed on device loss.
             }
           }
-          try {
-            if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
-          } catch {
-            // Ignore when GPU is unavailable.
+          if (shouldPurgeGlobal) {
+            try {
+              if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+            } catch {
+              // Ignore when GPU is unavailable.
+            }
           }
+          scheduleOnRN(finishRnCleanup, detachedRasters, detachedMail);
         });
       } else {
+        const detachedRasters = rasterState.get();
+        rasterState.set(emptyCanvasRasterState);
+        const detachedMail = mail.get();
+        mail.set(null);
+        unsettled.set(null);
+        previous.set(null);
+        demandPlan.set(null);
+        lodState.set(undefined);
+        cachedUnits.set(null);
+        resourceSample.set(null);
         try {
           disposeContext?.dispose();
         } catch {
           // Context may already be disposed.
         }
-        try {
-          if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
-        } catch {
-          // Ignore when GPU is unavailable.
+        if (shouldPurgeGlobal) {
+          try {
+            if (typeof Skia.purgeGpuResources === 'function') Skia.purgeGpuResources();
+          } catch {
+            // Ignore when GPU is unavailable.
+          }
         }
+        finishRnCleanup(detachedRasters, detachedMail);
       }
     };
-  }, [context, failed, onFault]);
-
-  useEffect(() => () => {
-    // Stop production first, then deterministically dispose all owned raster/mail handles and clear worklet references.
-    failed.set(true);
-    context.set(null);
-    const currentRasters = rasterState.get();
-    if (currentRasters.bytes > 0 || Object.keys(currentRasters.entries).length > 0) {
-      disposeRasterEntries(currentRasters.entries);
-    }
-    rasterState.set(emptyCanvasRasterState);
-    const pendingMail = mail.get();
-    if (pendingMail) {
-      disposeRasterReply(pendingMail);
-      mail.set(null);
-    }
-    retireRasterLedger('graphite producer unmounted', false);
-    recordingTrackerRef.current?.retireAll('graphite producer unmounted', !Skia.gpu.isAvailable);
-    if (demandedAnimations.get().length) {
-      demandedAnimations.set([]);
-      retain([]);
-    }
-    unsettled.set(null);
-    previous.set(null);
-    demandPlan.set(null);
-    lodState.set(undefined);
-    cachedUnits.set(null);
-    resourceSample.set(null);
   }, [
     cachedUnits, context, demandPlan, demandedAnimations, failed, lodState, mail,
-    previous, rasterState, retireRasterLedger, resourceSample, retain, unsettled,
+    onFault, previous, rasterState, resourceSample, retain, retireRasterLedger, unsettled,
   ]);
 
   useFrameCallback(({ timestamp }) => {
@@ -440,7 +458,13 @@ function GraphiteProducer({
         if (sample.sampledAt === timestamp) scheduleOnRN(onResourceSample, sample);
       }
     }
-    if (admission !== 'record') return;
+    if (admission !== 'record') {
+      if (ledger && pendingFrames !== lastTrackedPending.get()) {
+        lastTrackedPending.set(pendingFrames);
+        scheduleOnRN(trackRecordingPending, pendingFrames, content.scene.stamp.documentGeneration, surfGen);
+      }
+      return;
+    }
 
     const floating = computeFloatingOrigin(camera, [width, height]);
     const result = recordGraphiteFrame(active, (canvas) => drawCanvasPasses(canvas, (canvas) => {
@@ -481,7 +505,9 @@ function GraphiteProducer({
     }
 
     if (ledger) {
-      scheduleOnRN(trackRecordingPending, active.pendingFrames, content.scene.stamp.documentGeneration, surfGen);
+      const nextPending = active.pendingFrames;
+      lastTrackedPending.set(nextPending);
+      scheduleOnRN(trackRecordingPending, nextPending, content.scene.stamp.documentGeneration, surfGen);
     }
     const rasterDraws = result.value?.rasterDraws ?? 0;
     if (rasterReport && rasterDraws !== previousRasterDraws.get()) {

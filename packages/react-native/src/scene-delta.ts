@@ -1,6 +1,7 @@
 import type { SceneStamp, TransformGuard } from '@canvexa/core';
+import type { PreparedPaintNode } from './sdk-scene-paint.js';
 import type { SdkScene } from './sdk-scene.js';
-import type { ViewIndex } from './sdk-view-index.js';
+import { VIEW_INDEX_CELL_SIZE, type ViewIndex } from './sdk-view-index.js';
 import { measureCanvasScenePayload } from './scene-payload.js';
 
 type Node = SdkScene['nodes'][number];
@@ -77,8 +78,13 @@ function samePreparedNode(a: Node, b: Node): boolean {
   if (a === b) return true;
   // The preparer shares a native Picture only when the complete draw content matches.
   // Opaque resources and route payloads are replaced as a whole.
+  const pa = a as PreparedPaintNode;
+  const pb = b as PreparedPaintNode;
   if (!a.picture || a.picture !== b.picture || a.clip || b.clip || a.imageParts || b.imageParts || a.connection || b.connection
-    || a.runtimeHit || b.runtimeHit || a.visualHits || b.visualHits) return false;
+    || a.runtimeHit || b.runtimeHit || a.visualHits || b.visualHits
+    || pa.containerLayer || pb.containerLayer || pa.shapeBitmapMask || pb.shapeBitmapMask
+    || pa.shapeVectorMask || pb.shapeVectorMask || pa.shapeEffects || pb.shapeEffects
+    || pa.layerOpacity !== pb.layerOpacity || !sameNumbers(pa.isolationChain, pb.isolationChain)) return false;
   if (a.lod !== b.lod && (!a.lod || !b.lod || a.lod.length !== b.lod.length || a.lod.some((level, index) => {
     const next = b.lod![index];
     return level.picture !== next.picture || level.enterBelowDp !== next.enterBelowDp || level.exitAboveDp !== next.exitAboveDp;
@@ -144,31 +150,38 @@ export function applyCanvasSceneDelta(active: SdkScene, delta: CanvasSceneDelta)
   const nodes = active.nodes.slice();
   let staticBatches = active.staticBatches;
   let batchesCopied = false;
+  const invalidateBatch = (batchId: number) => {
+    if (!staticBatches || staticBatches[batchId] === null || staticBatches[batchId] === undefined) return;
+    if (!batchesCopied) {
+      staticBatches = staticBatches.slice();
+      batchesCopied = true;
+    }
+    (staticBatches as (typeof staticBatches[number])[])[batchId] = null;
+  };
   for (let i = 0; i < delta.nodes.length; i += 1) {
     const [index, node] = delta.nodes[i];
     if (nodes[index]?.id !== node.id) return null;
     const oldBatchId = nodes[index].batchId;
-    if (oldBatchId !== undefined && staticBatches && staticBatches[oldBatchId] !== null) {
-      if (!batchesCopied) {
-        staticBatches = staticBatches.slice();
-        batchesCopied = true;
-      }
-      (staticBatches as (typeof staticBatches[number])[])[oldBatchId] = null;
-    }
-    const newBatchId = node.batchId;
-    if (newBatchId !== undefined && staticBatches && staticBatches[newBatchId] !== null) {
-      if (!batchesCopied) {
-        staticBatches = staticBatches.slice();
-        batchesCopied = true;
-      }
-      (staticBatches as (typeof staticBatches[number])[])[newBatchId] = null;
-    }
+    if (oldBatchId !== undefined) invalidateBatch(oldBatchId);
     nodes[index] = node.batchId === undefined ? node : { ...node, batchId: undefined };
   }
   const cells = { ...active.viewIndex.cells };
+  let changedCellKeys: Record<string, true> | null = null;
   for (const [key, entries] of delta.cells) {
     if (entries) cells[key] = entries;
     else delete cells[key];
+    if (staticBatches?.length) {
+      changedCellKeys ??= {};
+      changedCellKeys[key] = true;
+    }
+  }
+  if (staticBatches?.length && changedCellKeys) {
+    for (let b = 0; b < staticBatches.length; b += 1) {
+      const batch = staticBatches[b];
+      if (!batch) continue;
+      const cellKey = `${Math.round(batch.origin[0] / VIEW_INDEX_CELL_SIZE)},${Math.round(batch.origin[1] / VIEW_INDEX_CELL_SIZE)}`;
+      if (changedCellKeys[cellKey]) invalidateBatch(b);
+    }
   }
   return { ...active, stamp: delta.stamp, nodes, viewIndex: { ...active.viewIndex, cells },
     ...(staticBatches ? { staticBatches } : {}),

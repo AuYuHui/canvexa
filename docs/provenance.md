@@ -26,7 +26,7 @@
 
 WP0 的分功能审计已登记 Leafer Core、Leafer UI、Leafer-in、xyflow 和 Skia 的固定源码文件、许可及项目落点，包含 Skia patch 的安装字节比对。[WP00.P0 源码审计](wp/WP00/P0/acceptance.md) · [功能对标矩阵](feature-parity-matrix.md)
 
-当前工作区依赖锁未引入任何 Leafer、Leafer-in 或 xyflow 包，所有对应能力均为按行为与算法参考的独立重写或原生重建；复制任何上游源文件前须逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。`@canvexa/core` 的 SVG 导入直接依赖 `saxes@6.0.0`（含 `patches/saxes@6.0.0.patch`）与 `svgpath@2.6.0`；`@canvexa/react-native` 直接依赖 `react-native-skia@3.13.1`（含 `patches/react-native-skia@3.13.1.patch`），音视频子路径可选 peer 依赖 `expo-video` / `expo-audio`。
+当前工作区依赖锁未引入任何 Leafer、Leafer-in 或 xyflow 包，所有对应能力均为按行为与算法参考的独立重写或原生重建；复制任何上游源文件前须逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。`@canvexa/core` 的 SVG 导入直接依赖 `saxes@6.0.0` 与 `svgpath@2.6.0`；`@canvexa/react-native` 直接依赖 `react-native-skia@3.13.1`（含 `patches/react-native-skia@3.13.1.patch`）与 `react-native-worklets@0.14.1`（含 `patches/react-native-worklets@0.14.1.patch`），音视频子路径可选 peer 依赖 `expo-video` / `expo-audio`。
 
 | 参考 / 直接依赖 | 固定提交 / 版本 | 审计范围与使用方式 |
 |---|---|---|

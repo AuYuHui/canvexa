@@ -539,9 +539,27 @@ export function drawSdkScene(
     drawnBatches = {};
     if (movedIndices.length) {
       dirtyBatches = {};
-      for (let i = 0; i < movedIndices.length; i += 1) {
-        const bid = scene.nodes[movedIndices[i]]?.batchId;
-        if (bid !== undefined) dirtyBatches[bid] = true;
+      if (affine) {
+        for (let b = 0; b < staticBatches.length; b += 1) dirtyBatches[b] = true;
+      } else {
+        for (let i = 0; i < movedIndices.length; i += 1) {
+          const movedNode = scene.nodes[movedIndices[i]];
+          const bid = movedNode?.batchId;
+          if (bid !== undefined) dirtyBatches[bid] = true;
+          const cb = movedNode?.cullBounds;
+          if (cb) {
+            const mx0 = cb[0] + delta[0], my0 = cb[1] + delta[1], mx1 = mx0 + cb[2], my1 = my0 + cb[3];
+            for (let b = 0; b < staticBatches.length; b += 1) {
+              if (dirtyBatches[b]) continue;
+              const batch = staticBatches[b];
+              if (!batch) continue;
+              const bb = batch.bounds;
+              if (mx1 >= bb[0] && mx0 <= bb[0] + bb[2] && my1 >= bb[1] && my0 <= bb[1] + bb[3]) {
+                dirtyBatches[b] = true;
+              }
+            }
+          }
+        }
       }
     }
     if (editing !== undefined) {

@@ -4,6 +4,7 @@ import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { Skia, type SkImage } from 'react-native-skia';
 import { createWorkletRuntime, scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import type { CanvasImageDemand } from './canvas-image-demand.js';
+import { hasActiveGraphiteViews } from './graphite-active-views.js';
 import { decodeCanvasImage } from './image-decode.js';
 import type { CanvasResourceLedger } from './resource-ledger.js';
 import { sameCanvasSceneStamp } from './scene-delta.js';
@@ -301,11 +302,18 @@ export function useCanvasImages(
     let mounted = true;
     let pendingSnapshot: ImageSnapshot<SkImage> | null = null;
     let publishTimer: ReturnType<typeof setTimeout> | null = null;
+    let retireTimer: ReturnType<typeof setTimeout> | null = null;
     const defaultLoader = createDefaultCanvasImageLoader({ maxEncodedBytes });
 
     const flushSnapshot = (snapshot: ImageSnapshot<SkImage>) => {
       if (!mounted) return;
       atlas.set(snapshot);
+      if (store.retiredCount > 0 && retireTimer === null) {
+        retireTimer = setTimeout(() => {
+          retireTimer = null;
+          if (mounted) store.flushRetired();
+        }, 150);
+      }
       const keys = Object.keys(snapshot.images);
       const originals = keys.filter(isOriginalImageKey).length;
       setStatus({
@@ -391,15 +399,20 @@ export function useCanvasImages(
         clearTimeout(publishTimer);
         publishTimer = null;
       }
+      if (retireTimer !== null) {
+        clearTimeout(retireTimer);
+        retireTimer = null;
+      }
       cache.current = null;
       store.sync([]);
+      const clearedAt = store.retiredCount;
       atlas.set(emptySnapshot);
       let disposed = false;
       const disposeStore = () => {
         if (disposed) return;
         disposed = true;
         store.dispose();
-        if (typeof scheduleOnUI === 'function') {
+        if (!hasActiveGraphiteViews() && typeof scheduleOnUI === 'function') {
           scheduleOnUI(() => {
             'worklet';
             try {
@@ -407,19 +420,15 @@ export function useCanvasImages(
             } catch {
               // Ignore when GPU is unavailable.
             }
-            try {
-              const collectGarbage = (globalThis as { __workletsCollectGarbage?: () => void }).__workletsCollectGarbage;
-              if (typeof collectGarbage === 'function') collectGarbage();
-            } catch {
-              // Ignore when GC hook is unavailable.
-            }
           });
         }
       };
       if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
+        const currentRevision = atlas.get().revision;
+        void clearedAt;
         scheduleOnUI(() => {
           'worklet';
-          atlas.set(emptySnapshot);
+          if (atlas.get().revision <= currentRevision) atlas.set(emptySnapshot);
           scheduleOnRN(disposeStore);
         });
       } else {

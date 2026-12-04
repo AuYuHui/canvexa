@@ -570,7 +570,7 @@ describe('useCanvasImages', () => {
     ledger.assertZeroLeaks('adaptive test');
   });
 
-  it('executes the zero-leak unmount UI-barrier -> dispose -> purgeGpuResources + worklet GC sequence', async () => {
+  it('executes the zero-leak unmount UI-barrier -> dispose -> purgeGpuResources sequence without forced GC', async () => {
     const collectGarbage = vi.fn(() => {
       runtimeHarness.events.push('workletsCollectGarbage');
     });
@@ -619,7 +619,7 @@ describe('useCanvasImages', () => {
     expect(img1.dispose).not.toHaveBeenCalled();
     expect(runtimeHarness.rnQueue).toHaveLength(1);
 
-    // 3. disposeStore runs on RN -> disposes retired SkImages, releases ledger leases, schedules final UI purge/GC.
+    // 3. disposeStore runs on RN -> disposes retired SkImages, releases ledger leases, schedules final UI purge.
     runtimeHarness.rnQueue.shift()!();
     expect(img1.dispose).toHaveBeenCalledOnce();
     expect(img2.dispose).toHaveBeenCalledOnce();
@@ -629,10 +629,10 @@ describe('useCanvasImages', () => {
     expect(collectGarbage).not.toHaveBeenCalled();
     expect(runtimeHarness.uiQueue).toHaveLength(1);
 
-    // 4. Final UI cleanup runs Skia.purgeGpuResources() and globalThis.__workletsCollectGarbage().
+    // 4. Final UI cleanup runs Skia.purgeGpuResources() without invoking forced worklet GC.
     runtimeHarness.uiQueue.shift()!();
     expect(runtimeHarness.purgeGpuResourcesMock).toHaveBeenCalledOnce();
-    expect(collectGarbage).toHaveBeenCalledOnce();
+    expect(collectGarbage).not.toHaveBeenCalled();
 
     expect(runtimeHarness.events).toEqual([
       'scheduleOnUI',
@@ -641,7 +641,6 @@ describe('useCanvasImages', () => {
       'dispose:custom:u2',
       'scheduleOnUI',
       'purgeGpuResources',
-      'workletsCollectGarbage',
     ]);
   });
 

@@ -186,26 +186,27 @@ export class ImageCache<T> {
     this.#prefetchRequests = [];
     this.#visibleKeys.clear();
     this.#prefetchKeys.clear();
-    if (this.#pin) {
-      this.#pin.listeners.clear();
-      this.#pin = undefined;
-    }
     for (const [entry, waiter] of this.#waiters) {
       this.#waiters.delete(entry);
       waiter.satisfy(false);
     }
     this.#reservations.clear();
     this.#reservedBytes = 0;
-    for (const entry of this.#entries.values()) {
+    const pinnedKeys = this.#pin?.requests;
+    for (const [key, entry] of [...this.#entries.entries()]) {
       entry.controller?.abort();
       entry.cacheLease?.release('image cache disposed');
-      entry.exportLease?.release('image cache disposed');
       entry.cacheLease = undefined;
+      if (pinnedKeys?.has(key) && entry.result) {
+        // Keep export-pinned handles alive until the active export releases its pin.
+        continue;
+      }
+      entry.exportLease?.release('image cache disposed');
       entry.exportLease = undefined;
       if (entry.result && this.#discard(entry.result)) disposed += 1;
       entry.result = undefined;
+      this.#entries.delete(key);
     }
-    this.#entries.clear();
     this.#bytes = 0;
     this.#lastView = { images: {}, thumbnails: {} };
     disposed += this.flushRetired();
@@ -261,6 +262,17 @@ export class ImageCache<T> {
         if (this.#pin !== pin) return;
         this.#pin = undefined;
         pin.listeners.clear();
+        if (this.#disposed) {
+          for (const entry of this.#entries.values()) {
+            entry.exportLease?.release('image cache disposed');
+            entry.exportLease = undefined;
+            if (entry.result) this.#discard(entry.result);
+            entry.result = undefined;
+          }
+          this.#entries.clear();
+          this.flushRetired();
+          return;
+        }
         this.#reconcile();
       },
     };

@@ -1,14 +1,14 @@
 # 构建与设备兼容矩阵
 
-当前基线为 Stage 1–4 收敛与双端 Release 模拟器闭环（2026-12-04；M0 初始工程基线为 `e56b2dd`）。依赖版本与补丁由根目录 `pnpm-workspace.yaml` 和 `pnpm-lock.yaml` 固定，当前锁文件 SHA-256 为 `5d25b887ae0b98b6b31f15826e3b410841cddec067b01865ef40d3a06fb08b28`。
+当前基线为 Stage 1–4 收敛与双端 Release 模拟器闭环（2026-12-04；M0 初始工程基线为 `e56b2dd`）。依赖版本与补丁由根目录 `pnpm-workspace.yaml` 和 `pnpm-lock.yaml` 固定，当前锁文件 SHA-256 为 `e2d30ec986029469a8ec0c289e08c89fd3fb2fc64f22da17f3344d65ed4a7f69`。
 
 | 范围 | 锁定构建基线 |
 |---|---|
 | 工程 | Node 22.22.1、pnpm 12.21.0、TypeScript 6.0.3、Oxlint 1.96.0、Vitest 5.1.2 |
 | 应用 | Expo 58.1.0、React Native 0.88.1、React 19.3.0、Hermes |
 | 渲染 | `react-native-skia` 3.13.1（Graphite，经 Metal 或 Vulkan，含本地补丁 `patches/react-native-skia@3.13.1.patch`） |
-| 交互 | Reanimated 4.7.1、Worklets 0.13.0、Gesture Handler 3.3.0 |
-| Core 与可选媒体 | `@canvexa/core` 运行时依赖 `saxes` 6.0.0（含 `patches/saxes@6.0.0.patch`）与 `svgpath` 2.6.0；`@canvexa/react-native/video` 与 `/audio` 可选 peer 依赖 `expo-video` ^58.0.14、`expo-audio` ^58.0.12 |
+| 交互 | Reanimated 4.8.0、Worklets 0.14.1（含本地补丁 `patches/react-native-worklets@0.14.1.patch`）、Gesture Handler 3.3.0 |
+| Core 与可选媒体 | `@canvexa/core` 运行时依赖 `saxes` 6.0.0 与 `svgpath` 2.6.0；`@canvexa/react-native/video` 与 `/audio` 可选 peer 依赖 `expo-video` ^58.0.14、`expo-audio` ^58.0.12 |
 | iOS | Xcode 27.1、CocoaPods 1.17.0，应用 deployment target 16.4 |
 | Android | JDK 17、Gradle 9.4.1、AGP 9.2.1、NDK 27.1.12297006、CMake 3.22.1 |
 | Android 合并 manifest | minSdk 26、targetSdk 36，要求 Vulkan 1.1。构建使用 compileSdk 37。 |

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
+import type { CanvasResourceLedger } from './resource-ledger.js';
 import { applyCanvasSceneDelta, canActivateCanvasScene, CANVAS_SCENE_DELTA_LIMITS, canvasSceneDeltaExpired,
   prepareCanvasSceneDelta, sameCanvasSceneStamp, type CanvasSceneDelta } from './scene-delta.js';
 import { SceneHandoff } from './scene-handoff.js';
@@ -15,8 +16,18 @@ import type { CanvasSceneOptions, SdkPreparationCache, SdkScene } from './sdk-sc
 type Projection = { readonly snapshot: CanvasSceneSnapshotTransfer } | { readonly delta: CanvasSceneDelta; readonly sentAt: number };
 type Receipt = { readonly serial: number; readonly stamp: SceneStamp; readonly applied: boolean };
 
+function collectCachedHandles(cache: SdkPreparationCache): Set<object> {
+  const handles = new Set<object>();
+  for (const picture of cache.pictures.values()) handles.add(picture);
+  for (const stroke of cache.strokes.values()) handles.add(stroke);
+  if (cache.policyPictures) {
+    for (const picture of cache.policyPictures.values()) handles.add(picture);
+  }
+  return handles;
+}
+
 export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<CanvasSceneOptions, 'cache'> | undefined,
-  onFault: ((stage: string, message: string) => void) | undefined) {
+  onFault: ((stage: string, message: string) => void) | undefined, ledger?: CanvasResourceLedger) {
   const active = useSharedValue<SdkScene | null>(null);
   const { slot, send, close } = useSceneHandoffMailbox<Projection>();
   const query = useSharedValue(0);
@@ -27,14 +38,30 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
     return { update(next: typeof onFault) { handler = next; }, report(stage: string, message: string) { handler?.(stage, message); } };
   });
   useEffect(() => { reporter.update(onFault); }, [onFault, reporter]);
+  const optionsRef = useRef(options);
+  useEffect(() => { optionsRef.current = options; }, [options]);
   const cache = useRef<SdkPreparationCache>({ pictures: new Map(), strokes: new Map() });
   const [transport] = useState(() => {
-    const resources = new SceneResourceLifecycle();
+    let protectedHandles = (): Set<object> => new Set();
+    const resources = new SceneResourceLifecycle(ledger, {
+      isProtected: (handle) => protectedHandles().has(handle),
+    });
     let base: SdkScene | null = null;
     let awaiting: { serial: number; scene: SdkScene; delta: boolean } | null = null;
+    let retireTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleFlushRetired = () => {
+      if (retireTimer !== null || resources.retiredHandleCount === 0) return;
+      retireTimer = setTimeout(() => {
+        retireTimer = null;
+        if (resources.retiredHandleCount > 0) {
+          resources.flushRetired(protectedHandles());
+        }
+      }, 150);
+    };
     const dispatch = (serial: number, scene: SdkScene, delta: CanvasSceneDelta | null) => {
       const snapshot = delta ? undefined : encodeCanvasSceneSnapshot(scene);
-      resources.publish(serial, scene, snapshot);
+      if (delta) resources.publishDelta(serial, scene, base);
+      else resources.publish(serial, scene, snapshot);
       if (delta) send({ serial, value: { delta, sentAt: Date.now() } });
       else if (snapshot) send({ serial, value: { snapshot } });
     };
@@ -56,23 +83,37 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
     });
     return {
       handoff,
+      setProtectedHandles(getter: () => Set<object>) {
+        protectedHandles = getter;
+      },
       confirm(receipt: Receipt) {
         if (awaiting?.serial !== receipt.serial || !sameCanvasSceneStamp(awaiting.scene.stamp, receipt.stamp)) return;
         base = receipt.applied ? awaiting.scene : null;
         resources.complete(receipt.serial, receipt.applied);
         awaiting = null;
         handoff.consume(receipt.serial);
+        if (receipt.applied) scheduleFlushRetired();
       },
       recover(serial: number) {
         if (awaiting?.serial !== serial || !awaiting.delta) return;
         awaiting.delta = false;
         try {
-          dispatch(serial, awaiting.scene, null);
+          if (!handoff.replaceWithLatest(serial, (latest) => {
+            if (awaiting?.serial !== serial) return;
+            awaiting.scene = latest;
+            dispatch(serial, latest, null);
+          })) {
+            dispatch(serial, awaiting.scene, null);
+          }
         } catch (error) {
           reporter.report('sceneHandoff:recovery', String(error));
         }
       },
       retire() {
+        if (retireTimer !== null) {
+          clearTimeout(retireTimer);
+          retireTimer = null;
+        }
         handoff.close();
         resources.close();
         awaiting = null;
@@ -80,7 +121,10 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       },
     };
   });
-  const { handoff, confirm, recover, retire } = transport;
+  const { handoff, confirm, recover, retire, setProtectedHandles } = transport;
+  useEffect(() => {
+    setProtectedHandles(() => collectCachedHandles(cache.current));
+  }, [setProtectedHandles]);
 
   useAnimatedReaction(() => slot.get(), (next) => {
     'worklet';
@@ -133,7 +177,7 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       if (request !== undefined) return;
       request = requestAnimationFrame(() => {
         request = undefined;
-        handoff.publishLatest(() => prepareCanvasScene(engine, { indexViewport: true, selectionTools: true, ...options, cache: cache.current }));
+        handoff.publishLatest(() => prepareCanvasScene(engine, { indexViewport: true, selectionTools: true, ...optionsRef.current, cache: cache.current }));
       });
     };
     const unsubscribe = engine.subscribeScene(refresh);
@@ -142,7 +186,7 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
       unsubscribe();
       if (request !== undefined) cancelAnimationFrame(request);
     };
-  }, [cache, engine, handoff, options]);
+  }, [cache, engine, handoff, options?.bootstrapImage, options?.paragraphFonts, options?.prepareLod, options?.prepareRaster]);
 
   const lifetime = useRef({ epoch: 0 });
   useEffect(() => {
@@ -161,17 +205,6 @@ export function useEngineSceneHandoff(engine: CanvasEngine, options: Omit<Canvas
         const finishDispose = () => {
           retire();
           disposePreparationCache(retiredCache);
-          if (typeof scheduleOnUI === 'function') {
-            scheduleOnUI(() => {
-              'worklet';
-              try {
-                const collectGarbage = (globalThis as { __workletsCollectGarbage?: () => void }).__workletsCollectGarbage;
-                if (typeof collectGarbage === 'function') collectGarbage();
-              } catch {
-                // Ignore when GC hook is unavailable.
-              }
-            });
-          }
         };
         if (typeof scheduleOnUI === 'function' && typeof scheduleOnRN === 'function') {
           scheduleOnUI(() => {

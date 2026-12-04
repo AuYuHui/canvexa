@@ -14,6 +14,8 @@ function isDisposable(value: unknown): value is DisposableHandle {
 export interface SceneResourceLifecycleOptions {
   /** Whether scene-owned SkPicture/SkPath handles are explicitly disposed when their final ledger lease ends. Default: true. */
   readonly disposeOnRelease?: boolean;
+  /** Optional predicate identifying handles still retained by an external preparation cache. */
+  readonly isProtected?: (handle: object) => boolean;
   readonly surfaceGeneration?: number;
   readonly gpuGeneration?: number;
 }
@@ -34,6 +36,7 @@ type PendingScene = {
 export class SceneResourceLifecycle {
   readonly ledger: CanvasResourceLedger;
   readonly #disposeOnRelease: boolean;
+  readonly #isProtected?: (handle: object) => boolean;
   readonly #activeHandles = new WeakSet<DisposableHandle>();
   readonly #retiredHandles = new Set<DisposableHandle>();
   #surfaceGeneration?: number;
@@ -44,6 +47,7 @@ export class SceneResourceLifecycle {
   constructor(ledger: CanvasResourceLedger = new CanvasResourceLedger(), options: SceneResourceLifecycleOptions = {}) {
     this.ledger = ledger;
     this.#disposeOnRelease = options.disposeOnRelease ?? true;
+    this.#isProtected = options.isProtected;
     this.#surfaceGeneration = options.surfaceGeneration;
     this.#gpuGeneration = options.gpuGeneration;
   }
@@ -84,8 +88,8 @@ export class SceneResourceLifecycle {
         { ...scope, kind, owner: 'rn', size: null },
         holder,
         disposable ? () => {
-          // If this handle was ever active on UI, defer disposal until flushRetired()/close() so in-flight recordings finish safely.
-          if (this.#activeHandles.has(disposable)) {
+          // Defer disposal if handle was ever active on UI or is still held in an external preparation cache.
+          if (this.#activeHandles.has(disposable) || this.#isProtected?.(disposable)) {
             this.#retiredHandles.add(disposable);
           } else {
             try { disposable.dispose(); } catch { /* ignore */ }
@@ -116,6 +120,32 @@ export class SceneResourceLifecycle {
       if (batch) retain(batch.picture, 'picture', true);
     }
     return links;
+  }
+
+  /** Re-retain handles from `active` that remain live on UI across a delta update (e.g. untouched staticBatches). */
+  publishDelta(serial: number, scene: SdkScene, activeBase: SdkScene | null): void {
+    const documentGeneration = scene.stamp.documentGeneration;
+    const scope = this.#scope(documentGeneration);
+    const holder: CanvasResourceHolder = { runtime: 'rn', purpose: 'scene handoff', stage: 'pending', ...scope };
+    const retained = this.#retainScene(scene, holder);
+    if (activeBase?.staticBatches?.length) {
+      const seen = new Set<object>();
+      for (const batch of scene.staticBatches ?? []) if (batch) seen.add(batch.picture);
+      for (const batch of activeBase.staticBatches) {
+        if (!batch || seen.has(batch.picture)) continue;
+        seen.add(batch.picture);
+        const disposable = this.#disposeOnRelease && isDisposable(batch.picture) ? batch.picture : undefined;
+        const lease = this.ledger.retain(
+          batch.picture,
+          { ...scope, kind: 'picture', owner: 'rn', size: null },
+          holder,
+          disposable ? () => { this.#retiredHandles.add(disposable); } : undefined,
+        );
+        retained.push({ lease, disposable });
+      }
+    }
+    this.#releasePending('superseded delivery');
+    this.#pending = { serial, generation: documentGeneration, scene: retained };
   }
 
   publish(serial: number, scene: SdkScene, packed?: CanvasSceneSnapshotTransfer): void {
@@ -157,9 +187,10 @@ export class SceneResourceLifecycle {
   }
 
   /** Explicitly disposes all retired scene-owned SkPicture/SkPath handles once in-flight recordings have drained. */
-  flushRetired(): number {
+  flushRetired(protectedHandles?: ReadonlySet<object>): number {
     let disposed = 0;
     for (const handle of this.#retiredHandles) {
+      if (protectedHandles?.has(handle) || this.#isProtected?.(handle)) continue;
       this.#retiredHandles.delete(handle);
       try {
         handle.dispose();

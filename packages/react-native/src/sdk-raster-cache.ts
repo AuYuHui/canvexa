@@ -110,33 +110,36 @@ function buildRasters(api: typeof Skia, id: number, jobs: readonly CanvasRasterJ
   'worklet';
   const start = performance.now();
   const entries: CanvasRasterEntry[] = [];
-  for (const { pictures, opacity, ...placement } of jobs) {
-    const { width, height, rect, scale } = placement;
-    let surface: ReturnType<typeof api.Surface.MakeRaster> | null = null;
-    let layer: ReturnType<typeof api.Paint> | null = null;
-    try {
-      surface = api.Surface.MakeRaster(width, height);
-      if (!surface) continue;
-      const canvas = surface.getCanvas();
-      canvas.clear(api.Color('#00000000'));
-      canvas.scale(...scale);
-      canvas.translate(-rect[0], -rect[1]);
-      if (opacity < 1) {
-        layer = api.Paint();
-        layer.setAlphaf(opacity);
-        canvas.saveLayer(layer, api.XYWHRect(...rect));
+  try {
+    for (const { pictures, opacity, ...placement } of jobs) {
+      const { width, height, rect, scale } = placement;
+      let surface: ReturnType<typeof api.Surface.MakeRaster> | null = null;
+      let layer: ReturnType<typeof api.Paint> | null = null;
+      try {
+        surface = api.Surface.MakeRaster(width, height);
+        if (!surface) continue;
+        const canvas = surface.getCanvas();
+        canvas.clear(api.Color('#00000000'));
+        canvas.scale(...scale);
+        canvas.translate(-rect[0], -rect[1]);
+        if (opacity < 1) {
+          layer = api.Paint();
+          layer.setAlphaf(opacity);
+          canvas.saveLayer(layer, api.XYWHRect(...rect));
+        }
+        for (const picture of pictures) canvas.drawPicture(picture);
+        if (layer) canvas.restore();
+        entries.push({ ...placement, image: surface.makeImageSnapshot() });
+      } catch {
+        // The prepared Picture remains the display source when any raster cannot be built.
+      } finally {
+        layer?.dispose();
+        surface?.dispose();
       }
-      for (const picture of pictures) canvas.drawPicture(picture);
-      if (layer) canvas.restore();
-      entries.push({ ...placement, image: surface.makeImageSnapshot() });
-    } catch {
-      // The prepared Picture remains the display source when any raster cannot be built.
-    } finally {
-      layer?.dispose();
-      surface?.dispose();
     }
+  } finally {
+    scheduleOnRN(done, { id, entries, elapsedMs: performance.now() - start });
   }
-  scheduleOnRN(done, { id, entries, elapsedMs: performance.now() - start });
 }
 
 export function useCanvasRasterWorker(ledger?: CanvasResourceLedger) {

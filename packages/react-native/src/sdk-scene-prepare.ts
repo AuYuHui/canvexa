@@ -293,6 +293,7 @@ function buildStaticCellBatches(nodes: PreparedPaintNode[], viewIndex: ViewIndex
         && !node.rasterSource
         && (!node.blend || node.blend === 'normal')
         && !node.shapeBitmapMask
+        && !node.shapeEffects
         && node.opacity > 0
         && Math.floor(cb[0] / VIEW_INDEX_CELL_SIZE) === cx
         && Math.floor((cb[0] + cb[2]) / VIEW_INDEX_CELL_SIZE) === cx
@@ -331,7 +332,7 @@ function buildStaticCellBatches(nodes: PreparedPaintNode[], viewIndex: ViewIndex
     const recorder = Skia.PictureRecorder();
     let picture: SkPicture | null = null;
     try {
-      const canvas = recorder.beginRecording(Skia.XYWHRect(minX - cellLeft, minY - cellTop, maxX - minX, maxY - minY));
+      const canvas = recorder.beginRecording(Skia.XYWHRect(minX - cellLeft - 32, minY - cellTop - 32, maxX - minX + 64, maxY - minY + 64));
       for (let i = 0; i < eligible.length; i += 1) {
         const node = nodes[eligible[i]];
         const [a, b, c, d, x, y] = node.matrix;
@@ -517,7 +518,9 @@ export function prepareCanvasScene(
     if (lod) lodNodes.push(nodeIndex);
     const editablePath = selectionTools ? getEditableCanvasPath(engine, id) : null;
     let cullBounds: Rect | null = null;
-    if (indexViewport && !connection && element.worldBounds && !element.draw.some((draw) => draw.kind === 'text')) {
+    const hasVisualOverflow = element.draw.some((draw) => draw.kind === 'text'
+      || (draw.kind === 'shape' && (!!draw.effects?.shadow || !!draw.effects?.blur || draw.stroke?.alignment === 'outside')));
+    if (indexViewport && !connection && element.worldBounds && !hasVisualOverflow) {
       const [x, y, w, h] = element.worldBounds;
       let left = x, top = y, right = x + w, bottom = y + h;
       for (const { position: [px, py] } of element.ports) {

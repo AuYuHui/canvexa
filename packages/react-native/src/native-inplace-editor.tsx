@@ -1,6 +1,6 @@
 import {
   isScenePointVisible, screenToWorld,
-  type CameraPose, type Point, type SceneElement, type SceneSnapshot, type TextEditSession, type TextInputUpdate,
+  type CameraPose, type Point, type SceneElement, type SceneSnapshot, type SceneStamp, type TextEditSession, type TextInputUpdate,
 } from '@canvexa/core';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Keyboard, PixelRatio, StyleSheet, TextInput, View, type KeyboardEvent, type TextInputProps } from 'react-native';
@@ -138,6 +138,7 @@ export interface InPlaceHostSnapshot {
   readonly semanticOwner: 'canvas' | 'native';
   readonly budget: InPlaceHostBudgetSnapshot;
   readonly fallback: InPlaceFallbackDescriptor | null;
+  readonly retiringTo: SceneStamp | null;
   readonly lastError: string | null;
 }
 
@@ -173,7 +174,8 @@ export interface InPlaceHostController {
     insets: InPlaceViewportInsets,
     context?: { readonly element?: SceneElement; readonly scene?: SceneSnapshot; readonly camera?: CameraPose },
   ): { readonly insetVersion: number; readonly placement: EditorPlacement | null; readonly deferred?: 'DEFERRED_COMPOSITION'; readonly fallbackReason?: InPlaceFallbackReason };
-  requestRetire(reason?: string): InPlaceSignalResult;
+  requestRetire(reason?: string, targetStamp?: SceneStamp): InPlaceSignalResult;
+  confirmPresentation(stamp: SceneStamp, routeEpoch?: number): InPlaceSignalResult;
   completeRetire(identity?: InPlaceHostIdentity): InPlaceSignalResult;
   dispose(): void;
 }
@@ -337,6 +339,7 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
   let focused = false;
   let eventCount = -1;
   let fallback: InPlaceFallbackDescriptor | null = null;
+  let retiringTo: SceneStamp | null = null;
   let lastError: string | null = null;
   let prepareTimer: unknown = null;
   let focusTimer: unknown = null;
@@ -355,7 +358,7 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
       inputOwner: state === 'ACTIVE' ? 'native' : 'engine',
       semanticOwner: state === 'ACTIVE' ? 'native' : 'canvas',
       budget: Object.freeze({ mountedCount: mounted ? 1 : 0, pendingCount: pendingRequest ? 1 : 0, maxMounted: 1 as const, maxPending: 1 as const }),
-      fallback, lastError,
+      fallback, retiringTo, lastError,
     });
   };
 
@@ -405,6 +408,7 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
     focused = false;
     eventCount = -1;
     fallback = null;
+    retiringTo = null;
     lastError = null;
     retiredFinalized = false;
     mode = 'in-place';
@@ -680,9 +684,13 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
       return { insetVersion, placement: null, fallbackReason: 'INSET_OVERFLOW' };
     },
 
-    requestRetire(reason) {
+    requestRetire(reason, targetStamp) {
       if (state === 'UNMOUNTED') return { accepted: false, state, reason: 'ALREADY_UNMOUNTED' };
-      if (state === 'RETIRING') return { accepted: true, state };
+      if (targetStamp) retiringTo = targetStamp;
+      if (state === 'RETIRING') {
+        if (targetStamp) emit();
+        return { accepted: true, state };
+      }
       clearTimers();
       if (activeIdentity) cancelledEpochs.add(activeIdentity.routeEpoch);
       focused = false;
@@ -691,11 +699,25 @@ export function createInPlaceHostController(options: InPlaceHostControllerOption
       return { accepted: true, state };
     },
 
+    confirmPresentation(stamp, routeEpoch) {
+      if (state !== 'RETIRING') return { accepted: false, state, reason: 'NOT_RETIRING' };
+      if (routeEpoch !== undefined && activeIdentity && activeIdentity.routeEpoch !== routeEpoch) {
+        return { accepted: false, state, reason: 'STALE_CALLBACK' };
+      }
+      if (retiringTo && (stamp.documentGeneration < retiringTo.documentGeneration
+        || (stamp.documentGeneration === retiringTo.documentGeneration
+          && (stamp.documentRevision < retiringTo.documentRevision || stamp.sceneRevision < retiringTo.sceneRevision)))) {
+        return { accepted: false, state, reason: 'STALE_PRESENTATION' };
+      }
+      return controller.completeRetire();
+    },
+
     completeRetire(identity) {
       if (state !== 'RETIRING') return { accepted: false, state, reason: 'NOT_RETIRING' };
       if (identity && !matchesIdentity(activeIdentity, identity)) return { accepted: false, state, reason: 'STALE_CALLBACK' };
       if (retiredFinalized) return { accepted: false, state, reason: 'ALREADY_FINALIZED' };
       retiredFinalized = true;
+      retiringTo = null;
       clearTimers();
       if (activeIdentity) cancelledEpochs.add(activeIdentity.routeEpoch);
       const queued = pendingRequest;
@@ -803,12 +825,6 @@ export function NativeInPlaceTextEditor({
   }, [controller, identity, snapshot.state]);
 
   useEffect(() => {
-    if (snapshot.state !== 'RETIRING' || !identity) return;
-    const frame = requestAnimationFrame(() => { controller.completeRetire(identity); });
-    return () => cancelAnimationFrame(frame);
-  }, [controller, identity, snapshot.state]);
-
-  useEffect(() => {
     if (!viewport) return;
     const onShow = (event: KeyboardEvent) => {
       controller.updateViewportInsets(
@@ -884,7 +900,7 @@ export function NativeInPlaceTextEditor({
   if (snapshot.state === 'UNMOUNTED' || !snapshot.placement || !identity) return null;
 
   const isActive = snapshot.state === 'ACTIVE';
-  const isVisible = isActive || snapshot.state === 'ACTIVATING';
+  const isVisible = isActive || snapshot.state === 'ACTIVATING' || snapshot.state === 'RETIRING';
   const placement = snapshot.placement;
   const snappedRegion = {
     left: PixelRatio.roundToNearestPixel(placement.left),
