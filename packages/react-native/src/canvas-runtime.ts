@@ -1,13 +1,18 @@
 import {
   boundCamera, canvasInspectorRequest, centerCameraAt, fitCameraToBounds, getCanvasInspector,
-  getElementDrawBounds, getSceneBounds, isJsonObject, panCamera, zoomCameraAt,
+  getSceneBounds, isJsonObject, panCamera, zoomCameraAt,
   type CameraCenter, type CameraPose, type CanvasDocumentSnapshot, type CanvasEngine,
   type CanvasInspectorModel, type Commit, type ConnectorAnchor, type ConnectorSide,
   type ElementRecord, type ExtensionCommandReceipt, type ExtensionCommandRequest,
   type JsonObject, type JsonValue, type Point, type Rect, type SceneElement,
-  type SceneSnapshot, type SelectionArrangement, type TextEditSession, type Transaction,
+  type SceneSnapshot, type SceneStamp, type SelectionArrangement, type TextEditSession, type Transaction,
 } from '@canvexa/core';
 import { gridLevel, type CanvasBackgroundConfig, type GridLOD } from './canvas-background.js';
+import {
+  applyCanvasFlip, applyCanvasReorder, buildSelectionSnapshot, readElementPropertyValue,
+  sameConnection, sameSceneElement, sameStringArray, selectionBounds, viewportWorldBounds,
+  type CanvasFlipAxis, type CanvasReorderOperation,
+} from './canvas-runtime-commands.js';
 import {
   createSemanticOwnerController,
   type CanvasSemanticOwnerController,
@@ -20,7 +25,7 @@ import {
 import { CanvasResourceLedger } from './resource-ledger.js';
 import { initialQualityEnvelope, type QualityEnvelopeState } from './sdk-image-quality.js';
 
-export type CanvasRuntimeTool = 'select' | 'pan' | 'marquee' | 'connect' | (string & {});
+export type CanvasRuntimeTool = 'select' | 'pan' | 'marquee' | 'connect' | 'pen' | 'eraser' | (string & {});
 
 export interface CanvasViewportSnapshot {
   readonly camera: CameraPose;
@@ -100,11 +105,14 @@ export type CanvasBuiltinCommand =
   | { readonly kind: 'ungroup'; readonly groupId?: string }
   | { readonly kind: 'lock'; readonly ids?: readonly string[]; readonly locked: boolean }
   | { readonly kind: 'arrange'; readonly operation: SelectionArrangement; readonly ids?: readonly string[] }
+  | { readonly kind: 'reorder'; readonly operation: CanvasReorderOperation; readonly ids?: readonly string[] }
+  | { readonly kind: 'flip'; readonly axis: CanvasFlipAxis; readonly ids?: readonly string[] }
   | { readonly kind: 'zoom-in'; readonly factor?: number }
   | { readonly kind: 'zoom-out'; readonly factor?: number }
   | { readonly kind: 'fit-all'; readonly padding?: number }
   | { readonly kind: 'fit-selection'; readonly padding?: number }
   | { readonly kind: 'select'; readonly ids: readonly string[] }
+  | { readonly kind: 'toggle-select'; readonly id: string }
   | { readonly kind: 'select-all' }
   | { readonly kind: 'clear-selection' }
   | { readonly kind: 'set-tool'; readonly tool: CanvasRuntimeTool }
@@ -150,100 +158,6 @@ const IDLE_CONNECTION: CanvasConnectionSnapshot = Object.freeze({
   candidatePortId: null,
   valid: false,
 });
-
-function viewportWorldBounds(camera: CameraPose, [width, height]: Point): Rect {
-  const safeZoom = Math.max(1e-6, camera.zoom);
-  return Object.freeze([-camera.x / safeZoom, -camera.y / safeZoom, width / safeZoom, height / safeZoom] as const);
-}
-
-function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
-function sameNumberTuple(a: readonly number[] | null | undefined, b: readonly number[] | null | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
-function sameSceneElement(a: SceneElement | undefined, b: SceneElement | undefined): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.elementGeneration === b.elementGeneration
-    && a.parentId === b.parentId
-    && a.status === b.status
-    && a.effectiveOpacity === b.effectiveOpacity
-    && a.locked === b.locked
-    && a.collapsed === b.collapsed
-    && a.hiddenByCollapse === b.hiddenByCollapse
-    && a.textEditable === b.textEditable
-    && sameNumberTuple(a.worldMatrix, b.worldMatrix)
-    && sameNumberTuple(a.worldBounds, b.worldBounds)
-    && sameNumberTuple(a.bounds, b.bounds);
-}
-
-function sameConnection(a: CanvasConnectionSnapshot, b: CanvasConnectionSnapshot): boolean {
-  return a.status === b.status
-    && a.sourceElementId === b.sourceElementId
-    && a.sourcePortId === b.sourcePortId
-    && a.connectorId === b.connectorId
-    && a.side === b.side
-    && a.candidateElementId === b.candidateElementId
-    && a.candidatePortId === b.candidatePortId
-    && a.valid === b.valid
-    && a.anchor?.position[0] === b.anchor?.position[0]
-    && a.anchor?.position[1] === b.anchor?.position[1];
-}
-
-function readElementPropertyValue(record: ElementRecord | undefined, key: string): JsonValue | undefined {
-  if (!record) return undefined;
-  if (isJsonObject(record.props) && Object.hasOwn(record.props, key)) {
-    return record.props[key];
-  }
-  if (key === 'locked') return record.locked === true;
-  if (key === 'collapsed') return record.collapsed === true;
-  if (key === 'parentId') return record.parentId;
-  if (key === 'type') return record.type;
-  if (key === 'order') return record.order;
-  if (key === 'x') return record.transform.matrix[4];
-  if (key === 'y') return record.transform.matrix[5];
-  return undefined;
-}
-
-function buildSelectionSnapshot(ids: readonly string[], version: number): CanvasSelectionSnapshot {
-  const unique = Object.freeze([...new Set(ids)]);
-  const map: Record<string, true> = {};
-  for (const id of unique) map[id] = true;
-  return Object.freeze({
-    ids: unique,
-    primaryId: unique[0] ?? null,
-    count: unique.length,
-    hasSelection: unique.length > 0,
-    selectedMap: Object.freeze(map),
-    version,
-  });
-}
-
-function selectionBounds(scene: SceneSnapshot, ids: readonly string[]): Rect | null {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const id of ids) {
-    const bounds = getElementDrawBounds(scene, id);
-    if (!bounds) continue;
-    minX = Math.min(minX, bounds[0]);
-    minY = Math.min(minY, bounds[1]);
-    maxX = Math.max(maxX, bounds[0] + bounds[2]);
-    maxY = Math.max(maxY, bounds[1] + bounds[3]);
-  }
-  return Number.isFinite(minX) ? [minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY)] : null;
-}
 
 /**
  * Single engine-backed runtime coordinating camera, selection, tool, connection preview,
@@ -636,8 +550,27 @@ export class CanvasRuntime {
     const commit = target.snapshot.state === 'editing' && target.snapshot.composing === 'inactive'
       ? target.commit()
       : null;
-    this.#clearEditingSession('committed');
+    if (commit && this.inPlaceHost.getSnapshot().mode === 'in-place') {
+      // Keep the opaque cover mounted in RETIRING until platform presentation confirms the committed SceneStamp.
+      this.#editingSession = target;
+      this.inPlaceHost.requestRetire('committed', this.engine.scene.stamp);
+      this.#editingSnapshot = this.#buildEditingSnapshot(this.inPlaceHost.getSnapshot());
+      this.#notify(this.#editingListeners);
+    } else {
+      this.#clearEditingSession('committed');
+    }
     return commit;
+  }
+
+  confirmInPlacePresentation(stamp: SceneStamp, routeEpoch?: number): boolean {
+    const result = this.inPlaceHost.confirmPresentation(stamp, routeEpoch);
+    if (result.accepted && this.inPlaceHost.getSnapshot().state === 'UNMOUNTED') {
+      this.#editingSession = null;
+      this.#editingMultiline = false;
+      this.#editingSnapshot = this.#buildEditingSnapshot(this.inPlaceHost.getSnapshot());
+      this.#notify(this.#editingListeners);
+    }
+    return result.accepted;
   }
 
   cancelTextEdit(session?: TextEditSession): void {
@@ -704,6 +637,7 @@ export class CanvasRuntime {
         return res?.status === 'DEFERRED_COMPOSITION' ? { ok: false, deferred: 'DEFERRED_COMPOSITION' } : { ok: true };
       }
       case 'select': this.select(command.ids); return { ok: true };
+      case 'toggle-select': this.toggleSelect(command.id); return { ok: true };
       case 'select-all': this.selectAll(); return { ok: true };
       case 'clear-selection': this.clearSelection(); return { ok: true };
       case 'set-tool': this.setTool(command.tool); return { ok: true };
@@ -751,6 +685,16 @@ export class CanvasRuntime {
       case 'arrange': {
         if (!targetIds.length) return { ok: false, reason: 'EMPTY_SELECTION' };
         const commit = this.engine.arrangeSelection(targetIds, command.operation, this.engine.scene.stamp);
+        return { ok: commit !== null, commit };
+      }
+      case 'reorder': {
+        if (!targetIds.length) return { ok: false, reason: 'EMPTY_SELECTION' };
+        const commit = applyCanvasReorder(this.engine, targetIds, command.operation);
+        return { ok: commit !== null, commit };
+      }
+      case 'flip': {
+        if (!targetIds.length) return { ok: false, reason: 'EMPTY_SELECTION' };
+        const commit = applyCanvasFlip(this.engine, targetIds, command.axis);
         return { ok: commit !== null, commit };
       }
       case 'edit-text': {
@@ -859,12 +803,13 @@ export class CanvasRuntime {
 
   #buildEditingSnapshot(hostSnapshot: InPlaceHostSnapshot): CanvasEditingSnapshot {
     const active = this.#editingSession !== null && this.#editingSession.snapshot.state === 'editing';
+    const retiring = !active && hostSnapshot.state === 'RETIRING' && this.#editingSession !== null;
     return Object.freeze({
       active,
-      mode: active ? (hostSnapshot.mode === 'idle' ? 'screen-fallback' : hostSnapshot.mode) : 'idle',
-      elementId: active ? this.#editingSession!.snapshot.elementId : null,
-      multiline: active ? this.#editingMultiline : false,
-      session: active ? this.#editingSession : null,
+      mode: active || retiring ? (hostSnapshot.mode === 'idle' ? 'screen-fallback' : hostSnapshot.mode) : 'idle',
+      elementId: active || retiring ? this.#editingSession!.snapshot.elementId : null,
+      multiline: active || retiring ? this.#editingMultiline : false,
+      session: active || retiring ? this.#editingSession : null,
       hostSnapshot,
       fallbackReason: hostSnapshot.fallback?.reason ?? null,
     });

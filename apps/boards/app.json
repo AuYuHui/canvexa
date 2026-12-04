@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "Canvexa Boards",
+    "slug": "canvexa-boards",
+    "version": "0.1.0",
+    "platforms": ["ios", "android"],
+    "scheme": "canvexa-boards",
+    "ios": {
+      "bundleIdentifier": "dev.canvexa.boards",
+      "buildNumber": "1",
+      "deploymentTarget": "16.4",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.canvexa.boards",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-dev-client",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      "react-native-webgpu",
+      "expo-asset",
+      "expo-video",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Canvexa Boards to access your photos to insert images onto your board.",
+          "cameraPermission": "Allow Canvexa Boards to use your camera to capture photos for your board.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/with-skia-probe-weak-links.cjs"
+    ]
+  }
+}

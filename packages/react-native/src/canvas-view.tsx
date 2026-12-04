@@ -1,38 +1,48 @@
 import {
-  boundCamera, cameraPinch, centerCameraAt, createSmartSnap,
-  type CameraCenter, type CameraPose, type CanvasEngine, type CanvasSnap, type Matrix2D,
-  type Point, type Rect, type SnapGuideSegment, type TransformCommand,
+  appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, CAMERA_TRANSITION_MS, cameraPinch,
+  centerCameraAt,
+  type CameraCenter, type CameraPose, type CanvasEngine, type ConnectorControlCommand,
+  type ConnectorControlPreview, type ImageCropCommand, type ImageCropPreview, type Matrix2D,
+  type PenDraft, type Point, type Rect, type SnapGuideSegment, type TransformCommand,
 } from '@canvexa/core';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
-  GestureDetector, useCompetingGestures, useManualGesture, usePanGesture,
+  GestureDetector, PointerType, useCompetingGestures, useManualGesture, usePanGesture,
   usePinchGesture, useSimultaneousGestures, useTapGesture,
 } from 'react-native-gesture-handler';
-import { useAnimatedReaction, useDerivedValue, useSharedValue } from 'react-native-reanimated';
+import {
+  useAnimatedReaction, useDerivedValue, useFrameCallback, useReducedMotion, useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { projectGrid } from './canvas-background.js';
 import { CanvasProvider, useCanvasContext, useOptionalCanvasContext } from './canvas-provider.js';
 import type { CanvasRuntimeTool } from './canvas-runtime.js';
 import { CanvasSemantics } from './canvas-semantics.js';
+import {
+  applyConnectionPreviewToRuntime, buildEngineGraphiteFrame, buildSceneSnap, collectMarqueeHits,
+  commitConnectorControlEdit, commitDragCommand, commitImageCropEdit, commitReconnectEdit,
+  emptyResetFrame, sampleCanvasConnectorControl, sampleCanvasImageCrop, stepConnectPreview,
+  stepReconnectPreview, tryBeginConnect, tryBeginConnectorControl, tryBeginImageCrop,
+  tryBeginReconnect, type CanvasDragMode, type ConnectionPreviewUpdate,
+} from './canvas-view-edit-tools.js';
+import {
+  collectPenElementIds, commitErasePenIds, commitPenDraft, DEFAULT_PEN_STYLE,
+  resolvePenPressure, stepCameraMotion, type CanvasCameraMotion, type CanvasPenStyle,
+} from './canvas-view-tools.js';
 import { GraphiteCanvas, type CanvasGraphiteFrame, type GraphiteCanvasProps } from './graphite-canvas.js';
 import { NativeInPlaceTextEditor } from './native-inplace-editor.js';
 import { emptyCanvasScene } from './scene-delta.js';
 import {
-  consumeDelivery, dragOffset, emptyDragQueue, finishDrag, nextDragCommand, startDrag, updateDrag,
-  type Delivery, type DragQueue,
+  emptyDragQueue, finishDrag, nextDragCommand, startDrag, updateDrag,
+  type DragQueue,
 } from './sdk-drag.js';
+import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
+import { hitSdkScene, type CanvasSceneOptions } from './sdk-scene.js';
 import {
-  acceptsNewConnection, acceptsReconnect, closestHandle, nearestReconnectPort, previewCanvasConnection,
-  type ConnectPreview, type ReconnectPreview,
-} from './sdk-reconnect.js';
-import {
-  hitSdkScene, movedNodes, noMovedNodes, selectionLayout,
-  type CanvasSceneOptions, type SdkScene,
-} from './sdk-scene.js';
-import {
-  beginSelectionTransform, containsRect, previewAffine, resolveSelectionTransform, selectionRect,
-  type SelectionAffine, type SelectionGesture, type SnapGuides,
+  beginSelectionTransform, previewAffine, resolveSelectionTransform, selectionRect,
+  type SelectionAffine, type SnapGuides,
 } from './sdk-selection-transform.js';
 import { useCanvasImages, type CanvasImageStatus, type UseCanvasImagesOptions } from './use-canvas-images.js';
 import { useEngineSceneHandoff } from './use-engine-scene-handoff.js';
@@ -51,8 +61,15 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly imageOptions?: UseCanvasImagesOptions;
   readonly enableInPlaceEditing?: boolean;
   readonly enableSnap?: boolean;
+  readonly enableInertia?: boolean;
+  readonly animateCamera?: boolean;
+  readonly multiSelectMode?: boolean;
+  readonly penStyle?: CanvasPenStyle;
+  readonly cropElementId?: string | null;
+  readonly enableConnectorControls?: boolean;
   readonly showSemantics?: boolean;
   readonly onSelectionChange?: (elementId: string | undefined) => void;
+  readonly onInteractionChange?: (active: boolean) => void;
   readonly onImageStatusChange?: (status: CanvasImageStatus) => void;
   readonly onExportRecovery?: (serializedDocument: string) => void;
 }
@@ -69,24 +86,6 @@ let nextEngineId = 0;
 
 const defaultCamera: CameraPose = { x: 0, y: 0, zoom: 1 };
 const ignoreFault: GraphiteCanvasProps['onFault'] = () => {};
-
-type DragMode =
-  | { readonly kind: 'pan' }
-  | { readonly kind: 'marquee'; readonly start: Point }
-  | { readonly kind: 'drag'; readonly elementId: string }
-  | { readonly kind: 'transform'; readonly gesture: SelectionGesture; readonly bounds: Rect; readonly ids: readonly string[] }
-  | { readonly kind: 'connect'; readonly preview: ConnectPreview }
-  | { readonly kind: 'reconnect'; readonly preview: ReconnectPreview; readonly connectorIndex: number };
-
-function buildSnap(scene: SdkScene, excluded: Readonly<Record<string, true>>, gridSpacing?: number): CanvasSnap {
-  'worklet';
-  const rects: Rect[] = [];
-  for (let i = 0; i < scene.nodes.length; i += 1) {
-    const node = scene.nodes[i];
-    if (node.snapTarget && !excluded[node.id] && node.worldBounds) rects.push(node.worldBounds);
-  }
-  return createSmartSnap(rects, gridSpacing);
-}
 
 export function CanvasView(props: CanvasViewProps) {
   if ('frame' in props) return <CanvasSurface {...props} />;
@@ -139,8 +138,15 @@ function EngineCanvas({
   imageDemand,
   enableInPlaceEditing = true,
   enableSnap = true,
+  enableInertia = true,
+  animateCamera = true,
+  multiSelectMode = false,
+  penStyle = DEFAULT_PEN_STYLE,
+  cropElementId = null,
+  enableConnectorControls = true,
   showSemantics = false,
   onSelectionChange,
+  onInteractionChange,
   onImageStatusChange,
   onExportRecovery,
   onAccessDocument,
@@ -152,14 +158,12 @@ function EngineCanvas({
 }: CanvasViewEngineProps) {
   const { runtime, registerUiBridge } = useCanvasContext();
   const [bootstrap] = useState(() => emptyCanvasScene(engine.scene.stamp));
-  const scene = useEngineSceneHandoff(engine, sceneOptions, onFault);
+  const scene = useEngineSceneHandoff(engine, sceneOptions, onFault, runtime.resourceLedger);
   const {
     atlas: imageAtlas, adaptive: adaptiveImages, enabled: imagesEnabled,
     requestViewportImages, status: imageStatus,
   } = useCanvasImages(engine, { adaptive: true, ledger: runtime.resourceLedger, ...imageOptions });
-  const onImageStatusChangeRef = useRef(onImageStatusChange);
-  useEffect(() => { onImageStatusChangeRef.current = onImageStatusChange; }, [onImageStatusChange]);
-  useEffect(() => { onImageStatusChangeRef.current?.(imageStatus); }, [imageStatus]);
+  const prefersReducedMotion = useReducedMotion();
 
   const selectionSnap = useSyncExternalStore(
     useCallback((cb) => runtime.subscribeSelection(cb), [runtime]),
@@ -184,10 +188,22 @@ function EngineCanvas({
   const activeTool = useSharedValue<string>(toolSnap.activeTool);
   const editingActive = useSharedValue(editingSnap.active);
   const gridSpacingRef = useSharedValue<number | undefined>(undefined);
+  const multiSelectRef = useSharedValue(multiSelectMode);
+  const inertiaRef = useSharedValue(enableInertia);
+  const reducedMotionRef = useSharedValue(prefersReducedMotion);
+  const penStyleRef = useSharedValue<CanvasPenStyle>(penStyle);
+  const penIdsRef = useSharedValue<Readonly<Record<string, true>>>(collectPenElementIds(engine));
+  const cropElementIdRef = useSharedValue<string | null>(cropElementId);
+  const enableConnectorControlsRef = useSharedValue(enableConnectorControls);
 
   const dragQueue = useSharedValue<DragQueue>(emptyDragQueue);
-  const dragMode = useSharedValue<DragMode | null>(null);
+  const dragMode = useSharedValue<CanvasDragMode | null>(null);
   const marquee = useSharedValue<Rect | undefined>(undefined);
+  const penDraft = useSharedValue<PenDraft | null>(null);
+  const erasedIds = useSharedValue<readonly string[]>([]);
+  const cropPreview = useSharedValue<ImageCropPreview | undefined>(undefined);
+  const connectorControlPreview = useSharedValue<ConnectorControlPreview | undefined>(undefined);
+  const cameraMotion = useSharedValue<CanvasCameraMotion | null>(null);
   const affine = useSharedValue<SelectionAffine | undefined>(undefined);
   const snapGuides = useSharedValue<SnapGuides | undefined>(undefined);
   const snapGuideSegments = useSharedValue<readonly SnapGuideSegment[] | undefined>(undefined);
@@ -195,6 +211,7 @@ function EngineCanvas({
   const reconnect = useSharedValue<ReconnectPreview | null>(null);
   const pinch = useSharedValue<{ readonly focus: Point; readonly scale: number } | null>(null);
   const revision = useSharedValue(0);
+  const gestureSyncingRef = useRef(false);
 
   useEffect(() => {
     selectedIds.set(selectionSnap.ids);
@@ -210,6 +227,25 @@ function EngineCanvas({
     editingActive.set(editingSnap.active);
   }, [editingActive, editingSnap.active]);
 
+  useEffect(() => { multiSelectRef.set(multiSelectMode); }, [multiSelectMode, multiSelectRef]);
+  useEffect(() => { inertiaRef.set(enableInertia); }, [enableInertia, inertiaRef]);
+  useEffect(() => { reducedMotionRef.set(prefersReducedMotion); }, [prefersReducedMotion, reducedMotionRef]);
+  useEffect(() => { penStyleRef.set(penStyle); }, [penStyle, penStyleRef]);
+  useEffect(() => {
+    cropElementIdRef.set(cropElementId ?? null);
+    cropPreview.set(undefined);
+    revision.set(revision.get() + 1);
+  }, [cropElementId, cropElementIdRef, cropPreview, revision]);
+  useEffect(() => {
+    enableConnectorControlsRef.set(enableConnectorControls);
+    if (!enableConnectorControls) connectorControlPreview.set(undefined);
+    revision.set(revision.get() + 1);
+  }, [connectorControlPreview, enableConnectorControls, enableConnectorControlsRef, revision]);
+
+  useEffect(() => engine.subscribeDocument(() => {
+    penIdsRef.set(collectPenElementIds(engine));
+  }), [engine, penIdsRef]);
+
   useEffect(() => {
     const lod = backgroundSnap.lod;
     const pose = runtime.getCamera();
@@ -222,10 +258,18 @@ function EngineCanvas({
   }, [backgroundSnap, gridSpacingRef, runtime]);
 
   useEffect(() => runtime.subscribeViewport(() => {
+    if (gestureSyncingRef.current) return;
     const next = runtime.getCamera();
     const cur = camera.get();
-    if (cur.x !== next.x || cur.y !== next.y || cur.zoom !== next.zoom) camera.set(next);
-  }), [camera, runtime]);
+    if (cur.x === next.x && cur.y === next.y && cur.zoom === next.zoom) return;
+    const [w, h] = viewport.get();
+    if (animateCamera && !prefersReducedMotion && w > 1 && h > 1) {
+      cameraMotion.set({ kind: 'transition', startedAt: -1, durationMs: CAMERA_TRANSITION_MS, from: cur, to: next });
+    } else {
+      cameraMotion.set(null);
+      camera.set(next);
+    }
+  }), [animateCamera, camera, cameraMotion, prefersReducedMotion, runtime, viewport]);
 
   const onLayout = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
     const { width, height } = nativeEvent.layout;
@@ -235,8 +279,27 @@ function EngineCanvas({
   }, [runtime, viewport]);
 
   const syncCameraToRuntime = useCallback((pose: CameraPose) => {
-    runtime.setCamera(pose, { fromGesture: true });
+    gestureSyncingRef.current = true;
+    try {
+      runtime.setCamera(pose, { fromGesture: true });
+    } finally {
+      gestureSyncingRef.current = false;
+    }
   }, [runtime]);
+
+  const onInteractionChangeRef = useRef(onInteractionChange);
+  const activeInteractionsRef = useRef(0);
+  useEffect(() => { onInteractionChangeRef.current = onInteractionChange; }, [onInteractionChange]);
+  const onImageStatusChangeRef = useRef(onImageStatusChange);
+  useEffect(() => { onImageStatusChangeRef.current = onImageStatusChange; }, [onImageStatusChange]);
+  useEffect(() => { onImageStatusChangeRef.current?.(imageStatus); }, [imageStatus]);
+
+  const notifyInteractionFromUi = useCallback((active: boolean) => {
+    const prev = activeInteractionsRef.current;
+    const next = active ? prev + 1 : Math.max(0, prev - 1);
+    activeInteractionsRef.current = next;
+    if ((prev > 0) !== (next > 0)) onInteractionChangeRef.current?.(next > 0);
+  }, []);
 
   const requestCameraNavWhileEditing = useCallback((kind: 'pan' | 'pinch') => {
     runtime.inPlaceHost.requestNavigation(kind);
@@ -246,19 +309,39 @@ function EngineCanvas({
     runtime.select(ids);
   }, [runtime]);
 
+  const toggleSelectionFromUi = useCallback((id: string) => {
+    runtime.toggleSelect(id);
+  }, [runtime]);
+
+  const commitPenFromUi = useCallback((draft: PenDraft, style: CanvasPenStyle) => {
+    commitPenDraft(engine, draft, style);
+  }, [engine]);
+
+  const commitEraseFromUi = useCallback((ids: readonly string[]) => {
+    commitErasePenIds(engine, ids);
+  }, [engine]);
+
+  useFrameCallback((info) => {
+    'worklet';
+    const motion = cameraMotion.get();
+    if (!motion) return;
+    const active = motion.startedAt < 0 ? { ...motion, startedAt: info.timestamp } : motion;
+    if (motion.startedAt < 0) cameraMotion.set(active);
+    const { pose, done } = stepCameraMotion(active, info.timestamp, viewport.get());
+    camera.set(pose);
+    if (done) {
+      cameraMotion.set(null);
+      if (active.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, pose);
+    }
+  });
+
   const beginEditFromUi = useCallback((elementId: string) => {
     if (!enableInPlaceEditing) return;
     runtime.beginTextEdit(elementId);
   }, [enableInPlaceEditing, runtime]);
 
   const commitDragFromUi = useCallback((command: TransformCommand) => {
-    const receipt = engine.commitTransform(command);
-    const pub = engine.getPublication();
-    const incorporated = pub.coverage.some(
-      (entry) => entry.receipt.sequence === receipt.sequence && entry.disposition === 'incorporated',
-    ) || receipt.status !== 'rejected';
-    const delivery: Delivery = { receipt, incorporated };
-    dragQueue.set(consumeDelivery(dragQueue.get(), delivery));
+    dragQueue.set(commitDragCommand(engine, command, dragQueue.get()));
     revision.set(revision.get() + 1);
   }, [dragQueue, engine, revision]);
 
@@ -271,52 +354,20 @@ function EngineCanvas({
     runtime.clearConnectionState();
   }, [engine, runtime]);
 
+  const commitCropFromUi = useCallback((command: ImageCropCommand) => {
+    commitImageCropEdit(engine, command);
+  }, [engine]);
+
+  const commitConnectorControlFromUi = useCallback((command: ConnectorControlCommand) => {
+    commitConnectorControlEdit(engine, command);
+  }, [engine]);
+
   const commitReconnectFromUi = useCallback((connectorId: string, side: ReconnectPreview['side'], endpoint: ReconnectPreview['candidate']) => {
-    if (!endpoint) {
-      runtime.clearConnectionState();
-      return;
-    }
-    const target = engine.scene.elements[connectorId];
-    if (target) {
-      engine.commitReconnect({
-        originId: 'canvas-view',
-        sequence: Date.now(),
-        base: engine.scene.stamp,
-        connectorId,
-        elementGeneration: target.elementGeneration,
-        side,
-        next: endpoint.endpoint,
-      });
-    }
-    runtime.clearConnectionState();
+    commitReconnectEdit(engine, runtime, connectorId, side, endpoint);
   }, [engine, runtime]);
 
-  const syncConnectionPreview = useCallback((next: {
-    readonly status: 'idle' | 'connecting' | 'reconnecting';
-    readonly sourceElementId?: string | null;
-    readonly sourcePortId?: string | null;
-    readonly connectorId?: string | null;
-    readonly side?: ReconnectPreview['side'] | null;
-    readonly anchor?: ConnectPreview['anchor'] | null;
-    readonly candidateElementId?: string | null;
-    readonly candidatePortId?: string | null;
-    readonly valid?: boolean;
-  }) => {
-    if (next.status === 'idle') {
-      runtime.clearConnectionState();
-      return;
-    }
-    runtime.setConnectionState({
-      status: next.status,
-      sourceElementId: next.sourceElementId ?? null,
-      sourcePortId: next.sourcePortId ?? null,
-      connectorId: next.connectorId ?? null,
-      side: next.side ?? null,
-      anchor: next.anchor ?? null,
-      candidateElementId: next.candidateElementId ?? null,
-      candidatePortId: next.candidatePortId ?? null,
-      valid: next.valid === true,
-    });
+  const syncConnectionPreview = useCallback((next: ConnectionPreviewUpdate) => {
+    applyConnectionPreviewToRuntime(runtime, next);
   }, [runtime]);
 
   useAnimatedReaction(() => nextDragCommand(dragQueue.get()), (cmd) => {
@@ -326,52 +377,30 @@ function EngineCanvas({
     scheduleOnRN(commitDragFromUi, cmd);
   });
 
-  const frame = useDerivedValue<CanvasGraphiteFrame>(() => {
-    const pose = camera.get();
-    const current = scene.get();
-    const ids = selectedIds.get();
-    const [width, height] = viewport.get();
-    const dq = dragQueue.get();
-    const mode = dragMode.get();
-    const selectedMap: Record<string, true> = {};
-    for (let i = 0; i < ids.length; i += 1) selectedMap[ids[i]] = true;
-
-    const activeScene = current ?? bootstrap;
-    const layout = ids.length ? selectionLayout(activeScene, ids) : null;
-    const moving = mode?.kind === 'drag'
-      ? movedNodes(activeScene, mode.elementId)
-      : mode?.kind === 'transform' && layout
-        ? layout.moved
-        : noMovedNodes;
-    const delta = mode?.kind === 'drag' ? dragOffset(dq) : ([0, 0] as const);
-    const primary = ids.length === 1 ? activeScene.nodes.find((n) => n.id === ids[0]) : undefined;
-
-    return {
-      camera: pose,
-      ...(!current ? { ready: false as const } : {}),
-      content: {
-        scene: activeScene,
-        moved: moving.mask,
-        movedIndices: moving.indices,
-        delta,
-        dragActive: mode?.kind === 'drag' || mode?.kind === 'transform',
-        selectedConnection: primary?.connection ? primary.id : null,
-        showPorts: ids.length > 0 || activeTool.get() === 'connect' || !!connecting.get() || !!reconnect.get(),
-        selectedElements: ids.length ? selectedMap : undefined,
-        marquee: marquee.get(),
-        transformBox: layout && !primary?.connection ? layout.bounds : undefined,
-        affine: affine.get(),
-        snapGuides: snapGuides.get(),
-        snapGuideSegments: snapGuideSegments.get(),
-        reconnect: reconnect.get(),
-        connecting: connecting.get(),
-        zoom: pose.zoom,
-        revision: revision.get(),
-        imageAtlas: imageAtlas.get(),
-        viewport: [-pose.x / pose.zoom, -pose.y / pose.zoom, width / pose.zoom, height / pose.zoom],
-      },
-    };
-  });
+  const frame = useDerivedValue<CanvasGraphiteFrame>(() => buildEngineGraphiteFrame({
+    pose: camera.get(),
+    current: scene.get(),
+    bootstrap,
+    ids: selectedIds.get(),
+    viewport: viewport.get(),
+    dragQueue: dragQueue.get(),
+    mode: dragMode.get(),
+    activeTool: activeTool.get(),
+    marquee: marquee.get(),
+    affine: affine.get(),
+    snapGuides: snapGuides.get(),
+    snapGuideSegments: snapGuideSegments.get(),
+    penDraft: penDraft.get(),
+    penStyle: penStyleRef.get(),
+    cropElementId: cropElementIdRef.get(),
+    cropPreview: cropPreview.get(),
+    enableConnectorControls: enableConnectorControlsRef.get(),
+    connectorControlPreview: connectorControlPreview.get(),
+    reconnect: reconnect.get(),
+    connecting: connecting.get(),
+    revision: revision.get(),
+    imageAtlas: imageAtlas.get(),
+  }));
 
   const navigateFromWorklet = useCallback((center: CameraCenter) => {
     'worklet';
@@ -379,6 +408,43 @@ function EngineCanvas({
     camera.set(pose);
     scheduleOnRN(syncCameraToRuntime, pose);
   }, [camera, syncCameraToRuntime, viewport]);
+
+  const viewLifetime = useRef({ epoch: 0 });
+  useEffect(() => {
+    const scope = viewLifetime.current;
+    const epoch = ++scope.epoch;
+    return () => {
+      queueMicrotask(() => {
+        if (epoch !== scope.epoch) return;
+        dragQueue.set(emptyDragQueue);
+        dragMode.set(null);
+        marquee.set(undefined);
+        penDraft.set(null);
+        erasedIds.set([]);
+        cropPreview.set(undefined);
+        connectorControlPreview.set(undefined);
+        cameraMotion.set(null);
+        affine.set(undefined);
+        snapGuides.set(undefined);
+        snapGuideSegments.set(undefined);
+        connecting.set(undefined);
+        reconnect.set(null);
+        pinch.set(null);
+        selectedIds.set([]);
+        if (activeInteractionsRef.current > 0) {
+          activeInteractionsRef.current = 0;
+          onInteractionChangeRef.current?.(false);
+        }
+        if (typeof frame.set === 'function') {
+          (frame as SharedValue<CanvasGraphiteFrame>).set(emptyResetFrame(bootstrap));
+        }
+      });
+    };
+  }, [
+    affine, bootstrap, cameraMotion, connecting, connectorControlPreview, cropPreview, dragMode,
+    dragQueue, erasedIds, frame, marquee, penDraft, pinch, reconnect, selectedIds, snapGuides,
+    snapGuideSegments,
+  ]);
 
   useEffect(() => {
     registerUiBridge({ camera, frame, onNavigate: navigateFromWorklet });
@@ -388,19 +454,54 @@ function EngineCanvas({
   const pan = usePanGesture({
     minDistance: 4,
     maxPointers: 1,
-    onActivate: ({ x, y }) => {
+    onActivate: ({ x, y, translationX, translationY, velocityX, velocityY, pointerType, stylusData }) => {
       'worklet';
       if (pinch.get()) return;
       if (editingActive.get()) {
         scheduleOnRN(requestCameraNavWhileEditing, 'pan');
         return;
       }
+      const interrupted = cameraMotion.get();
+      if (interrupted) {
+        cameraMotion.set(null);
+        if (interrupted.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, camera.get());
+      }
       const { camera: pose, content, ready } = frame.get();
-      if (ready === false) { dragMode.set({ kind: 'pan' }); return; }
+      if (ready === false) {
+        dragMode.set({ kind: 'pan' });
+        scheduleOnRN(notifyInteractionFromUi, true);
+        return;
+      }
       const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
       const tool = activeTool.get();
 
+      if (tool === 'pen') {
+        const style = penStyleRef.get();
+        const pressure = resolvePenPressure(pointerType === PointerType.STYLUS, stylusData?.pressure, velocityX, velocityY, style.pressure);
+        const startWorld: Point = [
+          (x - (Number.isFinite(translationX) ? translationX : 0) - pose.x) / pose.zoom,
+          (y - (Number.isFinite(translationY) ? translationY : 0) - pose.y) / pose.zoom,
+        ];
+        const initial = beginPenDraft(startWorld, 2 / pose.zoom, pressure);
+        if (!initial) return;
+        penDraft.set(appendPenSample(initial, world, false, pressure));
+        dragMode.set({ kind: 'pen' });
+        scheduleOnRN(notifyInteractionFromUi, true);
+        revision.set(revision.get() + 1);
+        return;
+      }
+
+      scheduleOnRN(notifyInteractionFromUi, true);
+
       if (tool === 'pan') { dragMode.set({ kind: 'pan' }); return; }
+      if (tool === 'eraser') {
+        const hit = hitSdkScene(content, world);
+        const penIds = penIdsRef.get();
+        erasedIds.set(hit && penIds[hit.id] ? [hit.id] : []);
+        dragMode.set({ kind: 'eraser' });
+        revision.set(revision.get() + 1);
+        return;
+      }
       if (tool === 'marquee') {
         dragMode.set({ kind: 'marquee', start: world });
         marquee.set([world[0], world[1], 0, 0]);
@@ -408,34 +509,43 @@ function EngineCanvas({
         return;
       }
 
+      // 0a. Active image crop handles / source window drag.
+      const cropDrag = tryBeginImageCrop(content.scene, cropElementIdRef.get(), world, pose.zoom);
+      if (cropDrag) {
+        cropPreview.set(undefined);
+        dragMode.set({ kind: 'crop', crop: cropDrag });
+        revision.set(revision.get() + 1);
+        return;
+      }
+
+      // 0b. Selected connector midpoint control handles.
+      const routeDrag = tryBeginConnectorControl(
+        content.scene, content.selectedConnection, enableConnectorControlsRef.get(), world, pose.zoom,
+      );
+      if (routeDrag) {
+        connectorControlPreview.set(undefined);
+        dragMode.set({ kind: 'connector-control', control: routeDrag });
+        revision.set(revision.get() + 1);
+        return;
+      }
+
       // 1. Selected connector handle reconnect.
-      if (content.selectedConnection) {
-        const idx = content.scene.nodes.findIndex((n) => n.id === content.selectedConnection);
-        const connNode = idx >= 0 ? content.scene.nodes[idx] : undefined;
-        if (connNode?.connection) {
-          const side = closestHandle(connNode.connection.anchors, world, 16 / pose.zoom, connNode.connection.visibleHandles);
-          if (side) {
-            const preview: ReconnectPreview = { connectorId: connNode.id, side, anchor: { position: world }, candidate: null, valid: false };
-            reconnect.set(preview);
-            dragMode.set({ kind: 'reconnect', preview, connectorIndex: idx });
-            revision.set(revision.get() + 1);
-            scheduleOnRN(syncConnectionPreview, { status: 'reconnecting', connectorId: connNode.id, side, anchor: preview.anchor, valid: false });
-            return;
-          }
-        }
+      const reconnectStart = tryBeginReconnect(content, world, pose.zoom);
+      if (reconnectStart) {
+        reconnect.set(reconnectStart.preview);
+        dragMode.set({ kind: 'reconnect', preview: reconnectStart.preview, connectorIndex: reconnectStart.connectorIndex });
+        revision.set(revision.get() + 1);
+        scheduleOnRN(syncConnectionPreview, reconnectStart.update);
+        return;
       }
 
       // 2. Port drag to start a new connection.
-      const port = nearestReconnectPort(content.scene.reconnectPorts, world, 14 / pose.zoom, content.viewport);
-      if (port && acceptsNewConnection(port, 'source')) {
-        const preview = previewCanvasConnection(port, world, null);
-        connecting.set(preview);
-        dragMode.set({ kind: 'connect', preview });
+      const connectStart = tryBeginConnect(content, world, pose.zoom);
+      if (connectStart) {
+        connecting.set(connectStart.preview);
+        dragMode.set({ kind: 'connect', preview: connectStart.preview });
         revision.set(revision.get() + 1);
-        scheduleOnRN(syncConnectionPreview, {
-          status: 'connecting', sourceElementId: port.endpoint.elementId, sourcePortId: port.endpoint.portId,
-          anchor: preview.anchor, valid: false,
-        });
+        scheduleOnRN(syncConnectionPreview, connectStart.update);
         return;
       }
 
@@ -461,7 +571,7 @@ function EngineCanvas({
       // 5. Fallback: background pan.
       dragMode.set({ kind: 'pan' });
     },
-    onUpdate: ({ x, y, changeX, changeY, translationX, translationY }) => {
+    onUpdate: ({ x, y, changeX, changeY, translationX, translationY, velocityX, velocityY, pointerType, stylusData }) => {
       'worklet';
       if (pinch.get()) return;
       const mode = dragMode.get();
@@ -474,7 +584,44 @@ function EngineCanvas({
         return;
       }
       const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
-      if (mode.kind === 'marquee') {
+      if (mode.kind === 'pen') {
+        const current = penDraft.get();
+        if (current) {
+          const pressure = resolvePenPressure(pointerType === PointerType.STYLUS, stylusData?.pressure, velocityX, velocityY, penStyleRef.get().pressure);
+          const next = appendPenSample(current, world, false, pressure);
+          if (next !== current) {
+            penDraft.set(next);
+            revision.set(revision.get() + 1);
+          }
+        }
+      } else if (mode.kind === 'eraser') {
+        const { content, ready } = frame.get();
+        if (ready !== false) {
+          const hit = hitSdkScene(content, world);
+          const penIds = penIdsRef.get();
+          if (hit && penIds[hit.id]) {
+            const current = erasedIds.get();
+            if (!current.includes(hit.id)) {
+              erasedIds.set([...current, hit.id]);
+              revision.set(revision.get() + 1);
+            }
+          }
+        }
+      } else if (mode.kind === 'crop') {
+        const current = scene.get();
+        if (current) {
+          const preview = sampleCanvasImageCrop(current, mode.crop, world);
+          cropPreview.set(preview?.offset ? preview : undefined);
+          revision.set(revision.get() + 1);
+        }
+      } else if (mode.kind === 'connector-control') {
+        const current = scene.get();
+        if (current) {
+          const preview = sampleCanvasConnectorControl(current, mode.control, world);
+          connectorControlPreview.set(preview?.offset ? preview : undefined);
+          revision.set(revision.get() + 1);
+        }
+      } else if (mode.kind === 'marquee') {
         marquee.set(selectionRect(mode.start, world));
         revision.set(revision.get() + 1);
       } else if (mode.kind === 'drag') {
@@ -484,58 +631,86 @@ function EngineCanvas({
         const current = scene.get();
         const excluded: Record<string, true> = {};
         for (let i = 0; i < mode.ids.length; i += 1) excluded[mode.ids[i]] = true;
-        const snap = enableSnap && current ? buildSnap(current, excluded, gridSpacingRef.get()) : undefined;
+        const snap = enableSnap && current ? buildSceneSnap(current, excluded, gridSpacingRef.get()) : undefined;
         const solved = resolveSelectionTransform(mode.gesture, world, mode.bounds, pose.zoom, snap);
         affine.set(previewAffine(solved.matrix, solved.pivot));
         snapGuides.set(solved.guides);
         snapGuideSegments.set(solved.guideSegments);
         revision.set(revision.get() + 1);
       } else if (mode.kind === 'connect') {
-        const current = scene.get();
-        const candidate = current ? nearestReconnectPort(current.reconnectPorts, world, 18 / pose.zoom) : null;
-        const next = previewCanvasConnection(mode.preview.source, world, candidate);
-        connecting.set(next);
-        dragMode.set({ kind: 'connect', preview: next });
+        const stepped = stepConnectPreview(scene.get(), mode.preview.source, world, pose.zoom);
+        connecting.set(stepped.preview);
+        dragMode.set({ kind: 'connect', preview: stepped.preview });
         revision.set(revision.get() + 1);
-        scheduleOnRN(syncConnectionPreview, {
-          status: 'connecting', sourceElementId: next.source.endpoint.elementId, sourcePortId: next.source.endpoint.portId,
-          anchor: next.anchor, candidateElementId: next.candidate?.endpoint.elementId ?? null,
-          candidatePortId: next.candidate?.endpoint.portId ?? null, valid: next.valid,
-        });
+        scheduleOnRN(syncConnectionPreview, stepped.update);
       } else if (mode.kind === 'reconnect') {
-        const current = scene.get();
-        const candidate = current ? nearestReconnectPort(current.reconnectPorts, world, 18 / pose.zoom) : null;
-        const connNode = current?.nodes[mode.connectorIndex];
-        const prev = connNode?.connection ? (mode.preview.side === 'source' ? connNode.connection.source : connNode.connection.target) : undefined;
-        const valid = !!candidate && acceptsReconnect(candidate, mode.preview.side, prev);
-        const next: ReconnectPreview = { ...mode.preview, candidate, anchor: valid && candidate ? candidate.anchor : { position: world }, valid };
-        reconnect.set(next);
-        dragMode.set({ ...mode, preview: next });
+        const stepped = stepReconnectPreview(scene.get(), mode.preview, mode.connectorIndex, world, pose.zoom);
+        reconnect.set(stepped.preview);
+        dragMode.set({ ...mode, preview: stepped.preview });
         revision.set(revision.get() + 1);
-        scheduleOnRN(syncConnectionPreview, {
-          status: 'reconnecting', connectorId: next.connectorId, side: next.side, anchor: next.anchor,
-          candidateElementId: candidate?.endpoint.elementId ?? null, candidatePortId: candidate?.endpoint.portId ?? null, valid,
-        });
+        scheduleOnRN(syncConnectionPreview, stepped.update);
       }
     },
-    onFinalize: ({ canceled }) => {
+    onDeactivate: ({ canceled, x, y, velocityX, velocityY, pointerType, stylusData }) => {
       'worklet';
-      const success = !canceled;
       const mode = dragMode.get();
-      dragMode.set(null);
       if (!mode) return;
-      if (mode.kind === 'marquee') {
+      dragMode.set(null);
+      scheduleOnRN(notifyInteractionFromUi, false);
+      const success = !canceled;
+      if (mode.kind === 'pan') {
+        if (success && inertiaRef.get() && !reducedMotionRef.get()) {
+          const motion = beginCameraInertia(camera.get(), [velocityX, velocityY]);
+          if (motion) cameraMotion.set({ kind: 'inertia', startedAt: -1, ...motion });
+        }
+      } else if (mode.kind === 'pen') {
+        const current = penDraft.get();
+        penDraft.set(null);
+        if (success && current) {
+          const pose = camera.get();
+          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const style = penStyleRef.get();
+          const pressure = resolvePenPressure(pointerType === PointerType.STYLUS, stylusData?.pressure, velocityX, velocityY, style.pressure);
+          const finalDraft = appendPenSample(current, world, true, pressure);
+          scheduleOnRN(commitPenFromUi, finalDraft, style);
+        }
+      } else if (mode.kind === 'eraser') {
+        const ids = erasedIds.get();
+        erasedIds.set([]);
+        if (success && ids.length > 0) scheduleOnRN(commitEraseFromUi, ids);
+      } else if (mode.kind === 'crop') {
+        const current = scene.get();
+        cropPreview.set(undefined);
+        if (success && current) {
+          const pose = camera.get();
+          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const preview = sampleCanvasImageCrop(current, mode.crop, world);
+          if (preview?.offset) {
+            scheduleOnRN(commitCropFromUi, {
+              id: mode.crop.id, elementGeneration: mode.crop.elementGeneration,
+              base: mode.crop.stamp, gesture: mode.crop.gesture, world,
+            });
+          }
+        }
+      } else if (mode.kind === 'connector-control') {
+        const current = scene.get();
+        connectorControlPreview.set(undefined);
+        if (success && current) {
+          const pose = camera.get();
+          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const preview = sampleCanvasConnectorControl(current, mode.control, world);
+          if (preview?.offset) {
+            scheduleOnRN(commitConnectorControlFromUi, {
+              id: mode.control.id, elementGeneration: mode.control.elementGeneration,
+              base: mode.control.stamp, index: mode.control.handleIndex, world,
+            });
+          }
+        }
+      } else if (mode.kind === 'marquee') {
         const box = marquee.get();
         marquee.set(undefined);
         const current = scene.get();
-        if (success && box && current) {
-          const hits: string[] = [];
-          for (let i = 0; i < current.nodes.length; i += 1) {
-            const node = current.nodes[i];
-            if (node.worldBounds && node.opacity > 0 && containsRect(box, node.worldBounds)) hits.push(node.id);
-          }
-          scheduleOnRN(applySelectionFromUi, hits);
-        }
+        if (success && box && current) scheduleOnRN(applySelectionFromUi, collectMarqueeHits(current, box));
       } else if (mode.kind === 'drag') {
         dragQueue.set(finishDrag(dragQueue.get(), !success));
       } else if (mode.kind === 'transform') {
@@ -561,17 +736,65 @@ function EngineCanvas({
       }
       revision.set(revision.get() + 1);
     },
+    onFinalize: () => {
+      'worklet';
+      const mode = dragMode.get();
+      if (!mode) return;
+      dragMode.set(null);
+      scheduleOnRN(notifyInteractionFromUi, false);
+      if (mode.kind === 'pen') penDraft.set(null);
+      else if (mode.kind === 'eraser') erasedIds.set([]);
+      else if (mode.kind === 'crop') cropPreview.set(undefined);
+      else if (mode.kind === 'connector-control') connectorControlPreview.set(undefined);
+      else if (mode.kind === 'marquee') marquee.set(undefined);
+      else if (mode.kind === 'drag') dragQueue.set(finishDrag(dragQueue.get(), true));
+      else if (mode.kind === 'transform') {
+        affine.set(undefined);
+        snapGuides.set(undefined);
+        snapGuideSegments.set(undefined);
+      } else if (mode.kind === 'connect') {
+        connecting.set(undefined);
+        scheduleOnRN(syncConnectionPreview, { status: 'idle' });
+      } else if (mode.kind === 'reconnect') {
+        reconnect.set(null);
+        scheduleOnRN(syncConnectionPreview, { status: 'idle' });
+      }
+      revision.set(revision.get() + 1);
+    },
   });
 
   const zoom = usePinchGesture({
+    onActivate: ({ focalX, focalY }) => {
+      'worklet';
+      if (editingActive.get()) {
+        scheduleOnRN(requestCameraNavWhileEditing, 'pinch');
+        return;
+      }
+      const interrupted = cameraMotion.get();
+      if (interrupted) {
+        cameraMotion.set(null);
+        if (interrupted.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, camera.get());
+      }
+      pinch.set({ focus: [focalX, focalY], scale: 1 });
+      scheduleOnRN(notifyInteractionFromUi, true);
+    },
     onUpdate: ({ focalX, focalY, scale }) => {
       'worklet';
       if (editingActive.get()) {
         scheduleOnRN(requestCameraNavWhileEditing, 'pinch');
         return;
       }
+      if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(focalX) || !Number.isFinite(focalY)) return;
       const focus: Point = [focalX, focalY];
       const previous = pinch.get();
+      if (!previous) {
+        const interrupted = cameraMotion.get();
+        if (interrupted) {
+          cameraMotion.set(null);
+          if (interrupted.kind === 'inertia') scheduleOnRN(syncCameraToRuntime, camera.get());
+        }
+        scheduleOnRN(notifyInteractionFromUi, true);
+      }
       const next = cameraPinch(camera.get(), previous?.focus ?? focus, focus, scale / (previous?.scale ?? 1), viewport.get());
       camera.set(next);
       pinch.set({ focus, scale });
@@ -579,7 +802,9 @@ function EngineCanvas({
     },
     onFinalize: () => {
       'worklet';
+      if (!pinch.get()) return;
       pinch.set(null);
+      scheduleOnRN(notifyInteractionFromUi, false);
     },
   });
 
@@ -588,6 +813,8 @@ function EngineCanvas({
     onDeactivate: ({ x, y, canceled }) => {
       'worklet';
       if (canceled || pinch.get()) return;
+      const tool = activeTool.get();
+      if (tool === 'pen' || tool === 'eraser') return;
       const { camera: pose, content, ready } = frame.get();
       if (ready === false) return;
       const node = hitSdkScene(content, [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom]);
@@ -599,9 +826,19 @@ function EngineCanvas({
     onDeactivate: ({ x, y, canceled }) => {
       'worklet';
       if (canceled || pinch.get()) return;
+      const tool = activeTool.get();
+      if (tool === 'pen') return;
       const { camera: pose, content, ready } = frame.get();
       if (ready === false) return;
       const node = hitSdkScene(content, [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom]);
+      if (tool === 'eraser') {
+        if (node && penIdsRef.get()[node.id]) scheduleOnRN(commitEraseFromUi, [node.id]);
+        return;
+      }
+      if (node && multiSelectRef.get()) {
+        scheduleOnRN(toggleSelectionFromUi, node.id);
+        return;
+      }
       scheduleOnRN(applySelectionFromUi, node ? [node.id] : []);
     },
   });
@@ -649,7 +886,7 @@ function EngineCanvas({
       onExportDocument={onExportDocument || onExportRecovery ? handleExportRecovery : undefined}
     >
       {children}
-      {enableInPlaceEditing && editingSnap.active && editingSnap.session && (
+      {enableInPlaceEditing && (editingSnap.active || editingSnap.hostSnapshot.state === 'RETIRING') && editingSnap.session && (
         <NativeInPlaceTextEditor
           key={editingSnap.session.snapshot.routeEpoch}
           controller={runtime.inPlaceHost}

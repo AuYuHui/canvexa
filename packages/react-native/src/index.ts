@@ -1,4 +1,8 @@
 export { CanvasView, type CanvasViewProps, type CanvasViewEngineProps } from './canvas-view.js';
+export {
+  DEFAULT_PEN_STYLE, type CanvasCameraMotion, type CanvasPenStyle,
+} from './canvas-view-tools.js';
+export type { CanvasFlipAxis, CanvasReorderOperation } from './canvas-runtime-commands.js';
 export { CanvasRuntime, createCanvasRuntime, type CanvasBackgroundSnapshot, type CanvasBuiltinCommand, type CanvasCommandInput,
   type CanvasCommandResult, type CanvasConnectionSnapshot, type CanvasEditingSnapshot, type CanvasElementSnapshot,
   type CanvasHistorySnapshot, type CanvasInspectorSnapshot, type CanvasRuntimeOptions, type CanvasRuntimeTool,

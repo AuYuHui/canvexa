@@ -12,7 +12,10 @@
     "test": "pnpm --recursive run build && vitest run",
     "benchmark:ios": "pnpm --filter @canvexa/benchmark run ios",
     "benchmark:android": "pnpm --filter @canvexa/benchmark run android",
-    "benchmark:bundle": "pnpm --filter @canvexa/benchmark run bundle"
+    "benchmark:bundle": "pnpm --filter @canvexa/benchmark run bundle",
+    "boards:ios": "pnpm --filter @canvexa/boards run ios",
+    "boards:android": "pnpm --filter @canvexa/boards run android",
+    "boards:bundle": "pnpm --filter @canvexa/boards run bundle"
   },
   "devDependencies": {
     "oxlint": "1.96.0",

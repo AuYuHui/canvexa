@@ -1,0 +1,43 @@
+{
+  "name": "@canvexa/boards",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "pnpm run build-sdk && expo start --dev-client",
+    "ios": "pnpm run build-sdk && expo run:ios",
+    "android": "pnpm run build-sdk && expo run:android",
+    "bundle": "pnpm run build-sdk && expo export --platform ios --platform android",
+    "build-sdk": "pnpm --filter @canvexa/react-native... run build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@canvexa/core": "workspace:*",
+    "@canvexa/react-native": "workspace:*",
+    "expo": "catalog:",
+    "expo-asset": "58.0.21",
+    "expo-audio": "58.0.12",
+    "expo-build-properties": "58.0.12",
+    "expo-clipboard": "58.0.4",
+    "expo-crypto": "58.0.9",
+    "expo-dev-client": "58.0.22",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "58.0.15",
+    "expo-image-picker": "~58.0.10",
+    "expo-print": "~58.0.9",
+    "expo-sharing": "~58.0.24",
+    "expo-video": "58.0.14",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "react-native-gesture-handler": "catalog:",
+    "react-native-reanimated": "catalog:",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-skia": "catalog:",
+    "react-native-webgpu": "0.26.0",
+    "react-native-worklets": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,513 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { BoardScene } from '../storage';
+import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
+import { ChevronIcon, PlusIcon, ScenesIcon, TrashIcon } from './ui/icons';
+import { glassPillStyle, type BoardsTheme } from './ui/theme';
+
+export interface ScenesNavigatorProps {
+  readonly theme: BoardsTheme;
+  readonly scenes: readonly BoardScene[];
+  readonly zoomPercent: number;
+  readonly hasSelection: boolean;
+  readonly presentingIndex: number | null;
+  readonly onAddScene: () => void;
+  readonly onSelectScene: (scene: BoardScene, index: number) => void;
+  readonly onRenameScene: (sceneId: string, name: string) => void;
+  readonly onReorderScene: (sceneId: string, direction: 'up' | 'down') => void;
+  readonly onDeleteScene: (sceneId: string) => void;
+  readonly onStartPresentation: (index: number) => void;
+  readonly onStopPresentation: () => void;
+  readonly onZoomIn: () => void;
+  readonly onZoomOut: () => void;
+  readonly onZoomReset: () => void;
+  readonly onFitAll: () => void;
+  readonly onFitSelection: () => void;
+}
+
+export function ScenesNavigator({
+  theme,
+  scenes,
+  zoomPercent,
+  hasSelection,
+  presentingIndex,
+  onAddScene,
+  onSelectScene,
+  onRenameScene,
+  onReorderScene,
+  onDeleteScene,
+  onStartPresentation,
+  onStopPresentation,
+  onZoomIn,
+  onZoomOut,
+  onZoomReset,
+  onFitAll,
+  onFitSelection,
+}: ScenesNavigatorProps) {
+  const [scenesOpen, setScenesOpen] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+
+  const commitRename = () => {
+    if (editingId && draftName.trim()) {
+      onRenameScene(editingId, draftName.trim());
+    }
+    setEditingId(null);
+    setDraftName('');
+  };
+
+  const isPresenting = presentingIndex !== null && scenes.length > 0;
+  const activeScene = isPresenting ? scenes[presentingIndex] : null;
+
+  return (
+    <>
+      {isPresenting && activeScene ? (
+        <View style={[glassPillStyle(theme), styles.pill, styles.presentPill]}>
+          <AnimatedPillButton
+            disabled={presentingIndex <= 0}
+            onPress={() => {
+              const prev = Math.max(0, presentingIndex - 1);
+              onStartPresentation(prev);
+            }}
+            accessibilityLabel="Previous scene"
+            style={styles.iconBtn}
+          >
+            <ChevronIcon direction="left" size={14} color={theme.textPrimary} />
+          </AnimatedPillButton>
+
+          <Text style={[styles.presentTitle, { color: theme.textPrimary }]} numberOfLines={1}>
+            {presentingIndex + 1}/{scenes.length} · {activeScene.name}
+          </Text>
+
+          <AnimatedPillButton
+            disabled={presentingIndex >= scenes.length - 1}
+            onPress={() => {
+              const next = Math.min(scenes.length - 1, presentingIndex + 1);
+              onStartPresentation(next);
+            }}
+            accessibilityLabel="Next scene"
+            style={styles.iconBtn}
+          >
+            <ChevronIcon direction="right" size={14} color={theme.textPrimary} />
+          </AnimatedPillButton>
+
+          <AnimatedPillButton
+            onPress={onStopPresentation}
+            style={[styles.exitBtn, { backgroundColor: theme.surfaceMuted }]}
+          >
+            <Text style={[styles.exitLabel, { color: theme.textPrimary }]}>Exit</Text>
+          </AnimatedPillButton>
+        </View>
+      ) : (
+        <View style={[glassPillStyle(theme), styles.pill]}>
+          <AnimatedPillButton
+            onPress={() => setScenesOpen(true)}
+            accessibilityLabel="Open scenes"
+            testID="scenes-trigger"
+            style={styles.segmentBtn}
+          >
+            <ScenesIcon size={16} color={theme.textPrimary} />
+            {scenes.length > 0 ? (
+              <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
+                <Text style={[styles.badgeText, { color: theme.accent }]}>{scenes.length}</Text>
+              </View>
+            ) : null}
+          </AnimatedPillButton>
+
+          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          <AnimatedPillButton
+            onPress={() => setZoomOpen(true)}
+            accessibilityLabel="Zoom options"
+            testID="zoom-menu-trigger"
+            style={styles.zoomBtn}
+          >
+            <Text style={[styles.zoomText, { color: theme.textPrimary }]}>{zoomPercent}%</Text>
+          </AnimatedPillButton>
+        </View>
+      )}
+
+      <AdaptiveSheet
+        visible={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        theme={theme}
+        title="Viewport & Zoom"
+        maxWidth={280}
+        popoverAlign="left"
+      >
+        <View style={styles.menuList}>
+          <View style={styles.zoomStepperRow}>
+            <AnimatedPillButton
+              onPress={onZoomOut}
+              style={[styles.stepperBtn, { backgroundColor: theme.surfaceMuted }]}
+              accessibilityLabel="Zoom out"
+            >
+              <Text style={[styles.stepperText, { color: theme.textPrimary }]}>−</Text>
+            </AnimatedPillButton>
+            <Text style={[styles.zoomReadout, { color: theme.textPrimary }]}>{zoomPercent}%</Text>
+            <AnimatedPillButton
+              onPress={onZoomIn}
+              style={[styles.stepperBtn, { backgroundColor: theme.surfaceMuted }]}
+              accessibilityLabel="Zoom in"
+            >
+              <Text style={[styles.stepperText, { color: theme.textPrimary }]}>+</Text>
+            </AnimatedPillButton>
+          </View>
+
+          <Pressable
+            onPress={() => {
+              onFitAll();
+              setZoomOpen(false);
+            }}
+            style={[styles.menuRow, { borderTopColor: theme.divider }]}
+          >
+            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Zoom to Fit All</Text>
+          </Pressable>
+
+          <Pressable
+            disabled={!hasSelection}
+            onPress={() => {
+              onFitSelection();
+              setZoomOpen(false);
+            }}
+            style={[styles.menuRow, { borderTopColor: theme.divider, opacity: hasSelection ? 1 : 0.4 }]}
+          >
+            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Zoom to Selection</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              onZoomReset();
+              setZoomOpen(false);
+            }}
+            style={[styles.menuRow, { borderTopColor: theme.divider }]}
+          >
+            <Text style={[styles.menuRowLabel, { color: theme.textPrimary }]}>Reset to 100%</Text>
+          </Pressable>
+        </View>
+      </AdaptiveSheet>
+
+      <AdaptiveSheet
+        visible={scenesOpen}
+        onClose={() => {
+          commitRename();
+          setScenesOpen(false);
+        }}
+        theme={theme}
+        title="Scenes"
+        maxWidth={360}
+        popoverAlign="left"
+      >
+        <View style={styles.scenesActionsRow}>
+          <AnimatedPillButton
+            onPress={onAddScene}
+            style={[styles.primaryAction, { backgroundColor: theme.accent }]}
+          >
+            <PlusIcon size={14} color={theme.textOnAccent} />
+            <Text style={[styles.primaryActionText, { color: theme.textOnAccent }]}>Add Current View</Text>
+          </AnimatedPillButton>
+
+          {scenes.length > 0 ? (
+            <AnimatedPillButton
+              onPress={() => {
+                setScenesOpen(false);
+                onStartPresentation(0);
+              }}
+              style={[styles.secondaryAction, { backgroundColor: theme.surfaceMuted }]}
+            >
+              <Text style={[styles.secondaryActionText, { color: theme.textPrimary }]}>Present</Text>
+            </AnimatedPillButton>
+          ) : null}
+        </View>
+
+        {scenes.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>No Scenes Yet</Text>
+            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
+              Save camera bookmarks to jump across large boards or present step-by-step.
+            </Text>
+          </View>
+        ) : (
+          <ScrollView style={styles.sceneScroll} showsVerticalScrollIndicator={false}>
+            {scenes.map((scene, index) => {
+              const isEditing = editingId === scene.id;
+              return (
+                <View
+                  key={scene.id}
+                  style={[
+                    styles.sceneRow,
+                    { backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder },
+                  ]}
+                >
+                  <View style={[styles.sceneIndexBadge, { backgroundColor: theme.accentSoft }]}>
+                    <Text style={[styles.sceneIndexText, { color: theme.accent }]}>{index + 1}</Text>
+                  </View>
+
+                  {isEditing ? (
+                    <TextInput
+                      autoFocus
+                      value={draftName}
+                      onChangeText={setDraftName}
+                      onSubmitEditing={commitRename}
+                      onBlur={commitRename}
+                      style={[styles.renameInput, { color: theme.textPrimary, borderColor: theme.accent }]}
+                      placeholder="Scene name"
+                      placeholderTextColor={theme.textMuted}
+                    />
+                  ) : (
+                    <Pressable
+                      style={styles.sceneMain}
+                      onPress={() => {
+                        onSelectScene(scene, index);
+                        setScenesOpen(false);
+                      }}
+                      onLongPress={() => {
+                        setEditingId(scene.id);
+                        setDraftName(scene.name);
+                      }}
+                    >
+                      <Text style={[styles.sceneName, { color: theme.textPrimary }]} numberOfLines={1}>
+                        {scene.name}
+                      </Text>
+                      <Text style={[styles.sceneMeta, { color: theme.textMuted }]}>
+                        {Math.round(scene.camera.zoom * 100)}% zoom
+                      </Text>
+                    </Pressable>
+                  )}
+
+                  <View style={styles.rowControls}>
+                    <AnimatedPillButton
+                      onPress={() => {
+                        setEditingId(scene.id);
+                        setDraftName(scene.name);
+                      }}
+                      accessibilityLabel={`Rename ${scene.name}`}
+                      style={styles.smallIconBtn}
+                    >
+                      <Text style={[styles.smallBtnText, { color: theme.textSecondary }]}>Aa</Text>
+                    </AnimatedPillButton>
+                    <AnimatedPillButton
+                      disabled={index === 0}
+                      onPress={() => onReorderScene(scene.id, 'up')}
+                      accessibilityLabel="Move scene up"
+                      style={styles.smallIconBtn}
+                    >
+                      <ChevronIcon direction="up" size={12} color={theme.textSecondary} />
+                    </AnimatedPillButton>
+                    <AnimatedPillButton
+                      disabled={index === scenes.length - 1}
+                      onPress={() => onReorderScene(scene.id, 'down')}
+                      accessibilityLabel="Move scene down"
+                      style={styles.smallIconBtn}
+                    >
+                      <ChevronIcon direction="down" size={12} color={theme.textSecondary} />
+                    </AnimatedPillButton>
+                    <AnimatedPillButton
+                      onPress={() => onDeleteScene(scene.id)}
+                      accessibilityLabel={`Delete ${scene.name}`}
+                      style={styles.smallIconBtn}
+                    >
+                      <TrashIcon size={14} color={theme.danger} />
+                    </AnimatedPillButton>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        )}
+      </AdaptiveSheet>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 40,
+    paddingHorizontal: 5,
+  },
+  presentPill: {
+    gap: 6,
+    paddingHorizontal: 8,
+    maxWidth: 280,
+  },
+  presentTitle: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  iconBtn: {
+    width: 28,
+    height: 28,
+  },
+  exitBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  exitLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  segmentBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 32,
+    paddingHorizontal: 9,
+  },
+  badge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  divider: {
+    width: 1,
+    height: 18,
+    marginHorizontal: 2,
+  },
+  zoomBtn: {
+    height: 32,
+    paddingHorizontal: 10,
+  },
+  zoomText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  menuList: {
+    gap: 4,
+  },
+  zoomStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 10,
+  },
+  stepperBtn: {
+    width: 44,
+    height: 36,
+    borderRadius: 12,
+  },
+  stepperText: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  zoomReadout: {
+    fontSize: 15,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  menuRow: {
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  menuRowLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  scenesActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  primaryAction: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  primaryActionText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  secondaryAction: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+  },
+  secondaryActionText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  emptyBox: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  sceneScroll: {
+    maxHeight: 320,
+  },
+  sceneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  sceneIndexBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sceneIndexText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sceneMain: {
+    flex: 1,
+  },
+  sceneName: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  sceneMeta: {
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  renameInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    fontSize: 14,
+  },
+  rowControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  smallIconBtn: {
+    width: 26,
+    height: 26,
+  },
+  smallBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+});
