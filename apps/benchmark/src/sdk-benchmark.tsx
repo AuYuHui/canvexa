@@ -37,6 +37,13 @@ import { BACKGROUND, WORLD_HEIGHT, WORLD_WIDTH } from './fixtures/scene';
 import { createShapeEngine } from './fixtures/shapes';
 import { createSdkTextEngine } from './fixtures/sdk-text';
 import { createSmartGuideEngine } from './fixtures/smart-guides';
+import {
+  createFloatingOriginEngine,
+  createP1PaintIsolationEngine,
+  FLOATING_ORIGIN_NEGATIVE_ANCHOR,
+  FLOATING_ORIGIN_POSITIVE_ANCHOR,
+  floatingOriginCameraFor,
+} from './fixtures/stage4-probes';
 import { createTimelineEngine } from './fixtures/timeline';
 import { createVectorElementsEngine } from './fixtures/vector-elements';
 import { createVectorLoadEngine, prepareVectorLoadCamera, VECTOR_LOAD, type VectorLoad } from './fixtures/vector-load';
@@ -80,7 +87,8 @@ function makeDocument() {
 }
 
 export type SdkMode = 'sdk' | 'topology' | 'shapes' | 'containers' | 'paint' | 'images' | 'b03' | 'b04' | 'b05' | 'b10' | VectorLoad
-  | 'raster-pressure' | 'layout' | 'flow' | 'export' | 'text' | 'timeline' | 'vector' | 'advanced-paint' | 'container-clips'
+  | 'raster-pressure' | 'layout' | 'flow' | 'export' | 'text' | 'timeline' | 'vector' | 'advanced-paint' | 'p1-paint-isolation'
+  | 'floating-origin' | 'container-clips'
   | 'camera-widgets' | 'smart-guides' | 'persistence' | 'transfer' | 'svg' | 'path-edit' | 'path-extension'
   | 'group-edit' | 'image-crop' | 'inspector' | 'appearance';
 
@@ -90,6 +98,7 @@ const modeTitle: Record<SdkMode, string> = {
   b02: 'B02 Standard', b05: 'B05 Native', b06: 'B06 High Refresh', b10: 'B10 Cold',
   'raster-pressure': 'B07 Raster pressure',
   export: 'Image export', text: 'Text paragraphs', timeline: 'Transform timeline', vector: 'Vector elements', 'advanced-paint': 'Advanced paint',
+  'p1-paint-isolation': 'P1 Paint & Masks', 'floating-origin': 'Floating Origin ±1M',
   'container-clips': 'Container clips', 'camera-widgets': 'Camera widgets', 'smart-guides': 'Smart guides', persistence: 'Document autosave',
   transfer: 'Clipboard & package', svg: 'SVG exchange', 'path-edit': 'Path editing',
   'group-edit': 'Group editing',
@@ -153,6 +162,8 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
       : mode === 'images' ? createImageEngine : mode === 'shapes' ? createShapeEngine : mode === 'text' ? createSdkTextEngine
         : mode === 'timeline' ? createTimelineEngine : mode === 'appearance' ? createAppearanceEngine : mode === 'vector' ? createVectorElementsEngine
           : mode === 'advanced-paint' ? createAdvancedPaintEngine
+            : mode === 'p1-paint-isolation' ? createP1PaintIsolationEngine
+              : mode === 'floating-origin' ? createFloatingOriginEngine
             : mode === 'container-clips' ? createContainerClipsEngine : mode === 'smart-guides' ? createSmartGuideEngine : makeDocument;
     return { engine: make(), seedMs: 0 };
   });
@@ -170,7 +181,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
   const {
     resourceLedger,
     frame, gesture, camera, navigateCamera, requestCameraPlayback, document, status, transferBusy, imageStatus, prepareMs, zoom, motionLabel, editor, selectedIds, gridEnabled,
-    requestCamera, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
+    requestCamera, requestCameraPose, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
     groupPath, requestGroupEditing,
     tool, toggleEditorTool, flipSelection, transitioning, startSelectionTransition, cancelSelectionTransition, controlTimeline, timelineState,
     runLod, requestOriginals, pinImages, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate,
@@ -194,7 +205,7 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
     if (cold) reportB10({ event: 'host-layout', elapsedMs: performance.now() - cold.start.started,
       launchElapsedMs: b10LaunchElapsedMs() });
   }, [cold]);
-  const canExport = mode === 'export' || mode === 'advanced-paint' || mode === 'container-clips' || mode === 'svg'
+  const canExport = mode === 'export' || mode === 'advanced-paint' || mode === 'p1-paint-isolation' || mode === 'container-clips' || mode === 'svg'
     || mode === 'image-crop' || mode === 'path-edit';
   const exports = useSdkExports(engine, tile, pinImages, canExport, resourceLedger);
   const { stall, armed, report, onSubmit } = useSdkStall();
@@ -398,6 +409,20 @@ function SdkStage({ width, tile, onBack, mode, profile, onNextProfile, onSwitchT
           <Control label={!hasEffectPlugin ? 'Apply effect plugin' : effectFallback ? 'Register effect plugin' : 'Unload effect plugin'}
             testID="advanced-effect-plugin" disabled={armed || scene.elements.masked?.locked || scene.elements.shadow?.locked}
             onPress={() => requestAction('toggle-effect-plugin')} />
+        </>}
+        {mode === 'p1-paint-isolation' && (
+          <Control label="Export P1 Paint PNG" testID="p1-paint-export" disabled={exports.pending || armed}
+            onPress={() => exports.start('region')} />
+        )}
+        {mode === 'floating-origin' && <>
+          <Control label="+1M @ 1×" testID="floating-origin-pos-1x" disabled={editing || armed}
+            onPress={() => requestCameraPose(floatingOriginCameraFor(FLOATING_ORIGIN_POSITIVE_ANCHOR, 1, viewport[0], viewport[1]))} />
+          <Control label="+1M @ 32×" testID="floating-origin-pos-32x" disabled={editing || armed}
+            onPress={() => requestCameraPose(floatingOriginCameraFor(FLOATING_ORIGIN_POSITIVE_ANCHOR, 32, viewport[0], viewport[1]))} />
+          <Control label="+1M @ 1/64×" testID="floating-origin-pos-min" disabled={editing || armed}
+            onPress={() => requestCameraPose(floatingOriginCameraFor(FLOATING_ORIGIN_POSITIVE_ANCHOR, 1 / 64, viewport[0], viewport[1]))} />
+          <Control label="-1M @ 32×" testID="floating-origin-neg-32x" disabled={editing || armed}
+            onPress={() => requestCameraPose(floatingOriginCameraFor(FLOATING_ORIGIN_NEGATIVE_ANCHOR, 32, viewport[0], viewport[1]))} />
         </>}
         {mode === 'container-clips' && <>
           <Control label={document.elements.frame?.collapsed ? 'Expand frame' : 'Collapse frame'} testID="clip-collapse"

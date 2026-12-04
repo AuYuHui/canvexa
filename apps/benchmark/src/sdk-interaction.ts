@@ -551,7 +551,7 @@ export function useSdkInteraction(
     setStatus, onAuthorRequest, dispatch, reportTransition, interruptTransition,
   });
 
-  const { navigateCamera, requestCameraPlayback, requestCamera, toggleGrid, toggleSnap, toggleMultiSelect, selectParentGroup, requestSelectionEdit, requestArrangement, requestGroupEditing, toggleEditorTool, flipSelection, startSelectionTransition, cancelSelectionTransition, controlTimeline, runLod, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate, requestProjectionBurst, requestInspector } = useSdkCommands({
+  const { navigateCamera, requestCameraPlayback, requestCamera, requestCameraPose, toggleGrid, toggleSnap, toggleMultiSelect, selectParentGroup, requestSelectionEdit, requestArrangement, requestGroupEditing, toggleEditorTool, flipSelection, startSelectionTransition, cancelSelectionTransition, controlTimeline, runLod, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate, requestProjectionBurst, requestInspector } = useSdkCommands({
     engine, width, fit, pixelRatio, indexViewport, selectedIds,
     camera, setCameraPose, fitTo, settleCamera, stopCamera, navigate, controlPlayback, foreground, reducedMotion,
     state, grid, snap, multiSelect, active, pinch, lodRun, transportStalled, dropNextAcknowledgement, pausePublication, pressureTarget, definitionRequest,
@@ -562,7 +562,7 @@ export function useSdkInteraction(
   return {
     resourceLedger: resources.ledger,
     frame, gesture, camera, navigateCamera, requestCameraPlayback, document, status, transferBusy, imageStatus, prepareMs, zoom, motionLabel, editor, selectedIds, gridEnabled,
-    requestCamera, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
+    requestCamera, requestCameraPose, toggleGrid, toggleSnap, snapEnabled, toggleMultiSelect, multiSelectEnabled, selectParentGroup, requestSelectionEdit, requestArrangement,
     groupPath, requestGroupEditing,
     tool, toggleEditorTool, flipSelection, transitioning, startSelectionTransition, cancelSelectionTransition, controlTimeline, timelineState,
     runLod, requestOriginals, pinImages, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate,

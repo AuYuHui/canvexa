@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { expect, test } from 'vitest';
@@ -242,4 +243,181 @@ test('the measured toolbar fits the viewport in native dp and hides for offscree
   expect(placeCanvasSelectionToolbar([375, 0, 50, 24], camera, [400, 220], [144, 44])).toEqual([248, 32]);
   expect(placeCanvasSelectionToolbar([375, 0, 50, 24], { ...camera, zoom: 2 }, [400, 220], [144, 44])).toBeNull();
   expect(placeCanvasSelectionToolbar([100, 80, 100, 40], camera, [400, 220], [390, 44])).toBeNull();
+});
+
+test('serialized computeFloatingOrigin worklet executes without unbound default-parameter globals', () => {
+  const worklet = loadWorklet('computeFloatingOrigin', [], {}, sceneDraw);
+  const native = new Function('return ' + worklet.__initData.code)();
+  expect(native.call(worklet, { x: 0, y: 0, zoom: 1 }, [400, 300])).toEqual({
+    origin: [0, 0],
+    camera: { x: 0, y: 0, zoom: 1 },
+  });
+  const far = native.call(worklet, { x: 200 - 999_500 * 32, y: 150 - 999_500 * 32, zoom: 32 }, [400, 300]);
+  expect(far.origin).toEqual([999_500, 999_500]);
+  expect(far.camera).toEqual({ x: 200, y: 150, zoom: 32 });
+  const custom = native.call(worklet, { x: 200 - 500, y: 150 - 500, zoom: 1 }, [400, 300], 100);
+  expect(custom.origin).toEqual([500, 500]);
+});
+
+test('serialized background grid worklets (gridLevel, projectGrid, drawCanvasBackground) execute cleanly', () => {
+  const bgSource = readWorkletSource('canvas-background.tsx');
+  const gridWorklet = loadWorklet(
+    'gridLevel',
+    ['positiveFinite', 'spacingAt', 'resolveHysteresisBounds'],
+    {
+      GRID_DWELL_MS: 220,
+      DEFAULT_MIN_SCREEN_SPACING: 16,
+      DEFAULT_MAX_SCREEN_SPACING: 64,
+      DEFAULT_TARGET_SCREEN_SPACING: 32,
+    },
+    bgSource,
+  );
+  const gridNative = new Function('return ' + gridWorklet.__initData.code)();
+  const initial = gridNative.call(gridWorklet, null, 1, 0);
+  expect(initial.worldSpacing).toBe(32);
+
+  const projWorklet = loadWorklet('projectGrid', ['positiveFinite'], {}, bgSource);
+  const projNative = new Function('return ' + projWorklet.__initData.code)();
+  expect(projNative.call(projWorklet, { x: -8, y: 8, zoom: 1 }, 32, 320, 200, 4)).toMatchObject({
+    step: 32, left: 24, top: 8, majorGap: 4, majorStep: 128,
+  });
+
+  let disposed = 0;
+  let lines = 0;
+  const fakePaint = () => ({
+    setColor: () => {},
+    setAntiAlias: () => {},
+    setStyle: () => {},
+    setStrokeWidth: () => {},
+    dispose: () => { disposed += 1; },
+  });
+  const drawWorklet = loadWorklet(
+    'drawCanvasBackground',
+    ['positiveFinite', 'projectGrid', 'resolvePaints', 'isMajorCoordinate'],
+    {
+      DEFAULT_GRID_COLOR: '#334155',
+      DEFAULT_GRID_MAJOR_COLOR: '#475569',
+      DEFAULT_GRID_DOT_RADIUS: 1.5,
+      PaintStyle: { Fill: 0, Stroke: 1 },
+      Skia: { Color: (c) => c, Paint: fakePaint },
+    },
+    bgSource,
+  );
+  const drawNative = new Function('return ' + drawWorklet.__initData.code)();
+  const stats = drawNative.call(
+    drawWorklet,
+    { drawLine: () => { lines += 1; }, drawCircle: () => {} },
+    { x: 0, y: 0, zoom: 1 },
+    128,
+    128,
+    { variant: 'lines', worldSpacing: 32, majorGap: 4, pixelRatio: 2 },
+  );
+  expect(stats.variant).toBe('lines');
+  expect(lines).toBeGreaterThan(0);
+  expect(disposed).toBe(2);
+});
+
+test('serialized touch-session worklets (advanceCanvasDragPinch, advanceCanvasHover) execute cleanly', () => {
+  const touchSource = readWorkletSource('touch-session.ts');
+  const dragPinch = loadWorklet(
+    'advanceCanvasDragPinch',
+    ['createCanvasDragPinchState', 'advanceCanvasTouch', 'pairOf', 'orderedPair'],
+    { CANVAS_LONG_PRESS_MS: 500, slop: 4, drain: { owner: 'drain' }, idle: { session: null } },
+    touchSource,
+  );
+  const dragPinchNative = new Function('return ' + dragPinch.__initData.code)();
+  const c1 = { id: 1, x: 10, y: 20 };
+  const c1Move = { id: 1, x: 30, y: 20 };
+  const c2 = { id: 2, x: 70, y: 20 };
+  const step1 = dragPinchNative.call(dragPinch, null, {
+    kind: 'down',
+    timestamp: 0,
+    allTouches: [c1],
+    changedTouches: [c1],
+  });
+  expect(step1.state.mode).toBe('pending');
+  const step2 = dragPinchNative.call(dragPinch, step1.state, {
+    kind: 'move',
+    timestamp: 16,
+    allTouches: [c1Move],
+    changedTouches: [c1Move],
+  });
+  expect(step2.state.mode).toBe('dragging');
+  const step3 = dragPinchNative.call(dragPinch, step2.state, {
+    kind: 'down',
+    timestamp: 32,
+    allTouches: [c1Move, c2],
+    changedTouches: [c2],
+  });
+  expect(step3.state.mode).toBe('pinch');
+  expect(step3.cancelDrag).toBe(true);
+  expect(step3.pinchTakeover).toBe(true);
+
+  const hover = loadWorklet(
+    'advanceCanvasHover',
+    ['clamp', 'normalizeCanvasPointerType', 'normalizeCanvasPressure', 'normalizeStylusTilt', 'normalizeMouseButton', 'normalizeCanvasPointer'],
+    { HALF_PI: Math.PI / 2, DEG_TO_RAD: Math.PI / 180, RAD_TO_DEG: 180 / Math.PI },
+    touchSource,
+  );
+  const hoverNative = new Function('return ' + hover.__initData.code)();
+  const hovered = hoverNative.call(hover, null, {
+    kind: 'move',
+    pointer: { id: 1, x: 40, y: 60, pointerType: 'mouse' },
+  });
+  expect(hovered.state.active).toBe(true);
+  expect(hovered.state.pointer?.pointerType).toBe('mouse');
+});
+
+test('every worklet in packages/react-native/src compiles with react-native-worklets/plugin with zero unbound globals', () => {
+  const allowedGlobals = new Set([
+    'Math', 'Number', 'String', 'Boolean', 'Array', 'Object', 'Date', 'JSON', 'Error', 'TypeError', 'RangeError',
+    'Set', 'Map', 'WeakSet', 'WeakMap', 'RegExp', 'Promise', 'Symbol', 'BigInt',
+    'Float32Array', 'Float64Array', 'Int32Array', 'Uint32Array', 'Uint16Array', 'Uint8Array', 'Uint8ClampedArray',
+    'undefined', 'NaN', 'Infinity', 'isFinite', 'isNaN', 'parseFloat', 'parseInt',
+    'console', 'performance', 'globalThis', 'setTimeout', 'clearTimeout', 'arguments',
+    '_WORKLET', '__reanimatedLoggerConfig', '_toString', '_log',
+  ]);
+  const srcRoot = fileURLToPath(new URL('../../../packages/react-native/src', import.meta.url));
+  const files = readdirSync(srcRoot).filter((name) => name.endsWith('.ts') || name.endsWith('.tsx'));
+  const failures = [];
+  let checkedWorklets = 0;
+
+  for (const name of files) {
+    const full = join(srcRoot, name);
+    const source = readFileSync(full, 'utf8');
+    if (!source.includes("'worklet'") && !source.includes('"worklet"')) continue;
+    const js = ts.transpileModule(source, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, module: ts.ModuleKind.ESNext },
+      fileName: full,
+    }).outputText;
+    const res = babel.transformSync(js, {
+      filename: full,
+      plugins: [plugin],
+      ast: true,
+      babelrc: false,
+      configFile: false,
+    });
+    babel.traverse(res.ast, {
+      VariableDeclarator(path) {
+        if (path.node.id.type !== 'Identifier' || !/^_worklet_\d+_init_data$/.test(path.node.id.name)) return;
+        if (path.node.init?.type !== 'ObjectExpression') return;
+        const codeProp = path.node.init.properties.find((prop) => prop.type === 'ObjectProperty' && prop.key.name === 'code');
+        if (!codeProp || codeProp.value.type !== 'StringLiteral') return;
+        checkedWorklets += 1;
+        const wCode = codeProp.value.value;
+        const wAst = babel.parseSync(wCode, { filename: full, babelrc: false, configFile: false });
+        babel.traverse(wAst, {
+          Program(wp) {
+            const unknown = Object.keys(wp.scope.globals).filter((g) => !allowedGlobals.has(g));
+            if (unknown.length > 0) {
+              failures.push(`${name}: ${wCode.slice(0, wCode.indexOf('{') + 1)} -> unbound: ${unknown.join(', ')}`);
+            }
+          },
+        });
+      },
+    });
+  }
+
+  expect(checkedWorklets).toBeGreaterThan(200);
+  expect(failures).toEqual([]);
 });

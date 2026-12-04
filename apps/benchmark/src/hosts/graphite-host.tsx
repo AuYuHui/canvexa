@@ -1,5 +1,5 @@
 import type { SceneStamp } from '@canvexa/core';
-import { activeGraphiteDevice, describeCanvasContent, drawCanvasPasses, drawCanvasRulers, recordGraphiteFrame, scheduleCanvasFrame,
+import { activeGraphiteDevice, computeFloatingOrigin, describeCanvasContent, drawCanvasPasses, drawCanvasRulers, recordGraphiteFrame, scheduleCanvasFrame,
   useCanvasGpuGeneration, type CanvasFramePlan, type RecordingStage, type RecordingTimings } from '@canvexa/react-native';
 import { useEffect, useRef } from 'react';
 import { PixelRatio, StyleSheet } from 'react-native';
@@ -207,16 +207,19 @@ function GraphiteBenchmarkProducer({
 
     if (injection) injectFailure.set(null);
     const start = pose.measuring || onSdkFrameSample ? performance.now() : 0;
+    const floating = pose.sdkContent ? computeFloatingOrigin(camera, [width, height]) : null;
+    const drawCamera = floating ? floating.camera : camera;
     const result = recordGraphiteFrame(ctx, (canvas) => drawCanvasPasses(canvas, (canvas) => {
       canvas.clear(surfaceColor);
       drawGrid(canvas, width, height, pose);
       canvas.save();
-      canvas.translate(camera.x, camera.y);
-      canvas.scale(camera.zoom, camera.zoom);
+      canvas.translate(drawCamera.x, drawCamera.y);
+      canvas.scale(drawCamera.zoom, drawCamera.zoom);
     }, (canvas) => {
       if (pose.sdkContent) {
         const sdkFrame = lod ? { ...pose.sdkContent, lod } : pose.sdkContent;
-        return drawSdkScene(canvas, showPorts ? sdkFrame : { ...sdkFrame, showPorts: false }, !!onSdkFrameSample);
+        return drawSdkScene(canvas, showPorts ? sdkFrame : { ...sdkFrame, showPorts: false }, !!onSdkFrameSample,
+          undefined, floating?.origin);
       }
       if (scene) {
         canvas.drawPicture(scene.content);

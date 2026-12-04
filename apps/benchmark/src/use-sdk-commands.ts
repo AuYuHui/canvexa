@@ -95,6 +95,10 @@ export function useSdkCommands({
     scheduleOnUI(applyCamera, pose, scene.stamp, command === 'fit-selection' ? ids : undefined);
   };
 
+  const requestCameraPose = (pose: CameraPose) => {
+    scheduleOnUI(applyCamera, pose, engine.scene.stamp);
+  };
+
   const widgetStamp = engine.scene.stamp;
   const navigateCamera = (center: CameraCenter) => {
     'worklet';
@@ -397,5 +401,5 @@ export function useSdkCommands({
     scheduleOnUI(dispatchSemanticAction, { elementId, documentGeneration, elementGeneration }, scene.stamp, action);
   };
 
-  return { navigateCamera, requestCameraPlayback, requestCamera, toggleGrid, toggleSnap, toggleMultiSelect, selectParentGroup, requestSelectionEdit, requestArrangement, requestGroupEditing, toggleEditorTool, flipSelection, startSelectionTransition, cancelSelectionTransition, controlTimeline, runLod, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate, requestProjectionBurst, requestInspector };
+  return { navigateCamera, requestCameraPlayback, requestCamera, requestCameraPose, toggleGrid, toggleSnap, toggleMultiSelect, selectParentGroup, requestSelectionEdit, requestArrangement, requestGroupEditing, toggleEditorTool, flipSelection, startSelectionTransition, cancelSelectionTransition, controlTimeline, runLod, requestAction, requestEdit, requestSemanticAction, requestDefinitionUpdate, requestProjectionBurst, requestInspector };
 }

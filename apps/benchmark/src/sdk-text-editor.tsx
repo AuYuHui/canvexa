@@ -1,5 +1,13 @@
 import type { CameraPose, SceneElement, TextEditSession } from '@canvexa/core';
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import {
+  createInPlaceHostController,
+  editorPlacement as sdkEditorPlacement,
+  IN_PLACE_FOCUS_TIMEOUT_MS,
+  IN_PLACE_PREPARE_TIMEOUT_MS,
+  NativeFallbackTextEditor,
+  type EditorPlacement as SdkEditorPlacement,
+} from '@canvexa/react-native';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Modal, PixelRatio, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,32 +15,12 @@ import { Control } from './control';
 import { reportEditorHandoffProbe } from './probes/presentation-probe';
 import { requestSemanticFocus } from './sdk-semantic-focus';
 
-const prepareTimeoutMs = 2000;
-const focusTimeoutMs = 1000;
-
-export interface EditorPlacement {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-  readonly fontSize: number;
-}
+export type EditorPlacement = Omit<SdkEditorPlacement, 'insetVersion'> & { readonly insetVersion?: number };
 
 export function editorPlacement(
   element: SceneElement, camera: CameraPose, width: number, height: number,
 ): EditorPlacement | null {
-  const [a, b, c, d, x, y] = element.worldMatrix;
-  const bounds = element.bounds;
-  if (!bounds || a <= 0 || a !== d || b !== 0 || c !== 0) return null;
-  const [localX, localY, localWidth, localHeight] = bounds;
-  const scale = a * camera.zoom;
-  const left = camera.x + x * camera.zoom + (localX + 8) * scale;
-  const top = camera.y + y * camera.zoom + (localY + 5) * scale;
-  const editWidth = (localWidth - 16) * scale;
-  const editHeight = (localHeight - 10) * scale;
-  if (left < 0 || top < 0 || editWidth < 55 || editHeight < 24 || left + editWidth > width
-    || top + editHeight > height || scale > 3) return null;
-  return { left, top, width: editWidth, height: editHeight, fontSize: Math.max(12, 16 * scale) };
+  return sdkEditorPlacement(element, camera, width, height);
 }
 
 interface EditorActions {
@@ -63,8 +51,20 @@ export function SdkTextEditor({
   const [focused, setFocused] = useState(false);
   const probeSubmitted = useRef(false);
   const cancelAccessibilityFocus = useRef<(() => void) | null>(null);
+  // Mirror lifecycle transitions through the shared SDK InPlaceHostController for state/budget consistency.
+  const controller = useMemo(
+    () => createInPlaceHostController({
+      prepareTimeoutMs: IN_PLACE_PREPARE_TIMEOUT_MS,
+      focusTimeoutMs: IN_PLACE_FOCUS_TIMEOUT_MS,
+    }),
+    [],
+  );
 
-  useEffect(() => () => cancelAccessibilityFocus.current?.(), []);
+  useEffect(() => () => {
+    cancelAccessibilityFocus.current?.();
+    controller.dispose();
+  }, [controller]);
+
   const report = useCallback((event: string, fields: Record<string, unknown> = {}) => {
     if (!observe) return;
     const { elementId, elementGeneration, documentGeneration, routeEpoch } = session.snapshot;
@@ -78,8 +78,11 @@ export function SdkTextEditor({
   }, [observe, report]);
 
   useEffect(() => {
-    if (retiring) report('editor-retiring');
-  }, [report, retiring]);
+    if (retiring) {
+      controller.requestRetire('retiring');
+      report('editor-retiring');
+    }
+  }, [controller, report, retiring]);
 
   useImperativeHandle(actionsRef, () => ({
     finish() {
@@ -104,7 +107,7 @@ export function SdkTextEditor({
       if (!firstFocus.current) {
         onActivationFailure(session, layoutReady ? 'Native focus timed out' : 'Native layout timed out');
       }
-    }, layoutReady ? focusTimeoutMs : prepareTimeoutMs);
+    }, layoutReady ? IN_PLACE_FOCUS_TIMEOUT_MS : IN_PLACE_PREPARE_TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [focused, layoutReady, onActivationFailure, retiring, session]);
 
@@ -206,10 +209,17 @@ export function SdkScreenTextEditor({ ready, onCancel, ...editor }: ScreenEditor
 }
 
 export function SdkParagraphEditor(editor: ScreenEditorProps) {
-  const [ready, setReady] = useState(false);
   return (
-    <Modal onRequestClose={editor.onCancel} onShow={() => setReady(true)}>
-      <SdkScreenTextEditor {...editor} ready={ready} />
+    <Modal onRequestClose={editor.onCancel}>
+      <NativeFallbackTextEditor
+        session={editor.session}
+        multiline={editor.multiline}
+        modal={false}
+        ready
+        onCancel={editor.onCancel}
+        onCommit={editor.onCommit}
+        onFocusTarget={(getTarget) => requestSemanticFocus(getTarget, 'text editor')}
+      />
     </Modal>
   );
 }

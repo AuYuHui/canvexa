@@ -1,148 +1,248 @@
-import { CanvasControls, CanvasPortal, CanvasSelectionToolbar, CanvasToolbar, CanvasView, NativeScreenPanel, NativeScreenTextEditor,
-  type CanvasToolbarAction } from '@canvexa/react-native';
+import {
+  Background, CanvasPortal, CanvasProvider, CanvasToolbar, CanvasView, Controls,
+  NativeScreenPanel, NativeScreenTextEditor, SelectionToolbar,
+  useCanvas, useCommand, useConnectionState, useElement, useElementConnections,
+  useElementProperty, useHistory, useSelection, useViewport,
+} from '@canvexa/react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Skia } from 'react-native-skia';
-import { useConsumerCanvas, worldHeight, worldWidth } from './use-consumer-canvas';
+import { useConsumerFixture, worldHeight, worldWidth } from './use-consumer-canvas';
 
-function Button({ label, testID, disabled, onPress }: { label: string; testID: string; disabled?: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} testID={testID} disabled={disabled}
-    onPress={onPress} style={[styles.button, disabled && styles.disabled]}><Text style={styles.text}>{label}</Text></Pressable>;
+function ActionButton({
+  label, testID, disabled, onPress,
+}: {
+  readonly label: string;
+  readonly testID: string;
+  readonly disabled?: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      testID={testID}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, disabled && styles.disabled]}
+    >
+      <Text style={styles.text}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function ConsumerWorkspace({
+  fixture,
+  canvasWidth,
+  canvasHeight,
+}: {
+  readonly fixture: ReturnType<typeof useConsumerFixture>;
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+}) {
+  const { engine, beginTextEdit } = useCanvas();
+  const { dispatch } = useCommand();
+  const selection = useSelection();
+  const viewport = useViewport();
+  const history = useHistory();
+  const connection = useConnectionState();
+  const sourceElement = useElement('source');
+  const sourceLabel = useElementProperty<string>('source', 'label');
+  const sourceConnections = useElementConnections('source');
+  const alternateLevel = useElementProperty<number>('alternate', 'level');
+  const richTextElement = useElement('rich-text');
+  const [showPortals, setShowPortals] = useState(true);
+
+  const modalOpen = fixture.screenEdit !== null || fixture.panelEdit !== null;
+  const primaryId = selection.primaryId;
+  const canEditInPlace = !!primaryId && !!engine.scene.elements[primaryId]?.textEditable && primaryId !== 'rich-text';
+
+  return (
+    <>
+      <SafeAreaView
+        style={styles.workspace}
+        accessibilityElementsHidden={modalOpen}
+        importantForAccessibility={modalOpen ? 'no-hide-descendants' : 'auto'}
+      >
+        <Text accessibilityRole="header" style={styles.heading}>Canvexa Consumer</Text>
+
+        <View style={styles.controls}>
+          <CanvasToolbar
+            actions={[
+              { id: 'undo', label: 'Undo', testID: 'consumer-undo', disabled: !history.canUndo },
+              { id: 'redo', label: 'Redo', testID: 'consumer-redo', disabled: !history.canRedo },
+            ]}
+            disabled={modalOpen}
+            style={styles.controls}
+            buttonStyle={styles.button}
+            labelStyle={styles.text}
+          />
+          <ActionButton
+            label="Edit label"
+            testID="consumer-edit"
+            disabled={modalOpen || !canEditInPlace}
+            onPress={() => {
+              if (!primaryId) return;
+              const result = beginTextEdit(primaryId);
+              fixture.setStatus(result.ok ? `Editing ${primaryId} (${result.mode})` : result.reason);
+            }}
+          />
+          <ActionButton
+            label="Open controls"
+            testID="consumer-native-controls"
+            disabled={modalOpen}
+            onPress={() => fixture.openSettingsPanel('alternate')}
+          />
+          <ActionButton
+            label="Save & reload"
+            testID="consumer-reload"
+            disabled={modalOpen}
+            onPress={fixture.reloadDocument}
+          />
+          <ActionButton
+            label={fixture.pluginInstalled ? 'Unload plugin' : 'Install plugin'}
+            testID="consumer-toggle"
+            disabled={modalOpen}
+            onPress={fixture.togglePlugin}
+          />
+          <ActionButton
+            label="Load v1"
+            testID="consumer-legacy"
+            disabled={modalOpen || !fixture.pluginInstalled}
+            onPress={fixture.loadLegacyV1}
+          />
+          <ActionButton
+            label="Switch route"
+            testID="consumer-connector-route"
+            disabled={modalOpen || !fixture.pluginInstalled}
+            onPress={fixture.toggleWireRoute}
+          />
+          <ActionButton
+            label={richTextElement ? 'Edit rich text' : 'Add rich text'}
+            testID="consumer-rich-text"
+            disabled={modalOpen}
+            onPress={richTextElement ? fixture.openRichTextEditor : fixture.addRichText}
+          />
+          <ActionButton
+            label="Export check"
+            testID="consumer-export"
+            disabled={modalOpen}
+            onPress={fixture.runExportDiagnostic}
+          />
+          <ActionButton
+            label="Stall JS 7 s"
+            testID="consumer-stall-js"
+            disabled={modalOpen}
+            onPress={fixture.stallJs}
+          />
+        </View>
+
+        <View style={styles.controls}>
+          <Controls testID="consumer-camera" disabled={modalOpen} />
+          <ActionButton
+            label={showPortals ? 'Hide overlays' : 'Show overlays'}
+            testID="consumer-overlays"
+            disabled={modalOpen}
+            onPress={() => setShowPortals((prev) => !prev)}
+          />
+        </View>
+
+        <CanvasView
+          engine={engine}
+          testID="consumer-stage"
+          style={[styles.stage, { width: canvasWidth, height: canvasHeight }]}
+          enableInPlaceEditing
+          showSemantics
+          onFault={(stage, message) => fixture.setStatus(`Fault (${stage}): ${message}`)}
+          onExportRecovery={(serialized) => fixture.setStatus(`Recovered export (${serialized.length} bytes)`)}
+        >
+          <Background variant="dots" gap={24} majorGap={4} />
+          {showPortals && (
+            <CanvasPortal space="screen" point={[12, canvasHeight - 56]} testID="consumer-screen-portal">
+              <CanvasToolbar
+                actions={[{ id: 'fit-all', label: 'Fit all', testID: 'consumer-portal-fit-all' }]}
+                disabled={modalOpen}
+                onAction={() => { dispatch({ kind: 'fit-all' }); }}
+                buttonStyle={styles.screenPortal}
+              />
+            </CanvasPortal>
+          )}
+          {showPortals && <SelectionToolbar testID="consumer-world-portal" buttonStyle={styles.worldPortal} />}
+        </CanvasView>
+
+        <ScrollView style={[styles.diagnostics, { width: canvasWidth }]} contentContainerStyle={styles.diagnosticContent}>
+          <Text accessibilityLiveRegion="polite" testID="consumer-status" style={styles.text}>{fixture.status}</Text>
+          <Text testID="consumer-state" style={styles.text}>
+            Rev {history.documentRevision} · Gen {history.documentGeneration} · Zoom {viewport.camera.zoom.toFixed(2)}×
+          </Text>
+          <Text testID="consumer-source" style={styles.text}>
+            {sourceElement
+              ? `${sourceLabel ?? 'Source'} · v${sourceElement.record.version} · ${sourceConnections.length} edge(s)`
+              : 'Source removed'}
+          </Text>
+          {primaryId && <Text testID="consumer-selection" style={styles.text}>Selected {primaryId}</Text>}
+          {alternateLevel !== undefined && (
+            <Text testID="consumer-accent-level" style={styles.text}>Alternate accent {alternateLevel}%</Text>
+          )}
+          {connection.isActive && (
+            <Text testID="consumer-connection" style={styles.text}>
+              {connection.status} ({connection.valid ? 'valid' : 'seeking port'})
+            </Text>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+
+      {fixture.screenEdit && (
+        <NativeScreenTextEditor
+          key={fixture.screenEdit.session.snapshot.routeEpoch}
+          edit={fixture.screenEdit}
+          title="Edit rich text"
+          doneTestID="consumer-done"
+          cancelTestID="consumer-cancel"
+          onCommit={fixture.commitScreenEdit}
+          onCancel={fixture.cancelScreenEdit}
+        />
+      )}
+      {fixture.panelEdit && (
+        <NativeScreenPanel
+          key={fixture.panelEdit.route.routeEpoch}
+          edit={fixture.panelEdit}
+          title="Alternate card settings"
+          cancelTestID="consumer-native-cancel"
+          onCancel={fixture.cancelPanel}
+          onSubmit={fixture.submitPanel}
+        />
+      )}
+    </>
+  );
 }
 
 function Workspace() {
   const { width } = useWindowDimensions();
   const canvasWidth = Math.max(1, Math.min(430, width - 32));
   const canvasHeight = canvasWidth * worldHeight / worldWidth;
-  const model = useConsumerCanvas(canvasWidth);
-  const [showPortals, setShowPortals] = useState(false);
-  const editing = model.editor !== null || model.panel !== null;
-  const registered = model.sourceState === 'ready';
-  const fit = { id: 'fit-selection', label: 'Fit', accessibilityLabel: 'Fit selection', testID: 'consumer-selection-fit' } as const;
-  const nativeAction = model.canEdit ? { id: 'edit', label: 'Edit label', testID: 'consumer-portal-edit' } as const
-    : model.canOpenPanel ? { id: 'native-controls', label: 'Settings', testID: 'consumer-selection-settings' } as const : null;
-  const graphActions: readonly CanvasToolbarAction<Parameters<typeof model.request>[0]>[] = model.toolbarKind === 'edge' ? [
-    fit,
-    { id: 'switch-route', label: 'Route', accessibilityLabel: model.toolbarRoute === 'straight' ? 'Use custom route' : 'Use straight route',
-      testID: 'consumer-selection-route', disabled: model.toolbarReadOnly },
-    { id: 'toggle-route-editor', label: 'Path', accessibilityLabel: 'Edit route path',
-      testID: 'consumer-selection-path', disabled: !model.canEditRoutePath },
-    { id: 'remove-selection', label: 'Delete', accessibilityLabel: 'Delete connection',
-      testID: 'consumer-selection-delete', disabled: model.toolbarReadOnly },
-  ] : [
-    fit, ...(nativeAction ? [nativeAction] : []),
-    { id: 'duplicate-selection', label: 'Duplicate', accessibilityLabel: 'Duplicate node',
-      testID: 'consumer-selection-duplicate', disabled: model.toolbarReadOnly },
-    { id: 'remove-selection', label: 'Delete', accessibilityLabel: 'Delete node',
-      testID: 'consumer-selection-delete', disabled: model.toolbarReadOnly },
-  ];
-  return <><SafeAreaView style={styles.workspace} accessibilityElementsHidden={editing} importantForAccessibility={editing ? 'no-hide-descendants' : 'auto'}>
-    <Text accessibilityRole="header" style={styles.heading}>Canvexa Consumer</Text>
-    <View style={styles.controls}>
-      <CanvasToolbar actions={[
-        { id: 'undo', label: 'Undo', testID: 'consumer-undo', disabled: !model.canUndo },
-        { id: 'redo', label: 'Redo', testID: 'consumer-redo', disabled: !model.canRedo },
-      ]} disabled={editing} onAction={model.request} style={styles.controls} buttonStyle={styles.button} labelStyle={styles.text} />
-      <Button label={model.selected === 'rich-text' ? 'Edit text' : 'Edit label'}
-        testID="consumer-edit" disabled={editing || !model.canEdit} onPress={() => model.request('edit')} />
-      <Button label="Open controls" testID="consumer-native-controls" disabled={editing || !model.canOpenPanel}
-        onPress={() => model.request('native-controls')} />
-      <Button label="Save & reload" testID="consumer-reload" disabled={editing} onPress={() => model.request('reload')} />
-      <Button label={registered ? 'Unload extension' : 'Register extension'} testID="consumer-toggle"
-        disabled={editing || model.sourceState === 'removed'} onPress={() => model.request('toggle-extension')} />
-      <Button label="Load v1" testID="consumer-legacy" disabled={editing || !registered} onPress={() => model.request('load-legacy')} />
-      <Button label="Remove source" testID="consumer-remove" disabled={editing || model.sourceState === 'removed'}
-        onPress={() => model.request('remove-source')} />
-      <Button label="Swap definition" testID="consumer-swap-definition" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('swap-definition')} />
-      <Button label="Reject definition ABI" testID="consumer-reject-definition" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('reject-definition')} />
-      <Button label="Inset hit" testID="consumer-inset-hit" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('install-inset-hit')} />
-      <Button label="Faulting hit" testID="consumer-faulting-hit" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('install-faulting-hit')} />
-      <Button label="Slow hit" testID="consumer-slow-hit" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('install-slow-hit')} />
-      <Button label="Reject capture" testID="consumer-reject-hit-capture" disabled={editing || !registered}
-        onPress={() => model.requestDefinition('reject-hit-capture')} />
-      <Button label="Stall JS 7 s" testID="consumer-stall-js" disabled={editing} onPress={model.stallJs} />
-      <Button label="Reject native region" testID="consumer-reject-native-region" disabled={editing || !registered}
-        onPress={() => model.request('reject-native-region')} />
-      <Button label={model.labelToolActive ? 'Use selection' : 'Use label tool'} testID="consumer-label-tool"
-        disabled={editing || !registered || !model.labelToolInstalled} onPress={() => model.request('toggle-label-tool')} />
-      <Button label={model.holdToolActive ? 'Use selection' : 'Use hold tool'} testID="consumer-hold-tool"
-        disabled={editing || !registered || !model.labelToolInstalled} onPress={() => model.request('toggle-hold-tool')} />
-      <Button label="Mark selection" testID="consumer-mark-selection"
-        disabled={editing || !model.canEdit || !model.labelToolInstalled} onPress={() => model.request('mark-selection')} />
-      <Button label={model.labelToolInstalled ? 'Unload label tool' : 'Register label tool'} testID="consumer-label-installation"
-        disabled={editing || !registered} onPress={() => model.request('toggle-label-installation')} />
-      <Button label={model.connectorRoute === 'straight' ? 'Use custom route' : 'Use straight route'} testID="consumer-connector-route"
-        disabled={editing || !model.connectorRoute} onPress={() => model.request('switch-route')} />
-      <Button label="Edit waypoints" testID="consumer-route-controls" disabled={editing || !model.usesPreparedRoute}
-        onPress={() => model.request('edit-route-controls')} />
-      <Button label={model.routeRegistered ? 'Unload route' : 'Register route'} testID="consumer-route-install"
-        disabled={editing} onPress={() => model.request('toggle-route-installation')} />
-    </View>
-    <View style={styles.controls}>
-      <CanvasControls onAction={model.request} testID="consumer-camera" disabled={editing}
-        canFitSelection={!!model.selected} />
-      <Button label={showPortals ? 'Hide overlays' : 'Show overlays'} testID="consumer-overlays" disabled={editing}
-        onPress={() => setShowPortals(!showPortals)} />
-    </View>
-    {Skia.gpu.isAvailable ?
-      <CanvasView testID="consumer-stage" style={[styles.stage, { width: canvasWidth, height: canvasHeight }]}
-        frame={model.frame} gesture={model.gesture} onFault={model.onFault}>
-        {showPortals && <CanvasPortal space="screen" point={[12, canvasHeight - 56]} testID="consumer-screen-portal">
-          <CanvasToolbar actions={[{ id: 'fit-all', label: 'Fit all', testID: 'consumer-portal-fit-all' }]}
-            disabled={editing} onAction={model.request} buttonStyle={styles.screenPortal} />
-        </CanvasPortal>}
-        {showPortals && model.toolbarTarget && !model.routeEditing && <CanvasSelectionToolbar frame={model.frame} target={model.toolbarTarget}
-          viewport={[canvasWidth, canvasHeight]} actions={graphActions} onAction={model.request} disabled={editing}
-          testID={model.toolbarKind === 'edge' ? 'consumer-edge-toolbar' : 'consumer-world-portal'} buttonStyle={styles.worldPortal} />}
-      </CanvasView>
-      : <Text accessibilityRole="alert" style={styles.text}>Graphite unavailable</Text>}
-    <ScrollView style={[styles.diagnostics, { width: canvasWidth }]} contentContainerStyle={styles.diagnosticContent}>
-      {model.canEditRoutePath && <Button label={model.routeEditing ? 'Done editing path' : 'Edit route path'}
-        testID="consumer-route-editor" disabled={editing} onPress={() => model.request('toggle-route-editor')} />}
-      <Text accessibilityLiveRegion="polite" testID="consumer-status" style={styles.text}>{model.status}</Text>
-      <Text testID="consumer-state" style={styles.text}>Revision {model.revision} · Registry {model.registryRevision} · {model.sourceState}</Text>
-      <Text testID="consumer-source" style={styles.text}>
-        {model.sourceState === 'removed' ? 'Source removed' : `${model.label} · v${model.sourceVersion} · ${model.position.map(Math.round).join(', ')}`}
-      </Text>
-      {model.canSelectText
-        ? <Button label={model.textSelecting ? 'Done selecting text' : 'Select text'} testID="consumer-select-text"
-          disabled={editing} onPress={() => model.request('toggle-text-selection')} />
-        : <Button label="Add rich text" testID="consumer-rich-text" disabled={editing || model.hasRichText}
-          onPress={() => model.request('add-rich-text')} />}
-      {model.selected && <Text style={styles.text} testID="consumer-selection">Selected {model.selected}</Text>}
-      {model.accentLevel !== null && <Text style={styles.text} testID="consumer-accent-level">Alternate accent {model.accentLevel}%</Text>}
-      {model.anchor && <Text style={styles.text} testID="consumer-port">Output port {model.anchor.map(Math.round).join(', ')}</Text>}
-      <Button label="Use group route" testID="consumer-group-route"
-        disabled={editing || !registered || model.wireTarget !== 'target' || model.connectorRoute === 'group-boundary'}
-        onPress={() => model.request('use-group-route')} />
-      {model.connectorRoute && <Text style={styles.text} testID="consumer-route-state">
-        {model.connectorRoute}{model.connectorRoute === 'straight' || model.connectorRoute === 'group-boundary'
-          ? '' : model.usesPreparedRoute ? ' · prepared' : ' · fallback'}
-      </Text>}
-      {model.routeControls && <Text style={styles.text} testID="consumer-route-points">
-        Waypoints {model.routeControls.map((point) => point.map((value) => value.toFixed(3)).join(', ')).join(' · ')}
-      </Text>}
-      {model.wireTarget && <Text style={styles.text} testID="consumer-wire-target">Wire target {model.wireTarget}</Text>}
-      {model.runtimeHit && <Text style={styles.text} testID="consumer-runtime-hit">{model.runtimeHit}</Text>}
-    </ScrollView>
-  </SafeAreaView>
-  {model.editor && <NativeScreenTextEditor key={model.editor.session.snapshot.routeEpoch} edit={model.editor}
-    title={model.editor.session.snapshot.elementId === 'rich-text' ? 'Edit rich text' : 'Edit card label'}
-    doneTestID="consumer-done" cancelTestID="consumer-cancel" onCommit={model.commitEdit} onCancel={model.cancelEdit} onEvent={model.reportNativeInput} />}
-  {model.panel && <NativeScreenPanel key={model.panel.route.routeEpoch} edit={model.panel} title="Alternate card settings"
-    cancelTestID="consumer-native-cancel" onShow={model.reportPanelShown} onCancel={model.cancelPanel} onSubmit={model.submitPanel} />}
-  </>;
+  const fixture = useConsumerFixture();
+
+  return (
+    <CanvasProvider
+      engine={fixture.engine}
+      initialCamera={{ x: 0, y: 0, zoom: canvasWidth / worldWidth }}
+      initialViewport={[canvasWidth, canvasHeight]}
+    >
+      <ConsumerWorkspace fixture={fixture} canvasWidth={canvasWidth} canvasHeight={canvasHeight} />
+    </CanvasProvider>
+  );
 }
 
 export function ConsumerApp() {
-  return <GestureHandlerRootView style={styles.root}><SafeAreaProvider><Workspace /></SafeAreaProvider></GestureHandlerRootView>;
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <Workspace />
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
 }
 
 const styles = StyleSheet.create({

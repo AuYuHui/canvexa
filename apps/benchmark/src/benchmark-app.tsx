@@ -38,10 +38,11 @@ import { useBenchmarkCamera } from './probes/camera';
 import { armHostReplay, b05EditorHandoffAtLaunch, b10AtLaunch, drawableProbeAtLaunch, editorHandoffProbeAtLaunch, finishHostReplay, hostReplayAtLaunch, vectorReplayAtLaunch } from './probes/presentation-probe';
 import { useReplayCadence, type ReplayCadence } from './probes/replay-cadence';
 import { SdkBenchmark, type SdkMode } from './sdk-benchmark';
+import { Stage4ProbesScreen } from './stage4-probes-screen';
 
 type Host = 'canvas' | 'graphite';
 type BenchmarkFixture = Fixture | 'b11-text' | 'b11-rich-text';
-type BenchmarkDemo = MediaElementKind | 'animated-images' | 'custom-lod' | 'custom-raster' | 'adaptive-images' | 'b07-mixed' | 'b07-native';
+type BenchmarkDemo = MediaElementKind | 'animated-images' | 'custom-lod' | 'custom-raster' | 'adaptive-images' | 'b07-mixed' | 'b07-native' | 'stage4-probes';
 
 const faultControls: readonly { stage: RecordingStage; label: string; testID: string }[] = [
   { stage: 'beginRecording', label: 'Fail begin', testID: 'inject-fault-begin' },
@@ -242,7 +243,7 @@ function Stage({ scene, width, host, fixture, draft, onChangeDraft, onRebuildTex
   );
 }
 
-function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes, onContainers, onPaint, onImages, onVectorLoad, onB03, onB04, onB05, onB10, onRasterPressure, onLayout, onFlow, onExport, onText, onTimeline, onAppearance, onVector, onAdvancedPaint, onContainerClips, onCameraWidgets, onSmartGuides, onPersistence, onTransfer, onSvg, onPathEdit, onGroupEdit, onImageCrop, onPathExtension, onInspector }: {
+function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes, onContainers, onPaint, onImages, onVectorLoad, onB03, onB04, onB05, onB10, onRasterPressure, onLayout, onFlow, onExport, onText, onTimeline, onAppearance, onVector, onAdvancedPaint, onP1PaintIsolation, onFloatingOrigin, onContainerClips, onCameraWidgets, onSmartGuides, onPersistence, onTransfer, onSvg, onPathEdit, onGroupEdit, onImageCrop, onPathExtension, onInspector }: {
   onMedia: () => void; onSdk: () => void; onTopology: () => void; onShapes: () => void; onContainers: () => void;
   onMediaElement: (kind: BenchmarkDemo) => void;
   onVectorLoad: (kind: VectorLoad) => void;
@@ -252,6 +253,7 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
   onPaint: () => void; onImages: () => void; onB03: () => void; onB04: () => void; onB05: () => void; onRasterPressure: () => void;
   onLayout: () => void; onFlow: () => void; onExport: () => void;
   onText: () => void; onTimeline: () => void; onVector: () => void; onAdvancedPaint: () => void;
+  onP1PaintIsolation: () => void; onFloatingOrigin: () => void;
   onContainerClips: () => void; onCameraWidgets: () => void; onSmartGuides: () => void; onPersistence: () => void; onTransfer: () => void;
   onSvg: () => void;
   onPathEdit: () => void;
@@ -356,6 +358,9 @@ function BenchmarkScreen({ onMedia, onMediaElement, onSdk, onTopology, onShapes,
         <Control label="Group editing" testID="open-group-edit" onPress={onGroupEdit} />
         <Control label="Image cropping" testID="open-image-crop" onPress={onImageCrop} />
         <Control label="Advanced paint" testID="open-advanced-paint" onPress={onAdvancedPaint} />
+        <Control label="P1 Paint & Masks" testID="open-p1-paint-isolation" onPress={onP1PaintIsolation} />
+        <Control label="Floating Origin ±1M" testID="open-floating-origin" onPress={onFloatingOrigin} />
+        <Control label="Stage 4 Probes" testID="open-stage4-probes" onPress={() => onMediaElement('stage4-probes')} />
         <Control label="Custom LOD" testID="open-custom-lod" onPress={() => onMediaElement('custom-lod')} />
         <Control label="Raster cache" testID="open-custom-raster" onPress={() => onMediaElement('custom-raster')} />
         <Control label="Adaptive images" testID="open-adaptive-images" onPress={() => onMediaElement('adaptive-images')} />
@@ -400,9 +405,10 @@ export function BenchmarkApp() {
         {screen === 'adaptive-images' && <AdaptiveImageBenchmark onBack={goBack} />}
         {screen === 'b07-mixed' && <AdaptiveImageBenchmark onBack={goBack} mixed />}
         {screen === 'b07-native' && <AdaptiveImageBenchmark onBack={goBack} mixed nativeMedia />}
+        {screen === 'stage4-probes' && <Stage4ProbesScreen onBack={goBack} />}
         {screen !== 'benchmark' && screen !== 'media' && screen !== 'video' && screen !== 'audio' && screen !== 'animated-images'
           && screen !== 'custom-lod' && screen !== 'custom-raster' && screen !== 'adaptive-images'
-          && screen !== 'b07-mixed' && screen !== 'b07-native' && (
+          && screen !== 'b07-mixed' && screen !== 'b07-native' && screen !== 'stage4-probes' && (
           <SdkBenchmark key={screen} onBack={goBack} mode={screen} />
         )}
         {screen === 'benchmark' && <BenchmarkScreen onMedia={() => setScreen('media')} onMediaElement={setScreen} onSdk={() => setScreen('sdk')}
@@ -414,6 +420,7 @@ export function BenchmarkApp() {
           onExport={() => setScreen('export')} onText={() => setScreen('text')} onTimeline={() => setScreen('timeline')}
           onAppearance={() => setScreen('appearance')}
           onVector={() => setScreen('vector')} onAdvancedPaint={() => setScreen('advanced-paint')}
+          onP1PaintIsolation={() => setScreen('p1-paint-isolation')} onFloatingOrigin={() => setScreen('floating-origin')}
           onContainerClips={() => setScreen('container-clips')} onCameraWidgets={() => setScreen('camera-widgets')}
           onSmartGuides={() => setScreen('smart-guides')} onPersistence={() => setScreen('persistence')}
           onTransfer={() => setScreen('transfer')} onSvg={() => setScreen('svg')} onPathEdit={() => setScreen('path-edit')}
