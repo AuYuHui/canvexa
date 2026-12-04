@@ -1,16 +1,28 @@
 # 画布资源持有与退休
 
-Resource Ledger 为应用层引用分配可追踪的 ID，记录类型、Owner Runtime、创建时间、已知代际、大小依据和持有者。应用仍沿原有缓存与任务保有真正的资源。Ledger 用对象弱索引辨识本地等同句柄，记录只保留元数据；释放 lease 更新引用计数，最后一个引用离开会记释放原因。单一对象跨多个持有者只计一次字节。不同 Runtime 的不透明 wrapper 或原生底层标识尚无法全局对齐时，只能报告各自覆盖域。[Ledger 实现](../../packages/react-native/src/resource-ledger.ts)
+`CanvasResourceLedger` 为应用层跨 Runtime 资源分配可追踪 ID，记录桶分类、资源类型、Owner Runtime、创建时间、代际作用域 `(documentGeneration, surfaceGeneration?, gpuGeneration?)`、大小依据与多持有者 lease。应用仍通过各自缓存与任务保有真实对象；Ledger 以 `WeakMap` 弱索引辨识本地等同句柄并仅存元数据。同一对象跨多持有者只计一次字节；最后一个 lease 释放时移除活动项、累计 `disposedCount` 并保留最新终结记录，配合 `assertZeroLeaks()` 校验零泄漏。[Ledger 实现](../../packages/react-native/src/resource-ledger.ts)
 
-活动投影账户是 RN 根据 UI 安装回执维护的逻辑镜像。RN 差分基线、UI 物化 wrapper 和各自的原生引用仍需拆开登记。最后一个应用 lease 释放后会删除该资源的活动记录，保留释放总计及最新终结记录，逐对象的历史释放轨迹尚未覆盖。
+## 10 桶全链路接线（`CANVAS_RESOURCE_BUCKETS`）
 
-| 资源 | 当前可执行的持有关系 | 仍需观测 |
-|---|---|---|
-| Prepared Scene、Serialized Payload | 发送时登记 pending scene 和传输 wrapper。版本匹配的逻辑 ACK 激活镜像并释放旧 transport holder；取消、失败、替换和退出释放各自持有者 | 已进入 Worklets／Hermes 缓存的底层对象的具体销毁时刻 |
-| Worklet Capture、Picture、SkPath、场景内 SkImage | 记录活动和候选投影引用，重复句柄去重。丢弃旧场景时减少应用引用 | Worklets mapper 内部寿命及原生 Picture、图片的实际字节 |
-| 解码图像、Export pin | Benchmark 使用同一 Ledger。图像驻留按 decode 栅格估算，冻结导出另外持有。删除只撤销正常画布引用，作业结束释放 pin | 已提交录制使用的引用和 GPU 驻留归属 |
-| Export Snapshot | 作业持有冻结快照，开始 offscreen 录制后转换阶段；成功、失败、取消最终释放。引擎原有单作业和像素预算继续控制准入 | 离屏 GPU 实际字节及先于取消请求的原生完成边界 |
-| Raster Cache／Recording／GPU Texture | 已有按代际和请求范围可见的栅格淘汰、请求取消与原生录制异常隔离，现有采样可读应用预算和队列占用 | 逐记录、逐纹理引用、提交后至 GPU 完成和旧代际退休的统一 Ledger 接线 |
-| History／Native Host／媒体 | 现有历史和 Native route 按引擎和会话拥有其引用；Native 编辑退出依赖目标呈现 | 统一的 History、Native、媒体、动画持有者和原生字节计量 |
+Stage 1B / 2A 已将全部 10 个规范资源桶接入 `CanvasResourceLedger`，并与 `CanvasRuntime` 及 `AssetPinLedger` 联动：
 
-资源可在 active、pending、in-flight 及 retired 同时持有。某个 holder 离开后仍可能有其他合法 holder。Renderer 正常 `recording.dispose` 释放的是所选后端允许释放的 wrapper；submit 成功或队列暂空不能充当资源退休或画面呈现信号。GPU 和 Surface 代际的公开证据继续使用现有探针。未观察到的字节在 Ledger 用空值记录，缺失代际交由上游实际 owner 明确补充。[场景资源承接](../../packages/react-native/src/scene-resource-lifecycle.ts) · [图像预算和 pin](../../packages/react-native/src/sdk-image-cache.ts)
+| 桶 (`CanvasResourceBucket`) | 对应 `kind` 与接入模块 | 当前代码与模拟器覆盖 | 仍需物理真机观测 |
+|---|---|---|---|
+| `preparedScene` | `prepared-scene`、`worklet-capture`、`picture`、`path` · [SceneResourceLifecycle](../../packages/react-native/src/scene-resource-lifecycle.ts) | 活动/候选投影句柄去重记账，卸载/换代/重挂时显式释放全部 lease | Worklets mapper 内部析构时刻与原生 Picture/Path 实际物理字节 |
+| `serializedScene` | `serialized-payload` · [SceneResourceLifecycle](../../packages/react-native/src/scene-resource-lifecycle.ts) | RN → UI 传输 payload 在途登记，版本匹配 ACK / 取消 / 替换 / 退出时释放 | Hermes 跨 Runtime 序列化临时堆回收时点 |
+| `decodedImage` | `image` · [sdk-image-cache.ts](../../packages/react-native/src/sdk-image-cache.ts) / [encoded-image-budget.ts](../../packages/react-native/src/encoded-image-budget.ts) | 编码暂存与解码位图分账，修复已发布图像逐出释放泄漏；删除撤销画布 lease 而保留导出 pin | 底层 GPU 纹理驻留与原生堆 `heapprofd` 释放时点 |
+| `rasterCache` | `raster` · [sdk-raster-cache.ts](../../packages/react-native/src/sdk-raster-cache.ts) | 按 `(documentGeneration, surfaceGeneration, gpuGeneration)` 与预算淘汰，析构路径接入零泄漏退休 | 真实硬件 GPU 纹理池峰值与驱动级驱逐行为 |
+| `animatedAtlas` | `animated-atlas` · [animated-image-playback.ts](../../packages/react-native/src/animated-image-playback.ts) | GIF / 动态 WebP 帧缓冲统一入账，修复换源/卸载帧退休泄漏并通过 25 轮零泄漏单测 | 物理设备长时间连续播放的解码器与纹理驻留 |
+| `recording` | `recording`、`gpu-texture` · [graphite-recording.ts](../../packages/react-native/src/graphite-recording.ts) | `GraphiteRecordingTracker` 跟踪活跃/未结录制 lease，异常隔离与四阶段故障恢复不提前误释放 | 提交后至 GPU 队列真正完成及驱动 `gpu.lost` 时的底层释放 |
+| `exportSnapshot` | `export` · [sdk-export.ts](../../packages/react-native/src/sdk-export.ts) | 冻结快照从准备、离屏录制到成功/失败/取消全阶段记账，受单作业与像素上限约束 | 离屏 Surface 硬件 GPU 峰值与取消竞态边界 |
+| `historyPin` | `history` · [export.ts](../../packages/core/src/export.ts) (`AssetPinLedger`) / [history.ts](../../packages/core/src/history.ts) | History 与 Export 共享 `AssetPinLedger` 资产引用计数，撤销栈裁剪或导出结束自动解 pin | 大文档长历史栈与离屏导出并发时的真机内存峰值 |
+| `nativeHost` | `native-host` · [native-inplace-editor.tsx](../../packages/react-native/src/native-inplace-editor.tsx) / [font-registry.ts](../../packages/react-native/src/font-registry.ts) | 受限原位编辑器路由会话与公开 `CanvasFontRegistry` 字体资源按生命周期入账与释放 | 真机原生视图层及系统字体缓存物理占用 |
+| `mediaBuffer` | `media-buffer` · [video.tsx](../../packages/react-native/src/video.tsx) / [audio.tsx](../../packages/react-native/src/audio.tsx) | 可选子路径 `@canvexa/react-native/video` 与 `/audio` 播放器缓冲入账，换源/卸载自动归零 | 真机解码器硬件缓冲与多媒长稳物理驻留 |
+
+## 阶段模型、诚实计量与验收现状
+
+- **全生命周期阶段**：同一资源可在 `preparing`、`prepared`、`active`、`pending`、`in-flight`、`retired` 间流转并同时存在多个合法 holder；某个 holder 释放不会误伤其他有效 holder。
+- **诚实空值口径**：未直接观测到的底层驱动/GPU 字节在 Ledger 中显式记录为 `null` 而非伪造 `0`；`recording.dispose` 仅释放当前后端允许释放的 wrapper，`submit` 成功或队列暂空不充当 GPU 退休或画面实际呈现证据。
+- **验证状态（2026-12-04）**：
+  - **代码与双端模拟器已闭环**：`packages/react-native/test/resource-lifecycle-soak.test.ts`（25 轮零泄漏）与 iOS 27.0 / Android API 36 Release 模拟器 20 轮 `CanvasResourceLedger` 探针均通过（`live=0 · bytes=0 · disposed=80 · leaked=0 · peakLive=6`）。
+  - **物理真机待重测关闭**：历史真机基线 `a2530e4` 的 Android 30 min E12 混合长稳记录为 `FAIL`（PSS 净增 123,672 KiB）；需在双端物理真机重跑修复后候选的 20 轮 Native Heap / `heapprofd` 与 30 min E12 长稳，验证 PSS / `phys_footprint` ≤ max(32 MiB, 10%) 后方可关闭 H1-01 / H1-02。[H1 验收](../wp/WP11/P0/h1-acceptance.md) · [ADR-05](../adr/ADR-05.md)

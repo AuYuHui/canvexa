@@ -1,4 +1,4 @@
-# M0 资源与上游来源
+# 资源与上游来源
 
 ## 可再分发的实验资源
 
@@ -22,21 +22,22 @@
 
 将上游文件保存为 `arabic.ttf`、`devanagari.ttf`、`emoji.ttf` 后，用 FontTools 4.61.1 运行 `python apps/benchmark/tools/build-b11-fonts.py <输入目录> <输出目录>`。脚本核验上游 SHA-256，并按固定 [文本样本](../apps/benchmark/src/fixtures/b11-rich-text.json) 生成子集。重新执行后已比对三个输出的字节。
 
-## 参考实现
+## 参考实现与运行时依赖
 
-WP0 的分功能审计已登记 Leafer Core、Leafer UI、Leafer-in、xyflow 和 Skia 的固定源码文件、许可及项目落点，包含 Skia patch 的安装字节比对。 [WP00.P0 源码审计](wp/WP00/P0/acceptance.md)
+WP0 的分功能审计已登记 Leafer Core、Leafer UI、Leafer-in、xyflow 和 Skia 的固定源码文件、许可及项目落点，包含 Skia patch 的安装字节比对。[WP00.P0 源码审计](wp/WP00/P0/acceptance.md) · [功能对标矩阵](feature-parity-matrix.md)
 
-M0 没有引入 Leafer 或 xyflow 源文件。下面是后续算法审计的固定入口。复制源文件前逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。
+当前工作区依赖锁未引入任何 Leafer、Leafer-in 或 xyflow 包，所有对应能力均为按行为与算法参考的独立重写或原生重建；复制任何上游源文件前须逐项登记文件路径、提交哈希、许可、传递依赖、修改和验证用例。`@canvexa/core` 的 SVG 导入直接依赖 `saxes@6.0.0`（含 `patches/saxes@6.0.0.patch`）与 `svgpath@2.6.0`；`@canvexa/react-native` 直接依赖 `react-native-skia@3.13.1`（含 `patches/react-native-skia@3.13.1.patch`），音视频子路径可选 peer 依赖 `expo-video` / `expo-audio`。
 
-| 参考 | 固定提交 | 审计范围 |
+| 参考 / 直接依赖 | 固定提交 / 版本 | 审计范围与使用方式 |
 |---|---|---|
-| [Leafer Core](https://github.com/leaferjs/leafer/tree/e416702d24d80ffb415db0b3dc44f001cedf998c) | `e416702d24d80ffb415db0b3dc44f001cedf998c` | 矩阵、路径、display、layout、watcher、selector、renderer、platform、canvas |
-| [Leafer UI](https://github.com/leaferjs/leafer-ui/tree/32f360d150f478811f0f31b96eb34461dd82a05d) | `32f360d150f478811f0f31b96eb34461dd82a05d` | 图元、paint、文本、编辑和插件 |
-| [xyflow](https://github.com/xyflow/xyflow/tree/9635a064f9d44cc10c460e3a0c9ca20ad0852450) | `9635a064f9d44cc10c460e3a0c9ca20ad0852450` | system/types、连线路由、连接索引、图关系、命中、缩放和 resize |
-| [React Native Skia](https://github.com/wcandillon/react-native-skia/tree/v3.13.1) | `v3.13.1` | 当前依赖及 API 来源。M0 使用公开 Canvas、Picture、Graphite context。 |
+| [Leafer Core](https://github.com/leaferjs/leafer/tree/e416702d24d80ffb415db0b3dc44f001cedf998c) | `e416702d24d80ffb415db0b3dc44f001cedf998c` | MIT · 算法与职责参考：矩阵、路径、display、layout、watcher、selector、renderer、platform、canvas |
+| [Leafer UI](https://github.com/leaferjs/leafer-ui/tree/32f360d150f478811f0f31b96eb34461dd82a05d) | `32f360d150f478811f0f31b96eb34461dd82a05d` | MIT · 行为参考：图元、paint、文本、Flow 与插件 |
+| [Leafer-in](https://github.com/leaferjs/leafer-in/tree/4b94e5be5248899c7fe7cad1cb147813d8ac7c78) | `4b94e5be5248899c7fe7cad1cb147813d8ac7c78` | MIT · 行为参考：Editor、EditTool、TextEditor、裁剪、路径控制点与 resize |
+| [xyflow](https://github.com/xyflow/xyflow/tree/9635a064f9d44cc10c460e3a0c9ca20ad0852450) | `9635a064f9d44cc10c460e3a0c9ca20ad0852450` | MIT · 行为参考：system/types、连线路由、连接索引、图关系、命中、缩放、resize 与 Hooks/Widgets |
+| [React Native Skia](https://github.com/wcandillon/react-native-skia/tree/v3.13.1) | `v3.13.1` (`13bdf30`) | MIT（npm 声明）· 直接依赖及两处本地原生观测补丁（发布前由 WP17.P0 补齐 Skia/Dawn 传递原生许可通知审计） |
 
 ### 首轮源码核对
 
 - Leafer Core 的 `packages/math/src/index.ts` 导出矩阵、边界和点计算，适合优先隔离纯算法。路径从 `packages/path/src/index.ts` 开始核对。 `packages/partner/renderer/src/Renderer.ts` 依赖 `ILeaferCanvas` 和 `Platform`，只参考其调度职责。
-- Leafer UI 的 `packages/display/src/Text.ts` 依赖 `ILeaferCanvas`、UI 注册和自身文本转换。Canvexa 的 M0 使用本地字体和 Skia，文字宿主及布局协议由 Canvexa 定义。
-- xyflow 的 `packages/system/src/utils/edges/bezier-edge.ts` 与 `packages/system/src/utils/connections.ts` 是路由与连接索引的候选。前者引用 `Position`，后者依赖类型与节点/端口键约定。键格式、端点顺序和边界测试在引入前逐项验证。 `xyhandle`、`xypanzoom`、`xyresizer` 留作交互行为参考。
+- Leafer UI 的 `packages/display/src/Text.ts` 依赖 `ILeaferCanvas`、UI 注册和自身文本转换。Canvexa 使用本地字体注册表（`CanvasFontRegistry`）与 Skia Paragraph，文字宿主及布局协议由 Canvexa 定义。
+- xyflow 的 `packages/system/src/utils/edges/bezier-edge.ts` 与 `packages/system/src/utils/connections.ts` 是路由与连接索引参考；`xyhandle`、`xypanzoom`、`xyresizer` 留作交互行为参考。

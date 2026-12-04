@@ -1,6 +1,6 @@
 # 跨 Runtime 场景交接
 
-CanvasEngine 在 RN Runtime 保留唯一 Document、稳定 SceneStamp 和作者命令账本。Benchmark、默认 CanvasView 和独立 Consumer 的初始交接复用 `SceneHandoff` 与 UI mailbox。默认 CanvasView 后续持续使用该队列。独立 Consumer 的受控入口保留它现有的自定义后续交互编排。[H1 引用审计](../wp/WP11/P0/h1-reference-audit.md)
+CanvasEngine 在 RN Runtime 保留唯一 Document、稳定 SceneStamp 和作者命令账本。默认 `<CanvasView engine={engine}>`、独立 Consumer（已收敛至 `<CanvasProvider>` + `<CanvasView engine={engine}>`）以及 Benchmark 的场景交接均复用 `SceneHandoff` 与 UI mailbox；受控帧入口继续保留给 Benchmark 探针与自定义宿主。[H1 引用审计](../wp/WP11/P0/h1-reference-audit.md) · [Canvas Runtime](canvas-runtime.md)
 
 | 阶段 | 持有者与可见性 | 将资源交给谁 |
 |---|---|---|

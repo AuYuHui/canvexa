@@ -14,22 +14,22 @@ Graphite 的 SDK 宿主与 Benchmark 使用同一个帧决策入口。规划包�
 
 ## CanvasView
 
-公开包提供接受现有 CanvasEngine 的 CanvasView。它订阅已发布 Scene，合并准备请求，并在同一视口提供相机平移、缩放、点选和覆盖层挂载。外部应用也可以传入自己的已准备帧与手势，以复用文档事务、原始触摸和原生编辑模块。独立 Consumer 使用后一条路径。[公开导出](../../packages/react-native/src/index.ts) · [CanvasView](../../packages/react-native/src/canvas-view.tsx) · [独立 Consumer](../../examples/react-native-consumer/src/consumer-app.tsx)
+公开包 `@canvexa/react-native` 提供接受现有 `CanvasEngine` 的 `<CanvasView engine={engine}>` 与 `<CanvasProvider>`（含全部 9 个 §13.1 Hooks）。它订阅已发布 Scene，通过 `SceneHandoff` 合并准备请求，并在同一视口内提供 UI Worklet 相机平移/缩放、多选/框选/变换/吸附、连线重接、`<Background />` L1 网格、受限原位 `TextInput` Host（`enableInPlaceEditing`）、`CanvasSemantics`（`showSemantics`）与 `DefaultGpuUnavailableView` 退路；同时保留受控帧入口供 Benchmark 探针和自定义宿主复用。[公开导出](../../packages/react-native/src/index.ts) · [CanvasView](../../packages/react-native/src/canvas-view.tsx) · [独立 Consumer](../../examples/react-native-consumer/src/consumer-app.tsx) · [ADR-08](../adr/ADR-08.md)
 
-默认 CanvasView 的 React 绑定订阅 Scene 发布，交互相机和有效选中状态在 UI Worklet 更新。独立 Android Release 模拟器验证两种入口，包括画布拖动、撤销、重载，以及引擎事务移动元素后旧位置失去命中、新位置能够点选。原位编辑的呈现屏障、完整工具集与语义路由仍需通过专门的 SDK 接口接入。[原位能力](../profiles/b05.md) · [语义](../profiles/canvas-semantics.md)
+Stage 3A/4 已将独立 Consumer 收敛至 `<CanvasProvider>` + `<CanvasView engine={engine}>` + 9 Hooks（删减 982 净行重复胶水、0 私有导入），Benchmark 的网格、语义与原位编辑器亦已委托至公开 SDK，双端 Release 模拟器与 `.tgz` Expo Hermes 打包均已通过。物理真机独立 Consumer 终验与真实 IME 逐帧覆盖延后至实机阶段。[原位能力](../profiles/b05.md) · [语义](../profiles/canvas-semantics.md)
 
 ## GPU 生命周期与资源计量
 
-Graphite producer 进入后台时依据 Skia 的原生状态停发。已捕获设备身份和当前原生设备不一致时停发，Skia 设备更换通知触发新的 producer。故障注入路径继续隔离不确定提交，失败 producer 停止后由新宿主接手。[设备识别](../../packages/react-native/src/graphite-device.ts) · [录制错误路径](../../packages/react-native/src/graphite-recording.ts)
+Graphite producer 进入后台时依据 Skia 的原生状态停发。已捕获设备身份和当前原生设备不一致时停发，Skia 设备更换通知触发新的 producer；GPU 不可用或不可恢复时切换至 `DefaultGpuUnavailableView` 非画布退路 UI。故障注入路径继续隔离不确定提交，失败 producer 停止后由新宿主接手，iOS 27.0 与 Android API 36 双端模拟器四阶段录制恢复已全部通过。[设备识别](../../packages/react-native/src/graphite-device.ts) · [录制错误路径](../../packages/react-native/src/graphite-recording.ts)
 
-| 资源 | 已接入的观察与限制 | 正式总账缺口 |
+| 资源桶 / 领域 | Stage 1–4 代码与模拟器已闭环 | 仍待物理真机观测的缺口 |
 |---|---|---|
-| 原生 Graphite 录制与队列 | 单 producer、默认待处理阈值 2、待处理高水位、被节流帧计数。iPhone B02/B06 诊断可切换阈值 1／2 | 队列估计与实际 in-flight 持有的逐资源引用、驱动设备丢失和旧 Surface 引用退休 |
-| 静态图像及栅格 | 记录作用域 GPU 代次、尺寸代次、Raster 字节、解码驻留与预留、编码暂存和已记账峰值。交互或原生队列繁忙时优先延后新的高精度 Raster 计划 | 底层图形驱动驻留、纹理池、跨 producer 缓存与当前和候选资源的全局去重 |
-| 动图及原生媒体 | 动图快照计当前条目，解码和播放受各自限制。原生音视频按播放生命周期度量 | 解码器、媒体缓冲、GPU 纹理及原生挂载的联合字节和退休对账 |
-| Picture 与文档、导出、历史 | 继续应用已有 Picture 缓存、历史条目/字符、导出并发和像素上限 | Picture/JSI 实际字节、冻结导出与 History pin、全量快照的联合高水位 |
+| 原生 Graphite 录制与队列 (`recording`) | 单 producer、默认待处理阈值 2、`GraphiteRecordingTracker` 入账、四阶段异常隔离与双端模拟器恢复、`DefaultGpuUnavailableView` | 真实驱动 `gpu.lost`、不支持硬件与 GPU 队列底层完成时点 |
+| 静态图像与栅格 (`decodedImage` / `rasterCache`) | 编码暂存与解码位图分账、修复已发布图像逐出泄漏、`CanvasRasterCache` 按代际淘汰并入账、显式 4 态 `QualityState` | 物理驱动纹理池驻留、`heapprofd` 原生堆析构与 30 min 长稳重测 |
+| 动图与原生媒体 (`animatedAtlas` / `mediaBuffer`) | GIF/动态 WebP 修复帧退休泄漏并入账；`@canvexa/react-native/video` 与 `/audio` 接入总账与可选子路径隔离 | 真机硬件解码器缓冲、长时播放与纹理物理占用 |
+| 场景、导出、历史与原生宿主 (`preparedScene` / `serializedScene` / `exportSnapshot` / `historyPin` / `nativeHost`) | 10 桶全链路 `CanvasResourceLedger` 接线、History/Export 共享 `AssetPinLedger`、`CanvasFontRegistry` 与原位宿主入账、双端模拟器 20 轮零泄漏（`live=0/bytes=0/leaked=0`） | Picture/JSI/原生视图物理字节与大文档离屏导出真机内存峰值 |
 
-[SDK 资源采样](../../packages/react-native/src/canvas-resource-sample.ts) · [资源过程预算](../wp/WP00/P0/release-profile.md) · [导出](../profiles/export.md)
+[资源生命周期契约](../architecture/resource-lifecycle.md) · [SDK 资源采样](../../packages/react-native/src/canvas-resource-sample.ts) · [资源过程预算](../wp/WP00/P0/release-profile.md) · [导出](../profiles/export.md)
 
 ## 真机性能与长稳
 

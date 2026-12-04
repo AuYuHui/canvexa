@@ -75,3 +75,11 @@ Benchmark 也通过双端 JavaScript 打包。Android Benchmark Release 启动�
 Alternate card 通过同一公共 Native Host 打开包含 ScrollView、Slider、TextInput 和 Button 的屏幕面板。双端 Release 模拟器确认实际触摸、结束输入、提交和画布恢复。[原生屏幕控件](native-screen-controls.md)
 
 画布接收 RNGH Manual recognizer 的原始触点，并通过公共触摸会话处理点击、长按、拖动、重接和缩放。[画布触摸会话](canvas-touch.md)
+
+## Stage 3A / 4 统一 SDK 收敛（2026-12-04）
+
+Stage 3A 将 `examples/react-native-consumer` 从早期手工编排的受控帧/手势胶水完全迁移至公开 H3 统一入口（[ADR-08](../adr/ADR-08.md)）：
+
+- **唯一公开入口**：使用 `<CanvasProvider engine={engine}>` + 全功能 `<CanvasView engine={engine} enableInPlaceEditing showSemantics>` + `<Background variant="dots" />`，并通过 `engine.use(exampleCardPlugin)` 安装外部插件，消费全部 9 个 §13.1 Hooks（`useCanvas`、`useCommand`、`useSelection`、`useViewport`、`useHistory`、`useConnectionState`、`useElement`、`useElementProperty`、`useElementConnections`）与 Context 联动 `Controls` / `CanvasToolbar` / `SelectionToolbar` / `CanvasPortal`。
+- **零私有导入与代码减重**：移除原有 `consumer-frame.ts` 与 `use-consumer-gestures.ts`，`examples/react-native-consumer/src` 净删减 982 行重复胶水且保持 0 私有路径导入。
+- **打包验证**：离线 `.tgz` 独立工程通过 TypeScript 类型检查与双端 `expo export`（iOS 1,500 模块 / Android 1,499 模块 Hermes bundle）及双端 Release 模拟器回归；物理真机独立 Consumer 签名终验延后至 WP17.P0。
