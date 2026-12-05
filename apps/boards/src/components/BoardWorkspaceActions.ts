@@ -12,7 +12,9 @@ import {
 } from '@canvexa/react-native';
 import { subscribeExternalDrop } from '../../modules/canvas-native-bridge';
 import {
-  BOARD_ELEMENT_TYPES, recognizeDrawnShape, solveShapeParametricKnobPatch,
+  BOARD_ELEMENT_TYPES, createDefaultTableProps, distributeTableColsEvenly,
+  distributeTableRowsEvenly, isTableElementProps, recognizeDrawnShape,
+  resizeTableToFitContent, solveShapeParametricKnobPatch,
   type BoardShapeKind, type PhotoMaskShapeKind,
 } from '../elements';
 import type { BoardMeta, BoardRepository, BoardScene } from '../storage';
@@ -75,6 +77,7 @@ export interface BoardWorkspaceActionsInput {
   readonly onSetSearchOpen: (open: boolean) => void;
   readonly onSetTextDraft: (draft: TextEditorDraft | null) => void;
   readonly onSetPreviewRecord: (record: ElementRecord | null) => void;
+  readonly onSetTableEditRecord: (record: ElementRecord | null) => void;
   readonly onSetDescriptionRecord: (record: ElementRecord | null) => void;
   readonly onSetCropElementId: (id: string | null) => void;
   readonly onSetPathEditElementId: (id: string | null) => void;
@@ -92,7 +95,7 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     clearSelection, copiedStyle, insertStyles, quickConnectReq, contextMenuReq, searchOpen,
     pathEditElementId, penPathActive,
     onSetCopiedStyle, onSaveInsertStyle, onSetQuickConnectReq, onSetContextMenuReq,
-    onSetSearchOpen, onSetTextDraft, onSetPreviewRecord, onSetDescriptionRecord,
+    onSetSearchOpen, onSetTextDraft, onSetPreviewRecord, onSetTableEditRecord, onSetDescriptionRecord,
     onSetCropElementId, onSetPathEditElementId, onSetParametricHudLabel, onCancelPenPath,
     onUpdateMeta, onBoardUpdated, onOpenBoard, showToast,
   } = input;
@@ -223,6 +226,22 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     if (createdId) { setTool('select'); select([createdId]); showToast('Added text box', true); }
   }, [engine, insertStyles.textbox, isDark, nextInsertionPoint, select, setTool, showToast]);
 
+  const handleAddTable = useCallback(() => {
+    const props = createDefaultTableProps({
+      fill: isDark ? '#1E293B' : '#FFFFFF',
+      textColor: isDark ? '#F8FAFC' : '#0F172A',
+      borderColor: isDark ? '#475569' : '#CBD5E1',
+      headerColor: isDark ? '#1E3A8A' : '#E0ECFF',
+    });
+    const [x, y] = nextInsertionPoint(props.width, props.height);
+    const order = nextFrontOrder(engine);
+    let createdId = '';
+    engine.transaction('Add table', (tx) => {
+      createdId = tx.create(BOARD_ELEMENT_TYPES.table, { x, y, order, props });
+    });
+    if (createdId) { setTool('select'); select([createdId]); showToast('Added table', true); }
+  }, [engine, isDark, nextInsertionPoint, select, setTool, showToast]);
+
   const handleOpenTextEditor = useCallback((record: ElementRecord) => {
     onSetTextDraft(buildTextEditorDraft(record));
   }, [onSetTextDraft]);
@@ -234,8 +253,13 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
 
   const handleElementDoubleTap = useCallback((elementId: string) => {
     const record = engine.document.elements[elementId];
-    if (record && isQuickLookAttachment(record)) onSetPreviewRecord(record);
-  }, [engine, onSetPreviewRecord]);
+    if (!record) return;
+    if (record.type === BOARD_ELEMENT_TYPES.table) {
+      onSetTableEditRecord(record);
+      return;
+    }
+    if (isQuickLookAttachment(record)) onSetPreviewRecord(record);
+  }, [engine, onSetPreviewRecord, onSetTableEditRecord]);
 
   const handleSaveTextEditor = useCallback((elementId: string, result: TextEditorResult) => {
     const record = engine.document.elements[elementId];
@@ -391,6 +415,30 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
         }
         return;
       }
+      case 'table-edit-cells':
+        if (primary?.type === BOARD_ELEMENT_TYPES.table) onSetTableEditRecord(primary);
+        return;
+      case 'table-distribute-rows':
+        if (primary?.type === BOARD_ELEMENT_TYPES.table && isTableElementProps(primary.props)) {
+          const next = distributeTableRowsEvenly(primary.props);
+          engine.transaction('Distribute rows', (tx) => tx.setProps(primary.id, next as JsonObject));
+          showToast('Distributed rows evenly', true);
+        }
+        return;
+      case 'table-distribute-cols':
+        if (primary?.type === BOARD_ELEMENT_TYPES.table && isTableElementProps(primary.props)) {
+          const next = distributeTableColsEvenly(primary.props);
+          engine.transaction('Distribute columns', (tx) => tx.setProps(primary.id, next as JsonObject));
+          showToast('Distributed columns evenly', true);
+        }
+        return;
+      case 'table-fit-content':
+        if (primary?.type === BOARD_ELEMENT_TYPES.table && isTableElementProps(primary.props)) {
+          const next = resizeTableToFitContent(primary.props);
+          engine.transaction('Fit table to content', (tx) => tx.setProps(primary.id, next as JsonObject));
+          showToast('Fit table to content', true);
+        }
+        return;
       case 'group': dispatch({ kind: 'group' }); showToast('Grouped items', true); return;
       case 'ungroup': if (primary?.type === 'group') { dispatch({ kind: 'ungroup', groupId: primary.id }); showToast('Ungrouped items', true); } return;
       case 'add-connection': handleConnectSelection(); return;
@@ -403,7 +451,7 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     dispatch, engine, handleAddSticky, handleAddTextBox, handleConnectSelection,
     handleCopySelection, handleCutSelection, handlePasteClipboard, handlePasteStyle,
     onSaveInsertStyle, onSetContextMenuReq, onSetCopiedStyle, onSetDescriptionRecord,
-    onSetPathEditElementId, onSetPreviewRecord, select, selection, showToast,
+    onSetPathEditElementId, onSetPreviewRecord, onSetTableEditRecord, select, selection, showToast,
   ]);
 
   const handleKeyboardAction = useCallback((action: BoardShortcutAction) => {
@@ -621,6 +669,7 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     handlePortTap,
     handlePickQuickConnect,
     handleAddTextBox,
+    handleAddTable,
     handleOpenTextEditor,
     handleTextEditFallback,
     handleElementDoubleTap,

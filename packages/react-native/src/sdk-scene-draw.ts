@@ -24,7 +24,7 @@ import {
 import {
   computePortOutwardNormal, drawConnectorControlHandles, drawConnectorMarkers,
   drawFreeformCropControls, drawFreeformSelectionControls, drawHoverFeedback, drawLassoPath,
-  drawParametricHandles, drawSelectedPortBadge,
+  drawParametricHandles, drawPixelEraserCursor, drawSelectedPortBadge, drawStraightedgeRuler,
 } from './sdk-scene-draw-chrome.js';
 import { drawFreeformPathEditChrome } from './sdk-path-edit.js';
 
@@ -442,7 +442,13 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       else {
         linePaint.setColor(Skia.Color(penPreview.color));
         linePaint.setStrokeWidth(penPreview.width);
-        drawStroke(canvas, penPreview.path, linePaint);
+        if (penPreview.contours && penPreview.contours.length > 1) {
+          for (let i = 0; i < penPreview.contours.length; i += 1) {
+            drawStroke(canvas, penPreview.contours[i], linePaint);
+          }
+        } else {
+          drawStroke(canvas, penPreview.path, linePaint);
+        }
       }
     } finally {
       canvas.restore();
@@ -542,6 +548,12 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
     handlePaint.setColor(selectedLineColor);
     handlePaint.setStrokeWidth(1 / zoom);
     canvas.drawRect(rect, handlePaint);
+  }
+  if (!contentOnly && frame.pixelEraserCursor && typeof drawPixelEraserCursor === 'function') {
+    drawPixelEraserCursor(canvas, frame.pixelEraserCursor.center, frame.pixelEraserCursor.radius, zoom, handlePaint, ox, oy);
+  }
+  if (!contentOnly && frame.ruler?.visible && typeof drawStraightedgeRuler === 'function') {
+    drawStraightedgeRuler(canvas, frame.ruler, zoom, handlePaint, ox, oy);
   }
 }
 

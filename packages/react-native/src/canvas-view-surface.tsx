@@ -175,11 +175,12 @@ export interface CanvasViewOverlaysProps {
   readonly suppressBuiltInFallback: boolean;
   readonly onFallback: (fallback: InPlaceFallbackDescriptor) => void;
   readonly onSemanticEdit: (elementId: string) => void;
+  readonly onInPlaceSelectionChange?: (selection: { readonly elementId: string; readonly start: number; readonly end: number } | null) => void;
 }
 
 export function CanvasViewOverlays({
   engine, runtime, editingSnap, selectionSnap, enableInPlaceEditing, borderlessInPlace = false, showSemantics,
-  inPlaceActionsRef, suppressBuiltInFallback, onFallback, onSemanticEdit,
+  inPlaceActionsRef, suppressBuiltInFallback, onFallback, onSemanticEdit, onInPlaceSelectionChange,
 }: CanvasViewOverlaysProps) {
   const activeElement = editingSnap.elementId ? engine.scene.elements[editingSnap.elementId] : undefined;
   const activeRecord = editingSnap.elementId ? engine.document.elements[editingSnap.elementId] : undefined;
@@ -209,6 +210,7 @@ export function CanvasViewOverlays({
           onCommit={(session) => runtime.commitTextEdit(session)}
           onCancel={(session) => runtime.cancelTextEdit(session)}
           onFallback={onFallback}
+          onSelectionChange={onInPlaceSelectionChange}
         />
       )}
       {showSemantics && (

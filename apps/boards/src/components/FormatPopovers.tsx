@@ -1,7 +1,8 @@
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import type { TextSpanStyle } from '@canvexa/core';
 import {
   SHAPE_FILL_SWATCHES, STICKY_COLORS,
-  type BoardShapeGradient, type BoardStrokeStyle, type BoardTextAlign, type BoardTextVerticalAlign,
+  type BoardShapeGradient, type BoardStrokeStyle, type BoardTextVerticalAlign,
 } from '../elements';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { CheckIcon, ColorWheelIcon } from './ui/icons';
@@ -20,6 +21,9 @@ export type FormatPopoverKind =
   | 'connector-ends'
   | 'connector-style'
   | 'image-style'
+  | 'table-layout'
+  | 'table-style'
+  | 'table-text'
   | 'batch-color'
   | 'batch-text'
   | 'arrange'
@@ -454,11 +458,16 @@ export interface TextFormatPopoverProps {
   readonly italic: boolean;
   readonly underline: boolean;
   readonly strikethrough: boolean;
-  readonly align: BoardTextAlign;
+  readonly align: 'left' | 'center' | 'right' | 'justify';
   readonly vAlign: BoardTextVerticalAlign;
+  readonly indentLevel?: number;
+  readonly autoFitText?: boolean;
+  readonly showAutoFit?: boolean;
   readonly textColor: string;
   readonly showTextColor?: boolean;
+  readonly hasInlineSelection?: boolean;
   readonly onPatchText: (patch: Record<string, unknown>, removeKeys?: readonly string[]) => void;
+  readonly onFormatInlineSpan?: (patch: Partial<TextSpanStyle>) => void;
   readonly onToggleList: (mode: 'bullet' | 'number') => void;
   readonly onOpenFullEditor: () => void;
 }
@@ -475,20 +484,34 @@ export function TextFormatPopover({
   strikethrough,
   align,
   vAlign,
+  indentLevel = 0,
+  autoFitText = true,
+  showAutoFit = false,
   textColor,
   showTextColor = false,
+  hasInlineSelection = false,
   onPatchText,
+  onFormatInlineSpan,
   onToggleList,
   onOpenFullEditor,
 }: TextFormatPopoverProps) {
+  const applyStyleAction = (spanPatch: Partial<TextSpanStyle>, wholePatch: Record<string, unknown>) => {
+    if (hasInlineSelection && onFormatInlineSpan) {
+      onFormatInlineSpan(spanPatch);
+    } else {
+      onPatchText(wholePatch);
+    }
+  };
+
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Text Format" maxWidth={340} anchored>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title={hasInlineSelection ? 'Selection Format' : 'Text Format'} maxWidth={340} anchored>
+      <ScrollView showsVerticalScrollIndicator={false} style={styles.textScroll}>
       <View style={styles.section}>
         <View style={styles.rowGap}>
           <AnimatedPillButton
             active={bold}
             theme={theme}
-            onPress={() => onPatchText({ fontWeight: bold ? 400 : 700 })}
+            onPress={() => applyStyleAction({ fontWeight: bold ? 400 : 700 }, { fontWeight: bold ? 400 : 700 })}
             testID="format-bold"
             style={[styles.flexBtn, { backgroundColor: bold ? theme.accentSoft : theme.surfaceMuted }]}
           >
@@ -497,7 +520,7 @@ export function TextFormatPopover({
           <AnimatedPillButton
             active={italic}
             theme={theme}
-            onPress={() => onPatchText({ italic: !italic })}
+            onPress={() => applyStyleAction({ fontSlant: italic ? 'normal' : 'italic' }, { italic: !italic })}
             testID="format-italic"
             style={[styles.flexBtn, { backgroundColor: italic ? theme.accentSoft : theme.surfaceMuted }]}
           >
@@ -506,7 +529,7 @@ export function TextFormatPopover({
           <AnimatedPillButton
             active={underline}
             theme={theme}
-            onPress={() => onPatchText({ underline: !underline })}
+            onPress={() => applyStyleAction({ decoration: underline ? 'none' : 'underline' }, { underline: !underline })}
             testID="format-underline"
             style={[styles.flexBtn, { backgroundColor: underline ? theme.accentSoft : theme.surfaceMuted }]}
           >
@@ -515,7 +538,7 @@ export function TextFormatPopover({
           <AnimatedPillButton
             active={strikethrough}
             theme={theme}
-            onPress={() => onPatchText({ strikethrough: !strikethrough })}
+            onPress={() => applyStyleAction({ decoration: strikethrough ? 'none' : 'line-through' }, { strikethrough: !strikethrough })}
             testID="format-strike"
             style={[styles.flexBtn, { backgroundColor: strikethrough ? theme.accentSoft : theme.surfaceMuted }]}
           >
@@ -579,16 +602,17 @@ export function TextFormatPopover({
       <View style={styles.section}>
         <Text style={[styles.label, { color: theme.textMuted }]}>ALIGNMENT</Text>
         <View style={styles.rowGap}>
-          {(['left', 'center', 'right'] as const).map((a) => (
+          {(['left', 'center', 'right', 'justify'] as const).map((a) => (
             <AnimatedPillButton
               key={a}
               active={align === a}
               theme={theme}
               onPress={() => onPatchText({ align: a })}
+              testID={`align-${a}`}
               style={[styles.flexBtn, { backgroundColor: align === a ? theme.accentSoft : theme.surfaceMuted }]}
             >
               <Text style={[styles.chipText, { color: align === a ? theme.accent : theme.textPrimary }]}>
-                {a === 'left' ? 'Left' : a === 'center' ? 'Center' : 'Right'}
+                {a === 'left' ? 'Left' : a === 'center' ? 'Center' : a === 'right' ? 'Right' : 'Justify'}
               </Text>
             </AnimatedPillButton>
           ))}
@@ -611,22 +635,50 @@ export function TextFormatPopover({
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.label, { color: theme.textMuted }]}>LISTS</Text>
+        <Text style={[styles.label, { color: theme.textMuted }]}>LISTS & INDENT</Text>
         <View style={styles.rowGap}>
           <AnimatedPillButton
             onPress={() => onToggleList('bullet')}
             style={[styles.flexBtn, { backgroundColor: theme.surfaceMuted }]}
           >
-            <Text style={[styles.chipText, { color: theme.textPrimary }]}>• Bullet List</Text>
+            <Text style={[styles.chipText, { color: theme.textPrimary }]}>• Bullet</Text>
           </AnimatedPillButton>
           <AnimatedPillButton
             onPress={() => onToggleList('number')}
             style={[styles.flexBtn, { backgroundColor: theme.surfaceMuted }]}
           >
-            <Text style={[styles.chipText, { color: theme.textPrimary }]}>1. Numbered</Text>
+            <Text style={[styles.chipText, { color: theme.textPrimary }]}>1. List</Text>
+          </AnimatedPillButton>
+          <AnimatedPillButton
+            disabled={indentLevel <= 0}
+            onPress={() => onPatchText({ indentLevel: Math.max(0, indentLevel - 1) })}
+            testID="indent-dec"
+            style={[styles.stepBtn, { backgroundColor: theme.surfaceMuted }]}
+          >
+            <Text style={[styles.chipText, { color: theme.textPrimary }]}>⇤</Text>
+          </AnimatedPillButton>
+          <AnimatedPillButton
+            disabled={indentLevel >= 4}
+            onPress={() => onPatchText({ indentLevel: Math.min(4, indentLevel + 1) })}
+            testID="indent-inc"
+            style={[styles.stepBtn, { backgroundColor: theme.surfaceMuted }]}
+          >
+            <Text style={[styles.chipText, { color: theme.textPrimary }]}>⇥</Text>
           </AnimatedPillButton>
         </View>
       </View>
+
+      {showAutoFit ? (
+        <View style={[styles.switchRow, { borderTopColor: theme.divider, marginBottom: 10 }]}>
+          <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>Auto-Fit Text</Text>
+          <Switch
+            value={autoFitText}
+            onValueChange={(next) => onPatchText({ autoFitText: next })}
+            testID="sticky-auto-fit"
+            trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+          />
+        </View>
+      ) : null}
 
       {showTextColor ? (
         <View style={styles.section}>
@@ -637,7 +689,7 @@ export function TextFormatPopover({
               return (
                 <AnimatedPillButton
                   key={swatch.id}
-                  onPress={() => onPatchText({ textColor: swatch.color })}
+                  onPress={() => applyStyleAction({ color: swatch.color }, { textColor: swatch.color })}
                   style={[
                     styles.circleSwatch,
                     {
@@ -664,6 +716,7 @@ export function TextFormatPopover({
       >
         <Text style={[styles.chipText, { color: theme.accent }]}>Edit Text Content</Text>
       </AnimatedPillButton>
+      </ScrollView>
     </AdaptiveSheet>
   );
 }
@@ -785,6 +838,9 @@ export function TextSizePopover({
 }
 
 const styles = StyleSheet.create({
+  textScroll: {
+    maxHeight: 440,
+  },
   section: {
     marginBottom: 14,
   },

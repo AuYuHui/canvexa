@@ -4,6 +4,9 @@ import {
 } from '@canvexa/core';
 import { PaintStyle, Skia, type SkCanvas, type SkColor, type SkPaint } from 'react-native-skia';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import {
+  RULER_HALF_HEIGHT_DP, RULER_HALF_WIDTH_DP, type CanvasRulerRenderState,
+} from './canvas-straightedge.js';
 import type { CanvasParametricHandleDescriptor } from './canvas-view-special-handles.js';
 import type { CanvasElementHandleMode } from './sdk-scene-types.js';
 import {
@@ -784,4 +787,137 @@ export function drawConnectorMarkers(
       drawConnectorMarker(canvas, paint, endMarker, endTangent[0], endTangent[1], style.width, color, ox, oy);
     }
   }
+}
+
+const rulerBodyFill = Skia.Color('rgba(248, 250, 252, 0.88)');
+const rulerBorderColor = Skia.Color('rgba(15, 23, 42, 0.28)');
+const rulerTickColor = Skia.Color('rgba(51, 65, 85, 0.72)');
+const rulerBadgeFill = Skia.Color('rgba(15, 23, 42, 0.86)');
+const rulerBadgeText = Skia.Color('#F8FAFC');
+const eraserCursorFill = Skia.Color('rgba(239, 68, 68, 0.14)');
+const eraserCursorStroke = Skia.Color('rgba(239, 68, 68, 0.85)');
+
+/** 7-segment vector digit (`0-9`) in screen dp for crisp Skia worklet angle badges without SkFont allocation. */
+function drawRulerVectorDigit(canvas: SkCanvas, paint: SkPaint, digit: number, x: number, y: number, w: number, h: number): void {
+  'worklet';
+  const hm = h * 0.5;
+  // Segments: top, top-right, bottom-right, bottom, bottom-left, top-left, middle
+  const mask = digit === 0 ? 0b0111111
+    : digit === 1 ? 0b0000110
+      : digit === 2 ? 0b1011011
+        : digit === 3 ? 0b1001111
+          : digit === 4 ? 0b1100110
+            : digit === 5 ? 0b1101101
+              : digit === 6 ? 0b1111101
+                : digit === 7 ? 0b0000111
+                  : digit === 8 ? 0b1111111
+                    : 0b1101111;
+  if (mask & 1) canvas.drawLine(x, y, x + w, y, paint);
+  if (mask & 2) canvas.drawLine(x + w, y, x + w, y + hm, paint);
+  if (mask & 4) canvas.drawLine(x + w, y + hm, x + w, y + h, paint);
+  if (mask & 8) canvas.drawLine(x, y + h, x + w, y + h, paint);
+  if (mask & 16) canvas.drawLine(x, y + hm, x, y + h, paint);
+  if (mask & 32) canvas.drawLine(x, y, x, y + hm, paint);
+  if (mask & 64) canvas.drawLine(x, y + hm, x + w, y + hm, paint);
+}
+
+/** Draw the translucent calibrated Freeform straightedge bar (`500dp x 48dp` screen space) with tick marks & degree badge. */
+export function drawStraightedgeRuler(
+  canvas: SkCanvas,
+  ruler: CanvasRulerRenderState,
+  zoom: number,
+  paint: SkPaint,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  if (!ruler.visible || !Number.isFinite(zoom) || zoom <= 0) return;
+  const cx = (ruler.center[0] - ruler.cameraX) / zoom - ox;
+  const cy = (ruler.center[1] - ruler.cameraY) / zoom - oy;
+  const hw = RULER_HALF_WIDTH_DP;
+  const hh = RULER_HALF_HEIGHT_DP;
+
+  canvas.save();
+  try {
+    canvas.translate(cx, cy);
+    canvas.scale(1 / zoom, 1 / zoom);
+    canvas.rotate(ruler.angleDeg, 0, 0);
+
+    const bodyRect = Skia.XYWHRect(-hw, -hh, hw * 2, hh * 2);
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(rulerBodyFill);
+    canvas.drawRect(bodyRect, paint);
+
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setColor(rulerBorderColor);
+    paint.setStrokeWidth(1.25);
+    canvas.drawRect(bodyRect, paint);
+
+    // Calibrated tick marks along both top and bottom straightedge edges.
+    paint.setColor(rulerTickColor);
+    for (let x = -hw + 10; x <= hw - 10; x += 10) {
+      const dist = Math.abs(x);
+      const isMajor = dist % 50 === 0;
+      const isMedium = !isMajor && dist % 20 === 0;
+      const len = isMajor ? 10 : isMedium ? 7 : 4.5;
+      paint.setStrokeWidth(isMajor ? 1.25 : 0.9);
+      canvas.drawLine(x, -hh, x, -hh + len, paint);
+      canvas.drawLine(x, hh, x, hh - len, paint);
+    }
+
+    // Centered circular degree badge showing upright angle readout (e.g. 0°, 45°, 90°).
+    canvas.rotate(-ruler.angleDeg, 0, 0);
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(rulerBadgeFill);
+    canvas.drawCircle(0, 0, 17, paint);
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setColor(handleWhite);
+    paint.setStrokeWidth(1.25);
+    canvas.drawCircle(0, 0, 17, paint);
+
+    const rounded = Math.abs(Math.round(ruler.angleDeg)) % 181;
+    const digits: number[] = rounded >= 100
+      ? [Math.floor(rounded / 100), Math.floor((rounded % 100) / 10), rounded % 10]
+      : rounded >= 10
+        ? [Math.floor(rounded / 10), rounded % 10]
+        : [rounded];
+    const dw = 5;
+    const dh = 9;
+    const gap = 2.5;
+    const totalW = digits.length * dw + (digits.length - 1) * gap + 4;
+    let cursorX = -totalW * 0.5;
+    const topY = -dh * 0.5;
+    paint.setColor(rulerBadgeText);
+    paint.setStrokeWidth(1.3);
+    for (let i = 0; i < digits.length; i += 1) {
+      drawRulerVectorDigit(canvas, paint, digits[i], cursorX, topY, dw, dh);
+      cursorX += dw + gap;
+    }
+    canvas.drawCircle(cursorX + 1, topY + 1.5, 1.5, paint);
+  } finally {
+    canvas.restore();
+    paint.setStyle(PaintStyle.Stroke);
+  }
+}
+
+/** Subtle live circular cursor showing pixel-eraser radius in world space. */
+export function drawPixelEraserCursor(
+  canvas: SkCanvas,
+  center: Point,
+  radius: number,
+  zoom: number,
+  paint: SkPaint,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  const cx = center[0] - ox;
+  const cy = center[1] - oy;
+  paint.setStyle(PaintStyle.Fill);
+  paint.setColor(eraserCursorFill);
+  canvas.drawCircle(cx, cy, radius, paint);
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(eraserCursorStroke);
+  paint.setStrokeWidth(1.5 / zoom);
+  canvas.drawCircle(cx, cy, radius, paint);
 }

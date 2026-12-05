@@ -55,7 +55,14 @@ export {
   booleanCombineContourSets, booleanPathOp, breakApartPathContours, flattenContourToPolygons,
   type BooleanPathOperation, type BooleanPathOptions,
 } from './path-boolean.js';
-export { appendPenSample, beginPenDraft, MAX_PEN_POINTS, penPressureShape, penStroke, type PenDraft } from './pen.js';
+export {
+  appendPenSample, beginPenDraft, erasePenStrokeByCircle, erasePenStrokeBySegment, isPenBrushKind,
+  MAX_PEN_DRAFT_POINTS, MAX_PEN_POINTS, PEN_BRUSH_KINDS, penCalligraphyShape, penPressureShape,
+  penStroke, penStrokeContours, simplifyPenPoints,
+  type PenBrushKind, type PenDraft, type PenStrokeFragment,
+} from './pen.js';
+export { buildPenBrushDraws, withHexAlpha, type PenBrushDrawOptions } from './pen-brushes.js';
+export { computeAutoFitFontSize, type AutoFitFontOptions } from './text-fit.js';
 export { aroundPoint, canProjectAffine, multiply as multiplyMatrix2D } from './math.js';
 export { CAMERA_TRANSITION_MS, beginCameraInertia, boundCamera, cameraPinch, interpolateCamera, sampleCameraInertia,
   type CameraInertia } from './camera-motion.js';

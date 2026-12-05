@@ -23,6 +23,7 @@ import {
 } from './shape-geometry';
 import {
   BOARD_ELEMENT_TYPES,
+  INDENT_STEP_DP,
   buildSoftShadowDraws,
   computeVerticalTextOffset,
   createCardinalPorts,
@@ -37,6 +38,7 @@ import {
   isValidFontFamily,
   isValidFontSize,
   isValidFontWeight,
+  isValidIndentLevel,
   isValidOpacity,
   isValidShapeGradient,
   isValidTextString,
@@ -106,6 +108,7 @@ export type BoardShapeProps = JsonObject & {
   readonly strikethrough?: boolean;
   readonly align: BoardTextAlign;
   readonly vAlign?: BoardTextVerticalAlign;
+  readonly indentLevel?: number;
   readonly spans?: readonly TextSpan[];
 };
 
@@ -184,6 +187,7 @@ function isBoardShapeProps(value: JsonValue): value is BoardShapeProps {
     && (value.strikethrough === undefined || typeof value.strikethrough === 'boolean')
     && isBoardTextAlign(value.align)
     && (value.vAlign === undefined || isBoardTextVerticalAlign(value.vAlign))
+    && (value.indentLevel === undefined || isValidIndentLevel(value.indentLevel))
     && isOptionalTextSpans(value.spans);
 }
 
@@ -301,6 +305,7 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
       strikethrough = false,
       align,
       vAlign = 'middle',
+      indentLevel = 0,
       spans,
     } = props;
 
@@ -363,18 +368,20 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
 
     if (text.length > 0) {
       const [boxX, boxY, boxW, boxH] = getShapeTextBox(kind, width, bodyHeight);
+      const indentPx = Math.min(Math.max(0, indentLevel) * INDENT_STEP_DP, Math.max(0, boxW - 24));
+      const textW = Math.max(1, boxW - indentPx);
       const lineHeight = Math.max(1, Math.round(fontSize * 1.32));
-      const verticalOffset = computeVerticalTextOffset(boxH, text, boxW, fontSize, lineHeight, vAlign);
+      const verticalOffset = computeVerticalTextOffset(boxH, text, textW, fontSize, lineHeight, vAlign);
       const effectiveSpans = mergeBaseTextSpans(text.length, { italic, underline, strikethrough }, spans);
 
       draw.push({
         kind: 'text',
-        at: [boxX, boxY + verticalOffset],
+        at: [boxX + indentPx, boxY + verticalOffset],
         text,
         color: textColor,
         size: fontSize,
         paragraph: {
-          width: boxW,
+          width: textW,
           height: Math.max(1, boxH - verticalOffset),
           align,
           lineHeight,

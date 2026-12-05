@@ -752,18 +752,27 @@ export function duplicateSelectionByOffset(
   return newRoots;
 }
 
-/** Human-readable chip label for a recognized drawn geometric shape. */
+/** Human-readable chip label for a recognized drawn geometric shape (all 13 Freeform families). */
 export function recognizedShapeLabel(recognized: RecognizedDrawnShape): string {
   if (recognized.kind === 'line') return 'Snap to Line';
+  if (recognized.kind === 'arrow') return 'Snap to Arrow';
+  if (recognized.kind === 'polyline-90') return 'Snap to L-Bend';
+  if (recognized.kind === 'arc') return 'Snap to Arc';
   switch (recognized.shapeKind) {
-    case 'ellipse': return 'Snap to Circle';
+    case 'circle': return 'Snap to Circle';
+    case 'ellipse': return 'Snap to Ellipse';
     case 'rounded-rect': return 'Snap to Box';
     case 'diamond': return 'Snap to Diamond';
     case 'triangle': return 'Snap to Triangle';
+    case 'pentagon': return 'Snap to Pentagon';
+    case 'hexagon': return 'Snap to Hexagon';
+    case 'star': return 'Snap to Star';
+    case 'cloud': return 'Snap to Cloud';
+    case 'heart': return 'Snap to Heart';
   }
 }
 
-/** Replaces a hand-drawn pen stroke with a crisp vector shape or straight line in one Undo step. */
+/** Replaces a hand-drawn pen stroke with a crisp vector shape, arrow, arc, L-bend, or line in one Undo step. */
 export function replacePenStrokeWithRecognized(
   engine: CanvasEngine,
   strokeId: string,
@@ -781,14 +790,55 @@ export function replacePenStrokeWithRecognized(
 
   let createdId = '';
   engine.transaction('Snap to shape', (tx) => {
-    if (recognized.kind === 'line') {
+    if (recognized.kind === 'line' || recognized.kind === 'arrow') {
       createdId = tx.create('connector', {
         order: strokeRec.order,
         props: {
           source: { point: [Math.round(recognized.from[0]), Math.round(recognized.from[1])] },
           target: { point: [Math.round(recognized.to[0]), Math.round(recognized.to[1])] },
           route: 'straight',
-          style: { ...buildDefaultConnectorStyle(isDark, 'line'), color: inkColor },
+          style: {
+            ...buildDefaultConnectorStyle(isDark, recognized.kind === 'arrow' ? 'arrow' : 'line'),
+            color: inkColor,
+          },
+        } as JsonObject,
+      });
+    } else if (recognized.kind === 'polyline-90') {
+      const [p0, p1, p2] = recognized.points;
+      const minX = Math.min(p0[0], p1[0], p2[0]);
+      const minY = Math.min(p0[1], p1[1], p2[1]);
+      createdId = tx.create('path', {
+        transform: { matrix: [1, 0, 0, 1, Math.round(minX), Math.round(minY)] },
+        order: strokeRec.order,
+        props: {
+          contours: [{
+            from: [p0[0] - minX, p0[1] - minY],
+            closed: false,
+            segments: [
+              { kind: 'line', to: [p1[0] - minX, p1[1] - minY] },
+              { kind: 'line', to: [p2[0] - minX, p2[1] - minY] },
+            ],
+          }],
+          stroke: { color: inkColor, width: 3, cap: 'round', join: 'round' },
+        } as JsonObject,
+      });
+    } else if (recognized.kind === 'arc') {
+      const minX = Math.min(recognized.from[0], recognized.control[0], recognized.to[0]);
+      const minY = Math.min(recognized.from[1], recognized.control[1], recognized.to[1]);
+      createdId = tx.create('path', {
+        transform: { matrix: [1, 0, 0, 1, Math.round(minX), Math.round(minY)] },
+        order: strokeRec.order,
+        props: {
+          contours: [{
+            from: [recognized.from[0] - minX, recognized.from[1] - minY],
+            closed: false,
+            segments: [{
+              kind: 'quad',
+              control: [recognized.control[0] - minX, recognized.control[1] - minY],
+              to: [recognized.to[0] - minX, recognized.to[1] - minY],
+            }],
+          }],
+          stroke: { color: inkColor, width: 3, cap: 'round', join: 'round' },
         } as JsonObject,
       });
     } else {

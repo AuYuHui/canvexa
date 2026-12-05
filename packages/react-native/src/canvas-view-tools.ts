@@ -1,7 +1,9 @@
 import {
-  boundCamera, interpolateCamera, penPressureShape, penStroke, sampleCameraInertia,
+  boundCamera, erasePenStrokeByCircle, erasePenStrokeBySegment, interpolateCamera, isJsonObject,
+  localPoint, penCalligraphyShape, penPressureShape, penStroke, penStrokeContours, sampleCameraInertia,
+  withHexAlpha,
   type BlendMode, type CameraConstraints, type CameraInertia, type CameraPose, type CanvasEngine,
-  type PenDraft, type Point,
+  type JsonObject, type PenBrushKind, type PenDraft, type Point,
 } from '@canvexa/core';
 import type { SdkRenderFrame } from './sdk-scene-types.js';
 
@@ -11,6 +13,9 @@ export interface CanvasPenStyle {
   readonly opacity?: number;
   readonly blend?: BlendMode;
   readonly pressure?: boolean;
+  readonly brushKind?: PenBrushKind;
+  readonly brushOpacity?: number;
+  readonly nibAngleDeg?: number;
 }
 
 export const DEFAULT_PEN_STYLE: CanvasPenStyle = Object.freeze({
@@ -157,16 +162,64 @@ export function buildPenPreview(
 ): SdkRenderFrame['penPreview'] {
   'worklet';
   if (!draft || draft.points.length < 2) return undefined;
-  if (style.pressure && draft.pressures && draft.pressures.length === draft.points.length) {
-    const shape = penPressureShape(draft.points, draft.pressures, style.width, style.color);
+  const brush = style.brushKind ?? 'pen';
+  const op = style.brushOpacity ?? style.opacity ?? 1;
+  const baseColor = op < 0.999 ? withHexAlpha(style.color, op) : style.color;
+
+  if (brush === 'fountain' || brush === 'reed') {
+    const shape = penCalligraphyShape(
+      draft.points,
+      draft.pressures,
+      Math.max(2, style.width * (brush === 'reed' ? 1.35 : 1.15)),
+      baseColor,
+      style.nibAngleDeg ?? (brush === 'reed' ? 45 : 35),
+      brush,
+    );
+    if (shape) return { origin: draft.origin, shape, tail: draft.points[draft.points.length - 1] };
+  }
+
+  if (brush === 'fill') {
+    const contours = penStrokeContours(draft.points, true);
+    if (contours) {
+      return {
+        origin: draft.origin,
+        shape: { kind: 'shape', contours, fillRule: 'nonzero', fill: withHexAlpha(style.color, op * 0.85) },
+        tail: draft.points[draft.points.length - 1],
+      };
+    }
+  }
+
+  if (brush === 'pen' && style.pressure && draft.pressures && draft.pressures.length === draft.points.length) {
+    const shape = penPressureShape(draft.points, draft.pressures, style.width, baseColor);
     if (shape) {
       const tail = draft.points[draft.points.length - 1];
       return { origin: draft.origin, shape, tail };
     }
   }
-  const path = penStroke(draft.points);
-  if (!path) return undefined;
-  return { origin: draft.origin, path, width: style.width, color: style.color };
+
+  const previewColor = brush === 'marker'
+    ? withHexAlpha(style.color, op * 0.42)
+    : brush === 'watercolor'
+      ? withHexAlpha(style.color, op * 0.45)
+      : brush === 'pencil'
+        ? withHexAlpha(style.color, op * 0.65)
+        : brush === 'crayon'
+          ? withHexAlpha(style.color, op * 0.78)
+          : baseColor;
+  const previewWidth = brush === 'marker'
+    ? Math.max(4, style.width * 2.1)
+    : brush === 'watercolor'
+      ? Math.max(6, style.width * 2.2)
+      : brush === 'crayon'
+        ? Math.max(3, style.width * 1.55)
+        : style.width;
+
+  const contours = penStrokeContours(draft.points, false);
+  if (!contours || contours.length === 0) return undefined;
+  if (contours.length === 1) {
+    return { origin: draft.origin, path: contours[0], width: previewWidth, color: previewColor };
+  }
+  return { origin: draft.origin, path: contours[0], contours, width: previewWidth, color: previewColor };
 }
 
 export function collectPenElementIds(engine: CanvasEngine): Readonly<Record<string, true>> {
@@ -185,15 +238,22 @@ export function commitPenDraft(
   style: CanvasPenStyle = DEFAULT_PEN_STYLE,
 ): string | null {
   if (draft.points.length < 2) return null;
-  const strokePath = penStroke(draft.points);
-  if (!strokePath) return null;
+  const contours = penStrokeContours(draft.points, style.brushKind === 'fill');
+  if (!contours) return null;
 
-  const usePressure = Boolean(style.pressure && draft.pressures && draft.pressures.length === draft.points.length);
-  const stroke = usePressure
+  const brush = style.brushKind;
+  const hasBrush = brush !== undefined || style.brushOpacity !== undefined || style.nibAngleDeg !== undefined;
+  const usePressure = Boolean(
+    (style.pressure || brush === 'fountain' || brush === 'reed' || brush === 'pencil')
+    && draft.pressures
+    && draft.pressures.length === draft.points.length,
+  );
+  const stroke = usePressure && !hasBrush
     ? { color: style.color, width: style.width }
     : { color: style.color, width: style.width, cap: 'round' as const, join: 'round' as const };
   const effects = style.blend && style.blend !== 'normal' ? { blend: style.blend } : undefined;
   const opacity = style.opacity !== undefined && style.opacity < 1 ? Math.max(0.05, Math.min(1, style.opacity)) : undefined;
+  const brushOpacity = style.brushOpacity !== undefined ? Math.max(0.05, Math.min(1, style.brushOpacity)) : undefined;
 
   let createdId: string | null = null;
   engine.transaction('Draw stroke', (tx) => {
@@ -203,6 +263,9 @@ export function commitPenDraft(
       points: draft.points.map(([px, py]) => [px, py]),
       ...(usePressure && draft.pressures ? { pressures: [...draft.pressures] } : {}),
       stroke,
+      ...(brush !== undefined ? { brushKind: brush } : {}),
+      ...(brushOpacity !== undefined ? { brushOpacity } : {}),
+      ...(style.nibAngleDeg !== undefined ? { nibAngleDeg: style.nibAngleDeg } : {}),
       ...(opacity !== undefined ? { opacity } : {}),
       ...(effects ? { effects } : {}),
     });
@@ -218,6 +281,130 @@ export function commitErasePenIds(engine: CanvasEngine, ids: readonly string[]):
   if (targets.length === 0) return false;
   const commit = engine.transaction('Erase strokes', (tx) => {
     tx.removeMany(targets);
+  });
+  return commit !== null;
+}
+
+/**
+ * Pixel / partial stroke eraser commit: carves any unlocked `'pen'` strokes intersected by
+ * `worldPath` (radius `radiusWorld`) into surviving sub-stroke `'pen'` elements in 1 atomic Undo.
+ */
+export function commitPixelErasePath(
+  engine: CanvasEngine,
+  worldPath: readonly Point[],
+  radiusWorld: number,
+): boolean {
+  if (worldPath.length === 0 || !Number.isFinite(radiusWorld) || radiusWorld <= 0) return false;
+  let pathMinX = Infinity, pathMinY = Infinity, pathMaxX = -Infinity, pathMaxY = -Infinity;
+  for (const [wx, wy] of worldPath) {
+    if (wx < pathMinX) pathMinX = wx;
+    if (wx > pathMaxX) pathMaxX = wx;
+    if (wy < pathMinY) pathMinY = wy;
+    if (wy > pathMaxY) pathMaxY = wy;
+  }
+
+  interface ReplacementPlan {
+    readonly id: string;
+    readonly parentId: string | null;
+    readonly transform: { readonly matrix: readonly [number, number, number, number, number, number]; readonly pivot?: Point };
+    readonly baseProps: JsonObject;
+    readonly fragments: ReadonlyArray<{ readonly points: Point[]; readonly pressures?: number[] }>;
+  }
+
+  const plans: ReplacementPlan[] = [];
+  const sceneElements = engine.scene.elements;
+  for (const record of Object.values(engine.document.elements)) {
+    if (record.type !== 'pen' || record.locked || !isJsonObject(record.props)) continue;
+    const sceneEl = sceneElements[record.id];
+    if (!sceneEl?.worldBounds) continue;
+    const [bx, by, bw, bh] = sceneEl.worldBounds;
+    const pad = radiusWorld + 4;
+    if (bx + bw + pad < pathMinX || bx - pad > pathMaxX || by + bh + pad < pathMinY || by - pad > pathMaxY) continue;
+
+    const rawPoints = record.props.points;
+    if (!Array.isArray(rawPoints) || rawPoints.length < 2) continue;
+    const pts: Point[] = [];
+    for (const entry of rawPoints) {
+      if (Array.isArray(entry) && typeof entry[0] === 'number' && typeof entry[1] === 'number') {
+        pts.push([entry[0], entry[1]]);
+      }
+    }
+    if (pts.length < 2) continue;
+    const rawPressures = record.props.pressures;
+    const pressures = Array.isArray(rawPressures) && rawPressures.length === pts.length
+      && rawPressures.every((v): v is number => typeof v === 'number')
+      ? rawPressures
+      : undefined;
+
+    const localPath: Point[] = [];
+    for (const wp of worldPath) {
+      const lp = localPoint(sceneEl.worldMatrix, wp[0], wp[1]);
+      if (Number.isFinite(lp[0]) && Number.isFinite(lp[1])) localPath.push(lp);
+    }
+    if (localPath.length === 0) continue;
+
+    const scaleX = Math.hypot(sceneEl.worldMatrix[0], sceneEl.worldMatrix[1]);
+    const scaleY = Math.hypot(sceneEl.worldMatrix[2], sceneEl.worldMatrix[3]);
+    const minScale = Math.max(1e-4, Math.min(scaleX, scaleY));
+    const localRadius = radiusWorld / minScale;
+
+    let fragments: Array<{ points: Point[]; pressures?: number[] }> = [{ points: pts, ...(pressures ? { pressures: [...pressures] } : {}) }];
+    if (localPath.length === 1) {
+      fragments = fragments.flatMap((frag) => erasePenStrokeByCircle(frag.points, frag.pressures, localPath[0], localRadius));
+    } else {
+      for (let i = 0; i < localPath.length - 1 && fragments.length > 0; i += 1) {
+        const a = localPath[i];
+        const b = localPath[i + 1];
+        fragments = fragments.flatMap((frag) => erasePenStrokeBySegment(frag.points, frag.pressures, a, b, localRadius));
+      }
+    }
+
+    const unchanged = fragments.length === 1
+      && fragments[0].points.length === pts.length
+      && fragments[0].points.every((p, idx) => p[0] === pts[idx][0] && p[1] === pts[idx][1]);
+    if (unchanged) continue;
+
+    // Validate each fragment produces a valid stroke before committing.
+    const validFragments = fragments.filter((frag) => penStroke(frag.points) !== null || penStrokeContours(frag.points) !== null);
+    plans.push({
+      id: record.id,
+      parentId: record.parentId,
+      transform: record.transform,
+      baseProps: record.props,
+      fragments: validFragments,
+    });
+  }
+
+  if (plans.length === 0) return false;
+  const usedIds = new Set<string>(Object.keys(engine.document.elements));
+  let suffixCounter = 1;
+  const commit = engine.transaction('Erase stroke pixels', (tx) => {
+    for (const plan of plans) {
+      tx.remove(plan.id);
+      const baseId = plan.id.slice(0, 72);
+      for (const frag of plan.fragments) {
+        let nextId = `${baseId}-s${suffixCounter}`;
+        while (usedIds.has(nextId)) {
+          suffixCounter += 1;
+          nextId = `${baseId}-s${suffixCounter}`;
+        }
+        usedIds.add(nextId);
+        suffixCounter += 1;
+        const nextProps: Record<string, unknown> = {
+          ...plan.baseProps,
+          points: frag.points.map(([px, py]) => [px, py]),
+        };
+        if (frag.pressures) nextProps.pressures = [...frag.pressures];
+        else delete nextProps.pressures;
+        tx.create({
+          id: nextId,
+          type: 'pen',
+          parentId: plan.parentId,
+          transform: plan.transform,
+          props: nextProps as JsonObject,
+        });
+      }
+    }
   });
   return commit !== null;
 }

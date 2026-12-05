@@ -12,7 +12,8 @@ import { flattenCanvasVisuals } from './jsx-runtime.js';
 import { point, rectangle, transform } from './math.js';
 import { normalizeNativeInput, type NativeInputDescriptor } from './native-input.js';
 import { normalizePathControls, validatePathControlBindings, type PathControlDefinition } from './path-edit.js';
-import { MAX_PEN_POINTS, penPressureShape, penStroke } from './pen.js';
+import { isPenBrushKind, MAX_PEN_DRAFT_POINTS, penPressureShape, penStrokeContours } from './pen.js';
+import { buildPenBrushDraws } from './pen-brushes.js';
 import { contourBounds, ellipseContour, isBlendMode, roundedRectContour, shapeBounds, shapeLayerBounds } from './shape.js';
 import { normalizeFontFamilies, normalizeFontWeight, normalizeTextSpans } from './text-spans.js';
 import type {
@@ -302,7 +303,7 @@ function normalizeParagraph(value: unknown): TextParagraph {
   const { lineHeight, align, direction, maxLines } = value;
   const fontFamilies = normalizeFontFamilies(value.fontFamilies, 'Invalid paragraph font families');
   const fontWeight = normalizeFontWeight(value.fontWeight, 'Invalid paragraph font weight');
-  check(align === undefined || align === 'left' || align === 'center' || align === 'right' || align === 'start' || align === 'end',
+  check(align === undefined || align === 'left' || align === 'center' || align === 'right' || align === 'justify' || align === 'start' || align === 'end',
     'INVALID_DEFINITION', 'Invalid paragraph alignment');
   check(direction === undefined || direction === 'ltr' || direction === 'rtl', 'INVALID_DEFINITION', 'Invalid paragraph direction');
   check(maxLines === undefined || (typeof maxLines === 'number' && Number.isInteger(maxLines) && maxLines >= 1 && maxLines <= 128),
@@ -847,17 +848,24 @@ export function builtInDefinitions(): Map<string, Definition> {
     ['star', shapeDefinition('star', { width: 96, height: 96 }, { fill: defaultFill }, (props) => [starContour(props)])],
     ['pen', prepareDefinition<JsonObject>({
       type: 'pen', version: 1, defaults: { points: [[0, 0], [24, 12]] }, schema: isJsonObject,
-      prepare: ({ points, pressures, fill, gradientFill, imageFill, stroke = defaultStroke, fillRule, mask, effects, opacity }) => {
+      prepare: ({ points, pressures, fill, gradientFill, imageFill, stroke = defaultStroke, fillRule, mask, effects, opacity,
+        brushKind, brushOpacity, nibAngleDeg }) => {
         check(fill === undefined && gradientFill === undefined && imageFill === undefined, 'INVALID_DEFINITION', 'A pen supports stroke paint');
-        check(Array.isArray(points) && points.length >= 2 && points.length <= MAX_PEN_POINTS,
-          'INVALID_DEFINITION', 'A pen needs 2–128 points');
+        check(Array.isArray(points) && points.length >= 2 && points.length <= MAX_PEN_DRAFT_POINTS,
+          'INVALID_DEFINITION', 'A pen needs 2–512 points');
+        check(brushKind === undefined || isPenBrushKind(brushKind), 'INVALID_DEFINITION', 'Invalid pen brush kind');
+        check(brushOpacity === undefined || (typeof brushOpacity === 'number' && Number.isFinite(brushOpacity) && brushOpacity >= 0.05 && brushOpacity <= 1),
+          'INVALID_DEFINITION', 'Invalid pen brush opacity');
+        check(nibAngleDeg === undefined || (typeof nibAngleDeg === 'number' && Number.isFinite(nibAngleDeg)),
+          'INVALID_DEFINITION', 'Invalid pen nib angle');
         const samples = points.map((value: unknown) => point(value, 'pen point'));
-        let draw: ShapeDraw;
-        if (pressures === undefined) {
-          const path = penStroke(samples);
-          check(path, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
-          draw = normalizeShape({ contours: [path], stroke, fillRule, mask, effects });
-        } else {
+        const hasBrush = brushKind !== undefined || brushOpacity !== undefined || nibAngleDeg !== undefined;
+        let draws: ShapeDraw[];
+        if (!hasBrush && pressures === undefined) {
+          const contours = penStrokeContours(samples, false);
+          check(contours, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
+          draws = [normalizeShape({ contours, stroke, fillRule, mask, effects })];
+        } else if (!hasBrush) {
           check(Array.isArray(pressures) && pressures.every((value): value is number => typeof value === 'number') && isObject(stroke),
             'INVALID_DEFINITION', 'A pressure pen needs a force sample per point and a width and color');
           const paint = shapeStroke(stroke);
@@ -865,9 +873,41 @@ export function builtInDefinitions(): Map<string, Definition> {
             'INVALID_DEFINITION', 'A pressure pen uses the pressure outline for its stroke geometry');
           const shape = penPressureShape(samples, pressures, paint.width, paint.color);
           check(shape, 'INVALID_DEFINITION', 'Invalid pressure stroke geometry');
-          draw = normalizeShape({ ...shape, mask, effects });
+          draws = [normalizeShape({ ...shape, mask, effects })];
+        } else {
+          check(isObject(stroke), 'INVALID_DEFINITION', 'A brush pen needs stroke paint');
+          const paint = shapeStroke(stroke);
+          const validPressures = pressures === undefined ? undefined
+            : (check(Array.isArray(pressures) && pressures.every((v): v is number => typeof v === 'number'),
+              'INVALID_DEFINITION', 'Invalid pressure stroke geometry'), pressures);
+          const normalizedFillRule = fillRule === undefined || fillRule === 'nonzero' || fillRule === 'evenodd' ? fillRule : undefined;
+          const normalizedMask = mask === undefined ? undefined : shapeMask(mask, true);
+          const normalizedEffects = effects === undefined ? undefined : normalizePaintEffects(effects);
+          const rawDraws = buildPenBrushDraws({
+            samples, pressures: validPressures, stroke: paint, brushKind: brushKind ?? 'pen',
+            brushOpacity, nibAngleDeg, fillRule: normalizedFillRule, mask: normalizedMask, effects: normalizedEffects,
+          });
+          check(rawDraws && rawDraws.length > 0, 'INVALID_DEFINITION', 'A pen stroke must cover distinct points');
+          draws = rawDraws.map((item) => normalizeShape({ ...item }));
         }
-        return { bounds: shapeBounds(draw), draw: [draw], ...opacityField(opacity) };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const item of draws) {
+          const [bx, by, bw, bh] = shapeBounds(item);
+          if (bx < minX) minX = bx;
+          if (by < minY) minY = by;
+          if (bx + bw > maxX) maxX = bx + bw;
+          if (by + bh > maxY) maxY = by + bh;
+        }
+        const elementBlend = draws.length > 1
+          ? (brushKind === 'watercolor' ? (isObject(effects) && isBlendMode(effects.blend) ? effects.blend : 'multiply')
+            : isObject(effects) && isBlendMode(effects.blend) ? effects.blend : undefined)
+          : undefined;
+        return {
+          bounds: [minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY)],
+          draw: draws,
+          ...(elementBlend ? { blend: elementBlend } : {}),
+          ...opacityField(opacity),
+        };
       },
     })],
     ['arrow', shapeDefinition('arrow', { from: [0, 0], to: [80, 0] }, { fill: defaultFill }, (props) => [arrowContour(props)])],

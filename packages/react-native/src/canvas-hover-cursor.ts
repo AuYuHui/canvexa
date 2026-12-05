@@ -169,6 +169,7 @@ export function cursorForDragMode(
   if (!mode) return null;
   switch (mode.kind) {
     case 'pan':
+    case 'ruler':
       return { cursor: 'grabbing', worldPoint: world, targetKind: 'none' };
     case 'drag':
       return { cursor: 'move', worldPoint: world, targetKind: 'element' };
@@ -189,6 +190,7 @@ export function cursorForDragMode(
     case 'connector-control':
       return { cursor: 'move', worldPoint: world, targetKind: 'connector-bend' };
     case 'eraser':
+    case 'pixel-eraser':
       return { cursor: 'eraser', worldPoint: world, targetKind: 'none' };
     case 'pen':
     case 'marquee':

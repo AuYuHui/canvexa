@@ -717,6 +717,55 @@ export function ColorWheelIcon({ size = 20 }: IconProps) {
   );
 }
 
+export function TableIcon({ size = 20, color = '#0F172A' }: IconProps) {
+  const w = size * 0.78;
+  const h = size * 0.66;
+  return (
+    <View style={[styles.box, { width: size, height: size }]}>
+      <View
+        style={{
+          width: w,
+          height: h,
+          borderRadius: 3,
+          borderWidth: 1.6,
+          borderColor: color,
+          overflow: 'hidden',
+        }}
+      >
+        <View style={{ width: '100%', height: h * 0.32, backgroundColor: `${color}28`, borderBottomWidth: 1.3, borderBottomColor: color }} />
+        <View style={{ position: 'absolute', left: w * 0.34, top: 0, bottom: 0, width: 1.2, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: w * 0.66, top: 0, bottom: 0, width: 1.2, backgroundColor: color }} />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: h * 0.65, height: 1.2, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+export function RulerIcon({ size = 18, color = '#0F172A' }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size }]}>
+      <View
+        style={{
+          width: size * 0.86,
+          height: size * 0.38,
+          borderRadius: 2.5,
+          borderWidth: 1.5,
+          borderColor: color,
+          transform: [{ rotate: '-35deg' }],
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-evenly',
+          paddingTop: 1,
+        }}
+      >
+        <View style={{ width: 1.2, height: size * 0.14, backgroundColor: color }} />
+        <View style={{ width: 1.2, height: size * 0.1, backgroundColor: color }} />
+        <View style={{ width: 1.2, height: size * 0.14, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   box: {
     alignItems: 'center',

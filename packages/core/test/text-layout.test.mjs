@@ -41,7 +41,7 @@ test('paragraph layout is explicit and invalid style changes are atomic', () => 
   expect(engine.scene.elements.text.draw[0].paragraph).toEqual({ width: 120, height: 64 });
   const document = engine.document;
   const scene = engine.scene;
-  for (const paragraph of [{ maxLines: 0 }, { fontWeight: 950 }, { lineHeight: 0 }, { align: 'justify' }, { fontFamilies: ['  '] }]) {
+  for (const paragraph of [{ maxLines: 0 }, { fontWeight: 950 }, { lineHeight: 0 }, { align: 'middle' }, { fontFamilies: ['  '] }]) {
     expect(() => engine.transaction('Invalid style', (tx) => tx.setProps('text', { ...props, paragraph }))).toThrow('Invalid paragraph');
     expect(engine.document).toBe(document);
     expect(engine.scene).toBe(scene);

@@ -1,25 +1,24 @@
 import {
-  appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, solveSmartSnap,
-  type CameraConstraints, type CameraPose, type ConnectorControlCommand, type ConnectorControlPreview,
-  type ImageCropCommand, type ImageCropPreview, type Matrix2D, type PenDraft, type Point, type Rect,
-  type ShapeContour, type SnapGuideSegment, type SnapOptions,
+  appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, MAX_PEN_DRAFT_POINTS, solveSmartSnap,
+  type Point,
 } from '@canvexa/core';
 import * as RNGH from 'react-native-gesture-handler';
-import { useSharedValue, type SharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
-  constrainAxisDelta,
-  type CanvasContextMenuEvent, type CanvasGestureModifiers,
+  constrainAxisDelta, type CanvasViewGesturesInput,
 } from './canvas-gesture-helpers.js';
 import {
   cursorForDragMode, isCustomSkiaCursor, resolveCanvasHoverFeedback, resolveStoredHoverFeedback,
-  type CanvasCursorKind, type CanvasHoverFeedback,
+  type CanvasCursorKind,
 } from './canvas-hover-cursor.js';
+import {
+  hitStraightedgeRuler, snapPointToStraightedge, type CanvasRulerState,
+} from './canvas-straightedge.js';
 import {
   buildSceneSnap, collectMarqueeHits, sampleCanvasConnectorControl, sampleCanvasImageCrop,
   stepConnectPreview, stepReconnectPreview, tryBeginConnect, tryBeginConnectorControl,
   tryBeginImageCrop, tryBeginReconnect,
-  type CanvasDragMode, type ConnectionPreviewUpdate, type LastTapState,
 } from './canvas-view-edit-tools.js';
 import {
   useCanvasSecondaryGestures, type TwistState,
@@ -28,28 +27,21 @@ import {
   appendLassoPoint, collectLassoHits, hitParametricHandle, LONG_PRESS_MARQUEE_MS,
   PEN_HOLD_MAX_DRIFT_DP, PEN_HOLD_SNAP_MS, resolveGroupSelectionTarget, rotationDegreesFromGesture,
   stepCornerRadiusDrag, stepTextBoxScale, tryBeginCornerRadiusDrag, tryBeginTextBoxScale,
-  type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasMarqueeMode,
-  type CanvasParametricHandleDescriptor, type CanvasTransformPreview,
 } from './canvas-view-special-handles.js';
 import {
   collectPathEditVertices, hitPathEditTangent, hitPathEditVertex, movePathEditTangent,
-  movePathEditVertex, worldToNodeLocal, type PathVertexAddress,
+  movePathEditVertex, worldToNodeLocal,
 } from './sdk-path-edit.js';
-import { resolvePenPressure, type CanvasPenStyle } from './canvas-view-tools.js';
-import type { CanvasGraphiteFrame } from './graphite-canvas.js';
+import { resolvePenPressure } from './canvas-view-tools.js';
 import { canvasNodeTransformGuard } from './scene-delta.js';
-import { dragOffset, finishDrag, startDrag, updateDrag, type DragQueue } from './sdk-drag.js';
-import {
-  resolveCanvasGroupScope, type CanvasGroupPath,
-} from './sdk-group-editing.js';
-import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
-import {
-  hitSdkScene, type CanvasElementHandleMode, type CanvasSelectionStyle, type SdkScene,
-} from './sdk-scene.js';
+import { dragOffset, finishDrag, startDrag, updateDrag } from './sdk-drag.js';
+import { resolveCanvasGroupScope } from './sdk-group-editing.js';
+import { hitSdkScene } from './sdk-scene.js';
 import {
   beginSelectionTransform, previewAffine, resolveSelectionTransform, selectionRect,
-  type SelectionAffine, type SnapGuides,
 } from './sdk-selection-transform.js';
+
+export type { CanvasViewGesturesInput };
 
 function readRngExport<K extends keyof typeof RNGH>(key: K): (typeof RNGH)[K] | undefined {
   try {
@@ -59,109 +51,16 @@ function readRngExport<K extends keyof typeof RNGH>(key: K): (typeof RNGH)[K] | 
   }
 }
 
+const TOUCH_POINTER_TYPE = readRngExport('PointerType')?.TOUCH ?? 0;
 const STYLUS_POINTER_TYPE = readRngExport('PointerType')?.STYLUS ?? 1;
-
-export interface CanvasViewGesturesInput {
-  readonly enableSnap: boolean;
-  readonly scene: SharedValue<SdkScene | null>;
-  readonly frame: Pick<SharedValue<CanvasGraphiteFrame>, 'get'>;
-  readonly viewport: SharedValue<Point>;
-  readonly camera: SharedValue<CameraPose>;
-  readonly cameraConstraintsRef: SharedValue<Partial<CameraConstraints> | undefined>;
-  readonly snapOptionsRef: SharedValue<SnapOptions | undefined>;
-  readonly gestureModifiersRef: SharedValue<CanvasGestureModifiers>;
-  readonly selectedIds: SharedValue<readonly string[]>;
-  readonly activeTool: SharedValue<string>;
-  readonly editingActive: SharedValue<boolean>;
-  readonly gridSpacingRef: SharedValue<number | undefined>;
-  readonly multiSelectRef: SharedValue<boolean>;
-  readonly inertiaRef: SharedValue<boolean>;
-  readonly reducedMotionRef: SharedValue<boolean>;
-  readonly penStyleRef: SharedValue<CanvasPenStyle>;
-  readonly penIdsRef: SharedValue<Readonly<Record<string, true>>>;
-  readonly cropElementIdRef: SharedValue<string | null>;
-  readonly enableConnectorControlsRef: SharedValue<boolean>;
-  readonly selectionStyleRef: SharedValue<CanvasSelectionStyle>;
-  readonly showRotationHandleRef: SharedValue<boolean>;
-  readonly constrainProportionsRef: SharedValue<boolean>;
-  readonly marqueeModeRef: SharedValue<CanvasMarqueeMode>;
-  readonly elementHandleModesRef: SharedValue<Readonly<Record<string, CanvasElementHandleMode>>>;
-  readonly cornerRadiusInfoRef: SharedValue<CanvasCornerRadiusInfo | null>;
-  readonly cornerRadiusPreview: SharedValue<number | null>;
-  readonly parametricHandlesRef: SharedValue<readonly CanvasParametricHandleDescriptor[]>;
-  readonly selectedPathVertex: SharedValue<PathVertexAddress | null>;
-  readonly pathEditPreview: SharedValue<readonly ShapeContour[] | null>;
-  readonly lassoPoints: SharedValue<readonly Point[] | undefined>;
-  readonly hoverFeedback: SharedValue<CanvasHoverFeedback | undefined>;
-  readonly renderCustomHoverCursorRef: SharedValue<boolean>;
-  readonly groupPath: SharedValue<CanvasGroupPath | null>;
-  readonly activePointerScreen: SharedValue<Point | null>;
-  readonly dragAutoPanOffset: SharedValue<Point>;
-  readonly lastDragTranslation: SharedValue<Point>;
-  readonly dragQueue: SharedValue<DragQueue>;
-  readonly dragMode: SharedValue<CanvasDragMode | null>;
-  readonly marquee: SharedValue<Rect | undefined>;
-  readonly penDraft: SharedValue<PenDraft | null>;
-  readonly erasedIds: SharedValue<readonly string[]>;
-  readonly cropPreview: SharedValue<ImageCropPreview | undefined>;
-  readonly connectorControlPreview: SharedValue<ConnectorControlPreview | undefined>;
-  readonly cameraMotion: SharedValue<import('./canvas-view-tools.js').CanvasCameraMotion | null>;
-  readonly affine: SharedValue<SelectionAffine | undefined>;
-  readonly snapGuides: SharedValue<SnapGuides | undefined>;
-  readonly snapGuideSegments: SharedValue<readonly SnapGuideSegment[] | undefined>;
-  readonly connecting: SharedValue<ConnectPreview | undefined>;
-  readonly reconnect: SharedValue<ReconnectPreview | null>;
-  readonly pinch: SharedValue<{ readonly focus: Point; readonly scale: number } | null>;
-  readonly lastTap: SharedValue<LastTapState | null>;
-  readonly revision: SharedValue<number>;
-  readonly stopCameraMotion: () => void;
-  readonly syncCameraToRuntime: (pose: CameraPose) => void;
-  readonly notifyInteractionFromUi: (active: boolean) => void;
-  readonly requestCameraNavWhileEditing: (kind: 'pan' | 'pinch') => void;
-  readonly applySelectionFromUi: (ids: readonly string[]) => void;
-  readonly toggleSelectionFromUi: (id: string) => void;
-  readonly commitPenFromUi: (draft: PenDraft, style: CanvasPenStyle, held: boolean) => void;
-  readonly commitEraseFromUi: (ids: readonly string[]) => void;
-  readonly beginEditFromUi: (elementId: string) => void;
-  readonly commitEditFromUi: () => void;
-  readonly commitTransformFromUi: (ids: readonly string[], matrix: Matrix2D, pivot: Point) => void;
-  readonly commitConnectFromUi: (
-    source: ConnectPreview['source']['endpoint'],
-    target: ConnectPreview['source']['endpoint'],
-  ) => void;
-  readonly commitCropFromUi: (command: ImageCropCommand) => void;
-  readonly commitConnectorControlFromUi: (command: ConnectorControlCommand) => void;
-  readonly commitReconnectFromUi: (
-    connectorId: string,
-    side: ReconnectPreview['side'],
-    endpoint: ReconnectPreview['candidate'],
-  ) => void;
-  readonly syncConnectionPreview: (next: ConnectionPreviewUpdate) => void;
-  readonly notifyConnectorDoubleTapFromUi: (connectorId: string) => void;
-  readonly notifyElementDoubleTapFromUi: (elementId: string) => void;
-  readonly notifyPortTapFromUi: (source: CanvasConnectBlankSource) => void;
-  readonly notifyContextMenuFromUi: (event: CanvasContextMenuEvent) => void;
-  readonly notifyOptionDragDuplicateFromUi: (ids: readonly string[], deltaWorld: Point) => void;
-  readonly notifyTransformPreviewFromUi: (preview: CanvasTransformPreview | null) => void;
-  readonly notifyCornerRadiusChangeFromUi: (elementId: string, nextRadius: number) => void;
-  readonly notifyParametricHandlePreviewFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
-  readonly notifyParametricHandleCommitFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
-  readonly notifyPathEditExitFromUi: () => void;
-  readonly notifyPathVertexChangeFromUi: (elementId: string, contours: readonly ShapeContour[], commit: boolean) => void;
-  readonly notifyTextBoxScaleCommitFromUi: (elementId: string, scale: number) => void;
-  readonly notifyConnectToBlankFromUi: (
-    source: CanvasConnectBlankSource,
-    worldPoint: Point,
-    screenPoint: Point,
-  ) => void;
-  readonly notifyCursorChangeFromUi: (cursor: CanvasCursorKind) => void;
-}
 
 export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
   const {
     enableSnap, scene, frame, viewport, camera, cameraConstraintsRef, snapOptionsRef,
     gestureModifiersRef, selectedIds, activeTool, editingActive,
     gridSpacingRef, multiSelectRef, inertiaRef, reducedMotionRef, penStyleRef, penIdsRef,
+    stylusOnlyDrawRef, eraserModeRef, eraserRadiusRef, rulerStateRef, rulerLiveState,
+    pixelEraserPath, pixelEraserCursor,
     cropElementIdRef, enableConnectorControlsRef, selectionStyleRef, showRotationHandleRef,
     constrainProportionsRef, marqueeModeRef, elementHandleModesRef, cornerRadiusInfoRef,
     cornerRadiusPreview, parametricHandlesRef, selectedPathVertex, pathEditPreview,
@@ -171,7 +70,8 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     cropPreview, connectorControlPreview, cameraMotion, affine, snapGuides, snapGuideSegments,
     connecting, reconnect, pinch, lastTap, revision, stopCameraMotion, syncCameraToRuntime,
     notifyInteractionFromUi, requestCameraNavWhileEditing, applySelectionFromUi,
-    toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, beginEditFromUi, commitEditFromUi,
+    toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, commitPixelEraseFromUi,
+    notifyRulerChangeFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
@@ -278,17 +178,49 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         (startScreenY - pose.y) / pose.zoom,
       ];
       const tool = activeTool.get();
+      const activeRuler = rulerLiveState.get() ?? rulerStateRef.get();
+
+      // Dragging directly on the interior of the visible Straightedge Ruler translates it.
+      if (activeRuler?.visible && hitStraightedgeRuler(activeRuler, [startScreenX, startScreenY], true)) {
+        const nextRuler: CanvasRulerState = {
+          visible: true,
+          center: [activeRuler.center[0] + (x - startScreenX), activeRuler.center[1] + (y - startScreenY)],
+          angleDeg: activeRuler.angleDeg,
+        };
+        rulerLiveState.set(nextRuler);
+        dragMode.set({ kind: 'ruler', startCenter: activeRuler.center, angleDeg: activeRuler.angleDeg });
+        scheduleOnRN(notifyInteractionFromUi, true);
+        scheduleOnRN(notifyRulerChangeFromUi, nextRuler);
+        revision.set(revision.get() + 1);
+        return;
+      }
+
+      // Stylus-only drawing mode: finger touch pans the canvas while stylus/mouse draws, erases, or lassos.
+      if ((tool === 'pen' || tool === 'eraser' || tool === 'lasso')
+        && stylusOnlyDrawRef.get() && pointerType === TOUCH_POINTER_TYPE) {
+        dragMode.set({ kind: 'pan' });
+        scheduleOnRN(notifyInteractionFromUi, true);
+        return;
+      }
 
       if (tool === 'pen') {
         const style = penStyleRef.get();
         const pressure = resolvePenPressure(
           pointerType === STYLUS_POINTER_TYPE, stylusData?.pressure, velocityX, velocityY, style.pressure,
         );
-        const initial = beginPenDraft(startWorld, 2 / pose.zoom, pressure);
+        const snapStart = snapPointToStraightedge(activeRuler, [startScreenX, startScreenY]);
+        const snapCurr = snapPointToStraightedge(activeRuler, [x, y], undefined, snapStart.edge);
+        const penStartWorld: Point = snapStart.snapped
+          ? [(snapStart.point[0] - pose.x) / pose.zoom, (snapStart.point[1] - pose.y) / pose.zoom]
+          : startWorld;
+        const penCurrWorld: Point = snapCurr.snapped
+          ? [(snapCurr.point[0] - pose.x) / pose.zoom, (snapCurr.point[1] - pose.y) / pose.zoom]
+          : world;
+        const initial = beginPenDraft(penStartWorld, 2 / pose.zoom, pressure, MAX_PEN_DRAFT_POINTS);
         if (!initial) return;
-        penDraft.set(appendPenSample(initial, world, false, pressure));
+        penDraft.set(appendPenSample(initial, penCurrWorld, false, pressure));
         penHoldState.set({ anchor: [x, y], since: Date.now() });
-        dragMode.set({ kind: 'pen' });
+        dragMode.set({ kind: 'pen', ...(snapStart.edge ? { rulerEdge: snapStart.edge } : {}) });
         scheduleOnRN(notifyInteractionFromUi, true);
         revision.set(revision.get() + 1);
         return;
@@ -301,6 +233,13 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
 
       if (tool === 'pan') { dragMode.set({ kind: 'pan' }); return; }
       if (tool === 'eraser') {
+        if (eraserModeRef.get() === 'pixel') {
+          pixelEraserPath.set([startWorld, world]);
+          pixelEraserCursor.set({ center: world, radius: eraserRadiusRef.get() / pose.zoom });
+          dragMode.set({ kind: 'pixel-eraser' });
+          revision.set(revision.get() + 1);
+          return;
+        }
         const hit = hitSdkScene(content, world);
         const penIds = penIdsRef.get();
         erasedIds.set(hit && penIds[hit.id] ? [hit.id] : []);
@@ -583,6 +522,17 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         scheduleOnRN(syncCameraToRuntime, next);
         return;
       }
+      if (mode.kind === 'ruler') {
+        const nextRuler: CanvasRulerState = {
+          visible: true,
+          center: [mode.startCenter[0] + translationX, mode.startCenter[1] + translationY],
+          angleDeg: mode.angleDeg,
+        };
+        rulerLiveState.set(nextRuler);
+        scheduleOnRN(notifyRulerChangeFromUi, nextRuler);
+        revision.set(revision.get() + 1);
+        return;
+      }
       const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
       if (mode.kind === 'pen') {
         const hold = penHoldState.get();
@@ -594,12 +544,26 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
           const pressure = resolvePenPressure(
             pointerType === STYLUS_POINTER_TYPE, stylusData?.pressure, velocityX, velocityY, penStyleRef.get().pressure,
           );
-          const next = appendPenSample(current, world, false, pressure);
+          const activeRuler = rulerLiveState.get() ?? rulerStateRef.get();
+          const snapped = snapPointToStraightedge(activeRuler, [x, y], undefined, mode.rulerEdge);
+          const penWorld: Point = snapped.snapped
+            ? [(snapped.point[0] - pose.x) / pose.zoom, (snapped.point[1] - pose.y) / pose.zoom]
+            : world;
+          const next = appendPenSample(current, penWorld, false, pressure);
           if (next !== current) {
             penDraft.set(next);
             revision.set(revision.get() + 1);
           }
         }
+      } else if (mode.kind === 'pixel-eraser') {
+        const radiusWorld = eraserRadiusRef.get() / pose.zoom;
+        const prev = pixelEraserPath.get();
+        const last = prev.length > 0 ? prev[prev.length - 1] : null;
+        if (!last || Math.hypot(world[0] - last[0], world[1] - last[1]) >= Math.max(1, radiusWorld * 0.25)) {
+          pixelEraserPath.set([...prev, world]);
+        }
+        pixelEraserCursor.set({ center: world, radius: radiusWorld });
+        revision.set(revision.get() + 1);
       } else if (mode.kind === 'eraser') {
         const { content, ready } = frame.get();
         if (ready !== false) {
@@ -778,6 +742,10 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
           const motion = beginCameraInertia(camera.get(), [velocityX, velocityY]);
           if (motion) cameraMotion.set({ kind: 'inertia', startedAt: -1, ...motion });
         }
+      } else if (mode.kind === 'ruler') {
+        const live = rulerLiveState.get();
+        rulerLiveState.set(null);
+        if (success && live) scheduleOnRN(notifyRulerChangeFromUi, live);
       } else if (mode.kind === 'pen') {
         const current = penDraft.get();
         const hold = penHoldState.get();
@@ -785,7 +753,11 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         penHoldState.set(null);
         if (success && current) {
           const pose = camera.get();
-          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const activeRuler = rulerLiveState.get() ?? rulerStateRef.get();
+          const snapped = snapPointToStraightedge(activeRuler, [x, y], undefined, mode.rulerEdge);
+          const world: Point = snapped.snapped
+            ? [(snapped.point[0] - pose.x) / pose.zoom, (snapped.point[1] - pose.y) / pose.zoom]
+            : [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
           const style = penStyleRef.get();
           const pressure = resolvePenPressure(
             pointerType === STYLUS_POINTER_TYPE, stylusData?.pressure, velocityX, velocityY, style.pressure,
@@ -795,6 +767,16 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
             && Date.now() - hold.since >= PEN_HOLD_SNAP_MS;
           const finalDraft = appendPenSample(current, world, true, pressure);
           scheduleOnRN(commitPenFromUi, finalDraft, style, held);
+        }
+      } else if (mode.kind === 'pixel-eraser') {
+        const pts = pixelEraserPath.get();
+        pixelEraserPath.set([]);
+        pixelEraserCursor.set(undefined);
+        if (success) {
+          const pose = camera.get();
+          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const finalPath = pts.length > 0 ? [...pts, world] : [world];
+          scheduleOnRN(commitPixelEraseFromUi, finalPath, eraserRadiusRef.get() / pose.zoom);
         }
       } else if (mode.kind === 'eraser') {
         const ids = erasedIds.get();
@@ -937,6 +919,8 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       emitCursor('default');
       scheduleOnRN(notifyInteractionFromUi, false);
       if (mode.kind === 'pen') penDraft.set(null);
+      else if (mode.kind === 'ruler') rulerLiveState.set(null);
+      else if (mode.kind === 'pixel-eraser') { pixelEraserPath.set([]); pixelEraserCursor.set(undefined); }
       else if (mode.kind === 'eraser') erasedIds.set([]);
       else if (mode.kind === 'lasso') lassoPoints.set(undefined);
       else if (mode.kind === 'corner-radius') cornerRadiusPreview.set(null);
@@ -970,11 +954,13 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
 
   const { zoom, rotate, longPress, tap, hover } = useCanvasSecondaryGestures({
     frame, viewport, camera, cameraConstraintsRef, selectedIds, activeTool, editingActive,
-    multiSelectRef, penIdsRef, gestureModifiersRef, groupPath, dragMode, selectedPathVertex,
+    multiSelectRef, penIdsRef, eraserModeRef, eraserRadiusRef, rulerStateRef, rulerLiveState,
+    gestureModifiersRef, groupPath, dragMode, selectedPathVertex,
     hoverFeedback, affine,
     pinch, twistState, lastTap, longPressMenuAt, revision, emitCursor, applyHoverAt,
     stopCameraMotion, syncCameraToRuntime, notifyInteractionFromUi, requestCameraNavWhileEditing,
-    applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, beginEditFromUi,
+    applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, commitPixelEraseFromUi,
+    notifyRulerChangeFromUi, beginEditFromUi,
     commitEditFromUi, commitTransformFromUi, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
     notifyTransformPreviewFromUi, notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,

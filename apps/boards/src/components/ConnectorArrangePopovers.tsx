@@ -1,10 +1,59 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { BuiltinConnectorRoute, ConnectorMarker, SelectionArrangement } from '@canvexa/core';
+import type { BuiltinConnectorRoute, ConnectorMarker, JsonObject, SelectionArrangement } from '@canvexa/core';
+import type { BoardStrokeStyle } from '../elements';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { CheckIcon, ColorWheelIcon } from './ui/icons';
 import { TEXT_COLOR_SWATCHES, type BoardsTheme } from './ui/theme';
 
 export type BoardConnectorMarker = ConnectorMarker;
+
+export function resolveConnectorMarker(
+  explicit: unknown,
+  legacyArrowheads: unknown,
+  side: 'start' | 'end',
+): BoardConnectorMarker {
+  if (
+    explicit === 'none' || explicit === 'arrow' || explicit === 'open-arrow'
+    || explicit === 'barbed-arrow' || explicit === 'dot' || explicit === 'open-dot' || explicit === 'bar'
+  ) {
+    return explicit;
+  }
+  if (legacyArrowheads === 'both') return 'arrow';
+  if (side === 'start' && legacyArrowheads === 'source') return 'arrow';
+  if (side === 'end' && legacyArrowheads === 'target') return 'arrow';
+  return 'none';
+}
+
+export function resolveShapeStrokeStyle(props: JsonObject): BoardStrokeStyle {
+  if (
+    props.strokeStyle === 'none' || props.strokeStyle === 'solid'
+    || props.strokeStyle === 'dotted' || props.strokeStyle === 'dashed'
+  ) {
+    return props.strokeStyle;
+  }
+  if (typeof props.strokeWidth === 'number' && props.strokeWidth <= 0) return 'none';
+  if (Array.isArray(props.strokeDash) && props.strokeDash.length > 0) {
+    return (typeof props.strokeDash[0] === 'number' ? props.strokeDash[0] : 8) <= 3 ? 'dotted' : 'dashed';
+  }
+  return 'solid';
+}
+
+export function resolveConnectorDashMode(styleObj: JsonObject): 'solid' | 'dotted' | 'dashed' {
+  if (!Array.isArray(styleObj.dash) || styleObj.dash.length === 0) return 'solid';
+  return (typeof styleObj.dash[0] === 'number' ? styleObj.dash[0] : 8) <= 3 ? 'dotted' : 'dashed';
+}
+
+export function markerSymbol(marker: BoardConnectorMarker): string {
+  switch (marker) {
+    case 'arrow': return '▶';
+    case 'open-arrow': return '›';
+    case 'barbed-arrow': return '➤';
+    case 'dot': return '●';
+    case 'open-dot': return '○';
+    case 'bar': return '|';
+    default: return '—';
+  }
+}
 
 const CONNECTOR_DASH_STYLES: readonly {
   readonly id: 'solid' | 'dotted' | 'dashed';

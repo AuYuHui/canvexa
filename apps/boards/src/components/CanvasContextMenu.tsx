@@ -28,6 +28,10 @@ export type CanvasContextMenuActionId =
   | 'send-to-back'
   | 'make-editable'
   | 'break-apart'
+  | 'table-edit-cells'
+  | 'table-distribute-rows'
+  | 'table-distribute-cols'
+  | 'table-fit-content'
   | 'group'
   | 'ungroup'
   | 'add-connection'
@@ -45,6 +49,7 @@ export interface CanvasContextMenuProps {
   readonly isAttachment: boolean;
   readonly canMakeEditable?: boolean;
   readonly canBreakApart?: boolean;
+  readonly isTable?: boolean;
   readonly canCopyStyle: boolean;
   readonly hasCopiedStyle: boolean;
   readonly onAction: (action: CanvasContextMenuActionId, request: BoardContextMenuRequest) => void;
@@ -71,6 +76,7 @@ export function CanvasContextMenu({
   isAttachment,
   canMakeEditable = false,
   canBreakApart = false,
+  isTable = false,
   canCopyStyle,
   hasCopiedStyle,
   onAction,
@@ -103,6 +109,14 @@ export function CanvasContextMenu({
     }
     if (canBreakApart && selectedCount === 1) {
       items.push({ id: 'break-apart', label: 'Break Apart' });
+    }
+    if (isTable && selectedCount === 1) {
+      items.push(
+        { id: 'table-edit-cells', label: 'Edit Cells' },
+        { id: 'table-distribute-rows', label: 'Distribute Rows Evenly' },
+        { id: 'table-distribute-cols', label: 'Distribute Cols Evenly' },
+        { id: 'table-fit-content', label: 'Fit to Content' },
+      );
     }
     items.push(
       { id: 'cut', label: 'Cut', separatorBefore: isAttachment && selectedCount === 1 },

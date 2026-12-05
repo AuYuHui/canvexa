@@ -30,6 +30,9 @@ export interface BatchStylePatch {
   readonly strikethrough?: boolean;
   readonly align?: BoardTextAlign;
   readonly vAlign?: BoardTextVerticalAlign;
+  readonly indentLevel?: number;
+  readonly indentDelta?: number;
+  readonly autoFitText?: boolean;
   readonly strokeColor?: string;
   readonly strokeWidth?: number;
   readonly strokeStyle?: BoardStrokeStyle;
@@ -56,6 +59,8 @@ export interface SharedSelectionStyle {
   readonly commonStrikethrough?: boolean;
   readonly commonAlign?: BoardTextAlign;
   readonly commonVAlign?: BoardTextVerticalAlign;
+  readonly commonIndentLevel?: number;
+  readonly commonAutoFitText?: boolean;
   readonly commonShadow?: boolean;
 }
 
@@ -114,6 +119,12 @@ function applyCommonTypography(props: JsonObject, patch: BatchStylePatch): Recor
   if (patch.vAlign !== undefined && isBoardTextVerticalAlign(patch.vAlign)) {
     next.vAlign = patch.vAlign;
   }
+  if (typeof patch.indentLevel === 'number' && Number.isFinite(patch.indentLevel)) {
+    next.indentLevel = Math.max(0, Math.min(4, Math.round(patch.indentLevel)));
+  } else if (typeof patch.indentDelta === 'number' && Number.isFinite(patch.indentDelta) && patch.indentDelta !== 0) {
+    const baseIndent = typeof props.indentLevel === 'number' && Number.isFinite(props.indentLevel) ? props.indentLevel : 0;
+    next.indentLevel = Math.max(0, Math.min(4, Math.round(baseIndent + patch.indentDelta)));
+  }
   if (patch.opacity !== undefined && isValidOpacity(patch.opacity)) {
     next.opacity = patch.opacity;
   }
@@ -161,6 +172,9 @@ export function applyBatchStylePatch(record: ElementRecord, patch: BatchStylePat
     if (typeof patch.shadow === 'boolean') {
       updates.shadow = patch.shadow;
     }
+    if (typeof patch.autoFitText === 'boolean') {
+      updates.autoFitText = patch.autoFitText;
+    }
     if (Object.keys(updates).length === 0) return null;
     return { ...current, ...updates } as JsonObject;
   }
@@ -194,6 +208,9 @@ export function applyBatchStylePatch(record: ElementRecord, patch: BatchStylePat
     }
     if (typeof patch.shadow === 'boolean') {
       updates.shadow = patch.shadow;
+    }
+    if (typeof patch.autoFitText === 'boolean') {
+      updates.autoFitText = patch.autoFitText;
     }
     if (Object.keys(updates).length === 0) return null;
     const merged: Record<string, unknown> = { ...current, ...updates };
@@ -299,6 +316,8 @@ export function getSharedSelectionStyle(records: readonly ElementRecord[]): Shar
   const strikethroughs: boolean[] = [];
   const aligns: BoardTextAlign[] = [];
   const vAligns: BoardTextVerticalAlign[] = [];
+  const indentLevels: number[] = [];
+  const autoFitTexts: boolean[] = [];
   const shadows: boolean[] = [];
 
   let hasFill = false;
@@ -327,6 +346,8 @@ export function getSharedSelectionStyle(records: readonly ElementRecord[]): Shar
       strikethroughs.push(Boolean(props.strikethrough));
       if (isBoardTextAlign(props.align)) aligns.push(props.align);
       vAligns.push(isBoardTextVerticalAlign(props.vAlign) ? props.vAlign : 'top');
+      indentLevels.push(typeof props.indentLevel === 'number' && Number.isFinite(props.indentLevel) ? props.indentLevel : 0);
+      autoFitTexts.push(props.autoFitText !== false);
       shadows.push(props.shadow !== false);
     } else if (record.type === BOARD_ELEMENT_TYPES.shape) {
       shapeCount += 1;
@@ -344,6 +365,7 @@ export function getSharedSelectionStyle(records: readonly ElementRecord[]): Shar
       strikethroughs.push(Boolean(props.strikethrough));
       if (isBoardTextAlign(props.align)) aligns.push(props.align);
       vAligns.push(isBoardTextVerticalAlign(props.vAlign) ? props.vAlign : 'middle');
+      indentLevels.push(typeof props.indentLevel === 'number' && Number.isFinite(props.indentLevel) ? props.indentLevel : 0);
       shadows.push(Boolean(props.shadow));
     } else if (record.type === BOARD_ELEMENT_TYPES.textbox) {
       hasFill = true;
@@ -357,6 +379,7 @@ export function getSharedSelectionStyle(records: readonly ElementRecord[]): Shar
       strikethroughs.push(Boolean(props.strikethrough));
       if (isBoardTextAlign(props.align)) aligns.push(props.align);
       vAligns.push(isBoardTextVerticalAlign(props.vAlign) ? props.vAlign : 'top');
+      indentLevels.push(typeof props.indentLevel === 'number' && Number.isFinite(props.indentLevel) ? props.indentLevel : 0);
     } else if (record.type === 'pen') {
       penCount += 1;
       hasStroke = true;
@@ -390,6 +413,8 @@ export function getSharedSelectionStyle(records: readonly ElementRecord[]): Shar
     ...(commonValue(strikethroughs) !== undefined ? { commonStrikethrough: commonValue(strikethroughs) } : {}),
     ...(commonValue(aligns) !== undefined ? { commonAlign: commonValue(aligns) } : {}),
     ...(commonValue(vAligns) !== undefined ? { commonVAlign: commonValue(vAligns) } : {}),
+    ...(commonValue(indentLevels) !== undefined ? { commonIndentLevel: commonValue(indentLevels) } : {}),
+    ...(commonValue(autoFitTexts) !== undefined ? { commonAutoFitText: commonValue(autoFitTexts) } : {}),
     ...(commonValue(shadows) !== undefined ? { commonShadow: commonValue(shadows) } : {}),
   };
 }

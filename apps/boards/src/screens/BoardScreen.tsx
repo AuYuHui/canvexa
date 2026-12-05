@@ -10,7 +10,8 @@ import {
   EMPTY_GESTURE_MODIFIERS, useCanvas, useCommand, useHistory, useSelection, useViewport,
   type CanvasConnectBlankSource, type CanvasContextMenuEvent, type CanvasCursorKind,
   type CanvasFlipAxis, type CanvasGestureModifiers, type CanvasReorderOperation,
-  type CanvasRuntimeTool, type CanvasTransformPreview, type UseCanvasImagesOptions,
+  type CanvasRulerState, type CanvasRuntimeTool, type CanvasTransformPreview,
+  type UseCanvasImagesOptions,
 } from '@canvexa/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeModifiersEvent } from '../../modules/canvas-native-bridge';
@@ -39,11 +40,15 @@ import {
 } from '../components/CanvasEdgeScrollbars';
 import { ContextActionBar } from '../components/ContextActionBar';
 import { CreationPill } from '../components/CreationPill';
-import { DrawToolbar, resolveCanvasPenStyle, type DrawState } from '../components/DrawToolbar';
+import {
+  DEFAULT_DRAW_STATE, DrawToolbar, resolveCanvasPenStyle,
+  type DrawState,
+} from '../components/DrawToolbar';
 import { ImageMaskBar } from '../components/ImageMaskBar';
 import {
   PathEditStatusPill, PenPathCanvasOverlay, PenPathToolbar,
 } from '../components/PenPathOverlay';
+import { RulerControlsPill } from '../components/RulerControlsPill';
 import type { QuickConnectRequest } from '../components/QuickConnectPopover';
 import { ScenesNavigator } from '../components/ScenesNavigator';
 import type { CopiedElementStyle, StyleSourceKind } from '../components/StyleClipboard';
@@ -217,7 +222,13 @@ function BoardWorkspace({
   const [exportOpen, setExportOpen] = useState(false);
   const [textDraft, setTextDraft] = useState<TextEditorDraft | null>(null);
   const [previewRecord, setPreviewRecord] = useState<ElementRecord | null>(null);
+  const [tableEditRecord, setTableEditRecord] = useState<ElementRecord | null>(null);
   const [descriptionRecord, setDescriptionRecord] = useState<ElementRecord | null>(null);
+  const [inlineSelection, setInlineSelection] = useState<{
+    readonly elementId: string;
+    readonly start: number;
+    readonly end: number;
+  } | null>(null);
   const [cropElementId, setCropElementId] = useState<string | null>(null);
   const [pathEditElementId, setPathEditElementId] = useState<string | null>(null);
   const [penPathActive, setPenPathActive] = useState(false);
@@ -231,7 +242,12 @@ function BoardWorkspace({
   const [quickConnectReq, setQuickConnectReq] = useState<QuickConnectRequest | null>(null);
   const [contextMenuReq, setContextMenuReq] = useState<BoardContextMenuRequest | null>(null);
   const [gestureModifiers, setGestureModifiers] = useState<CanvasGestureModifiers>(EMPTY_GESTURE_MODIFIERS);
-  const [drawState, setDrawState] = useState<DrawState>({ brush: 'pen', color: '#1E293B', widthIndex: 1 });
+  const [drawState, setDrawState] = useState<DrawState>(DEFAULT_DRAW_STATE);
+  const [rulerState, setRulerState] = useState<CanvasRulerState>({
+    visible: false,
+    center: [360, 320],
+    angleDeg: 0,
+  });
   const [toast, setToast] = useState<{
     readonly message: string;
     readonly allowUndo?: boolean;
@@ -340,6 +356,7 @@ function BoardWorkspace({
     onSetSearchOpen: setSearchOpen,
     onSetTextDraft: setTextDraft,
     onSetPreviewRecord: setPreviewRecord,
+    onSetTableEditRecord: setTableEditRecord,
     onSetDescriptionRecord: setDescriptionRecord,
     onSetCropElementId: setCropElementId,
     onSetPathEditElementId: setPathEditElementId,
@@ -386,6 +403,15 @@ function BoardWorkspace({
     setInsertMediaOpen(true);
   }, [activeTool, setTool]);
 
+  const handleToggleRuler = useCallback(() => {
+    setRulerState((prev) => {
+      if (prev.visible) return { ...prev, visible: false };
+      const cx = Math.max(180, Math.round(viewport.viewport[0] * 0.5));
+      const cy = Math.max(160, Math.round(viewport.viewport[1] * 0.48));
+      return { visible: true, center: [cx, cy], angleDeg: prev.angleDeg };
+    });
+  }, [viewport.viewport]);
+
   const handleModifiersChange = useCallback((mods: NativeModifiersEvent) => {
     setGestureModifiers(mods);
   }, []);
@@ -400,18 +426,23 @@ function BoardWorkspace({
   );
   const canMakePrimaryEditable = Boolean(primaryRecord && !primaryRecord.locked && isBooleanEligibleElement(primaryRecord));
   const canBreakPrimaryApart = Boolean(primaryRecord && !primaryRecord.locked && canBreakApartElement(primaryRecord));
+  const isPrimaryTable = Boolean(primaryRecord && primaryRecord.type === BOARD_ELEMENT_TYPES.table);
+  const hasInlineTextRange = Boolean(
+    inlineSelection && primaryRecord && inlineSelection.elementId === primaryRecord.id
+    && inlineSelection.start < inlineSelection.end,
+  );
 
   const topPadding = Math.max(12, insets.top + 8);
   const bottomPadding = Math.max(14, insets.bottom + 10);
   const portsVisible = showConnectors || activeTool === 'connect';
   const anyModalOpen = Boolean(
-    shapePickerOpen || insertMediaOpen || exportOpen || textDraft || previewRecord
+    shapePickerOpen || insertMediaOpen || exportOpen || textDraft || previewRecord || tableEditRecord
     || descriptionRecord || quickConnectReq || contextMenuReq,
   );
   const contextVisible = !isInteracting && !isActivelyInking && selection.hasSelection
-    && !anySelectedLocked && !editingSnap.active && !quickConnectReq && !contextMenuReq
+    && !anySelectedLocked && (!editingSnap.active || hasInlineTextRange) && !quickConnectReq && !contextMenuReq
     && !activePathEditId && !penPathActive;
-  const shortcutsEnabled = !editingSnap.active && !textDraft && !descriptionRecord
+  const shortcutsEnabled = !editingSnap.active && !textDraft && !descriptionRecord && !tableEditRecord
     && !searchOpen && !shapePickerOpen && !insertMediaOpen && !exportOpen && !previewRecord;
 
   const handleCursorChange = useCallback((cursor: CanvasCursorKind) => {
@@ -473,6 +504,12 @@ function BoardWorkspace({
         enableConnectorControls
         cropElementId={activeCropId}
         penStyle={penStyle}
+        stylusOnlyDraw={drawState.stylusOnlyDraw}
+        eraserMode={drawState.eraserMode}
+        eraserRadius={18}
+        rulerState={isDrawMode && rulerState.visible ? rulerState : null}
+        onRulerChange={setRulerState}
+        onInPlaceSelectionChange={setInlineSelection}
         multiSelectMode={marqueeActive}
         onInteractionChange={setIsInteracting}
         style={StyleSheet.absoluteFill}
@@ -553,6 +590,7 @@ function BoardWorkspace({
               onAddSticky={() => actions.handleAddSticky()}
               onOpenShapes={() => setShapePickerOpen(true)}
               onAddTextBox={() => actions.handleAddTextBox()}
+              onAddTable={actions.handleAddTable}
               onToggleDraw={handleToggleDraw}
               onToggleConnect={handleToggleConnect}
             />
@@ -578,6 +616,16 @@ function BoardWorkspace({
         topOffset={topPadding + 56}
       />
 
+      <RulerControlsPill
+        visible={isDrawMode && rulerState.visible}
+        angleDeg={rulerState.angleDeg}
+        theme={theme}
+        topOffset={topPadding + 54}
+        onAdjustAngle={(delta) => setRulerState((prev) => ({ ...prev, angleDeg: prev.angleDeg + delta }))}
+        onSetAngle={(angleDeg) => setRulerState((prev) => ({ ...prev, angleDeg }))}
+        onHide={() => setRulerState((prev) => ({ ...prev, visible: false }))}
+      />
+
       <CanvasAnchoredOverlay
         bounds={selectionBounds}
         visible={contextVisible}
@@ -591,6 +639,7 @@ function BoardWorkspace({
           engine={engine}
           selectedIds={selection.ids}
           croppingElementId={activeCropId}
+          inlineSelection={inlineSelection}
           copiedStyle={copiedStyle}
           constrainProportions={constrainProportions}
           onCopyStyle={(style) => { setCopiedStyle(style); showToast('Style copied'); }}
@@ -611,6 +660,7 @@ function BoardWorkspace({
           onBreakApart={actions.handleBreakApart}
           onResetShapeHandles={actions.handleResetShapeHandles}
           onBooleanCombine={actions.handleBooleanCombine}
+          onEditTableCells={(record) => setTableEditRecord(record)}
           onSelectIds={select}
           onOpenMedia={(record) => setPreviewRecord(record)}
           onEditText={actions.handleOpenTextEditor}
@@ -671,6 +721,8 @@ function BoardWorkspace({
             state={drawState}
             theme={theme}
             compact={layout.isCompact}
+            rulerVisible={rulerState.visible}
+            onToggleRuler={handleToggleRuler}
             onChange={handleDrawStateChange}
             onDone={() => setTool('select')}
           />
@@ -688,6 +740,7 @@ function BoardWorkspace({
             onAddSticky={() => actions.handleAddSticky()}
             onOpenShapes={() => setShapePickerOpen(true)}
             onAddTextBox={() => actions.handleAddTextBox()}
+            onAddTable={actions.handleAddTable}
             onToggleDraw={handleToggleDraw}
             onToggleConnect={handleToggleConnect}
           />
@@ -792,6 +845,7 @@ function BoardWorkspace({
         contextMenuAttachment={isQuickLookAttachment(primaryRecord)}
         contextMenuCanMakeEditable={canMakePrimaryEditable}
         contextMenuCanBreakApart={canBreakPrimaryApart}
+        contextMenuIsTable={isPrimaryTable}
         contextMenuCanCopyStyle={canCopyPrimaryStyle}
         hasCopiedStyle={copiedStyle !== null}
         shapePickerOpen={shapePickerOpen}
@@ -799,6 +853,7 @@ function BoardWorkspace({
         exportOpen={exportOpen}
         textDraft={textDraft}
         previewRecord={previewRecord}
+        tableEditRecord={tableEditRecord}
         descriptionRecord={descriptionRecord}
         nextPosition={actions.nextInsertionPoint}
         onPickQuickConnect={actions.handlePickQuickConnect}
@@ -822,6 +877,7 @@ function BoardWorkspace({
         onSelectImportedRoots={(roots) => select(roots)}
         onOpenImportedBoard={onOpenBoard}
         onCloseDescription={() => setDescriptionRecord(null)}
+        onCloseTableEditor={() => setTableEditRecord(null)}
         onStatusMessage={(msg) => showToast(msg)}
       />
     </View>

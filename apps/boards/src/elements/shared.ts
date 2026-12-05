@@ -7,9 +7,10 @@ import type {
   TextSpanStyle,
 } from '@canvexa/core';
 
-export type BoardTextAlign = 'left' | 'center' | 'right';
+export type BoardTextAlign = 'left' | 'center' | 'right' | 'justify';
 export type BoardTextVerticalAlign = 'top' | 'middle' | 'bottom';
 export type BoardStrokeStyle = 'none' | 'solid' | 'dotted' | 'dashed';
+export const INDENT_STEP_DP = 16;
 
 export type BoardShapeGradientStop = {
   readonly offset: number;
@@ -38,6 +39,7 @@ export const BOARD_ELEMENT_TYPES = {
   textbox: 'boards.textbox',
   linkCard: 'boards.link-card',
   fileCard: 'boards.file-card',
+  table: 'boards.table',
 } as const;
 
 const ASSET_ID_RE = /^[a-zA-Z0-9_.-]{1,96}$/;
@@ -77,7 +79,7 @@ export function isValidCornerRadius(value: unknown): value is number {
 }
 
 export function isBoardTextAlign(value: unknown): value is BoardTextAlign {
-  return value === 'left' || value === 'center' || value === 'right';
+  return value === 'left' || value === 'center' || value === 'right' || value === 'justify';
 }
 
 export function isBoardTextVerticalAlign(value: unknown): value is BoardTextVerticalAlign {
@@ -104,6 +106,10 @@ export function isValidDashArray(value: unknown): value is readonly number[] {
 
 export function isValidFontWeight(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 900;
+}
+
+export function isValidIndentLevel(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4;
 }
 
 export function isOptionalTextSpans(value: JsonValue | undefined): value is readonly TextSpan[] | undefined {

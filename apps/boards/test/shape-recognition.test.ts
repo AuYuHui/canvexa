@@ -50,12 +50,12 @@ describe('recognizeDrawnShape — geometric stroke recognition', () => {
     });
   });
 
-  test('recognizes hand-drawn circles and ovals as ellipse', () => {
+  test('recognizes hand-drawn circles as circle and ovals as ellipse', () => {
     const circle = sampleEllipse(70, 70, 60, 60, 48, 2.2);
     const circleRes = recognizeDrawnShape(circle, [40, 30]);
     expect(circleRes).toMatchObject({
       kind: 'shape',
-      shapeKind: 'ellipse',
+      shapeKind: 'circle',
     });
     if (circleRes?.kind === 'shape') {
       expect(circleRes.x).toBeGreaterThan(45);

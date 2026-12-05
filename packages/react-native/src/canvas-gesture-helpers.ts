@@ -1,8 +1,28 @@
-import type { Point, Rect } from '@canvexa/core';
-import { tryBeginConnect } from './canvas-view-edit-tools.js';
-import { resolveGroupSelectionTarget, type CanvasConnectBlankSource } from './canvas-view-special-handles.js';
-import type { CanvasGroupScope } from './sdk-group-editing.js';
-import { hitSdkScene, type SdkRenderFrame, type SdkScene } from './sdk-scene.js';
+import type {
+  CameraConstraints, CameraPose, ConnectorControlCommand, ConnectorControlPreview,
+  ImageCropCommand, ImageCropPreview, Matrix2D, PenDraft, Point, Rect, ShapeContour,
+  SnapGuideSegment, SnapOptions,
+} from '@canvexa/core';
+import type { SharedValue } from 'react-native-reanimated';
+import type { CanvasCursorKind, CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import type { CanvasEraserMode, CanvasRulerState } from './canvas-straightedge.js';
+import {
+  tryBeginConnect, type CanvasDragMode, type ConnectionPreviewUpdate, type LastTapState,
+} from './canvas-view-edit-tools.js';
+import {
+  resolveGroupSelectionTarget, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo,
+  type CanvasMarqueeMode, type CanvasParametricHandleDescriptor, type CanvasTransformPreview,
+} from './canvas-view-special-handles.js';
+import type { CanvasCameraMotion, CanvasPenStyle } from './canvas-view-tools.js';
+import type { CanvasGraphiteFrame } from './graphite-canvas.js';
+import type { DragQueue } from './sdk-drag.js';
+import type { CanvasGroupPath, CanvasGroupScope } from './sdk-group-editing.js';
+import type { PathVertexAddress } from './sdk-path-edit.js';
+import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
+import {
+  hitSdkScene, type CanvasElementHandleMode, type CanvasSelectionStyle, type SdkRenderFrame, type SdkScene,
+} from './sdk-scene.js';
+import type { SelectionAffine, SnapGuides } from './sdk-selection-transform.js';
 
 export interface CanvasGestureModifiers {
   readonly shift?: boolean;
@@ -123,4 +143,109 @@ export function resolveContextMenuEvent(
     return { screenPoint, worldPoint, target: 'selection', elementId: hit.id, trigger };
   }
   return { screenPoint, worldPoint, target: 'element', elementId: hit.id, trigger };
+}
+
+export interface CanvasViewGesturesInput {
+  readonly enableSnap: boolean;
+  readonly scene: SharedValue<SdkScene | null>;
+  readonly frame: Pick<SharedValue<CanvasGraphiteFrame>, 'get'>;
+  readonly viewport: SharedValue<Point>;
+  readonly camera: SharedValue<CameraPose>;
+  readonly cameraConstraintsRef: SharedValue<Partial<CameraConstraints> | undefined>;
+  readonly snapOptionsRef: SharedValue<SnapOptions | undefined>;
+  readonly gestureModifiersRef: SharedValue<CanvasGestureModifiers>;
+  readonly selectedIds: SharedValue<readonly string[]>;
+  readonly activeTool: SharedValue<string>;
+  readonly editingActive: SharedValue<boolean>;
+  readonly gridSpacingRef: SharedValue<number | undefined>;
+  readonly multiSelectRef: SharedValue<boolean>;
+  readonly inertiaRef: SharedValue<boolean>;
+  readonly reducedMotionRef: SharedValue<boolean>;
+  readonly penStyleRef: SharedValue<CanvasPenStyle>;
+  readonly penIdsRef: SharedValue<Readonly<Record<string, true>>>;
+  readonly stylusOnlyDrawRef: SharedValue<boolean>;
+  readonly eraserModeRef: SharedValue<CanvasEraserMode>;
+  readonly eraserRadiusRef: SharedValue<number>;
+  readonly rulerStateRef: SharedValue<CanvasRulerState | null>;
+  readonly rulerLiveState: SharedValue<CanvasRulerState | null>;
+  readonly pixelEraserPath: SharedValue<readonly Point[]>;
+  readonly pixelEraserCursor: SharedValue<{ readonly center: Point; readonly radius: number } | undefined>;
+  readonly cropElementIdRef: SharedValue<string | null>;
+  readonly enableConnectorControlsRef: SharedValue<boolean>;
+  readonly selectionStyleRef: SharedValue<CanvasSelectionStyle>;
+  readonly showRotationHandleRef: SharedValue<boolean>;
+  readonly constrainProportionsRef: SharedValue<boolean>;
+  readonly marqueeModeRef: SharedValue<CanvasMarqueeMode>;
+  readonly elementHandleModesRef: SharedValue<Readonly<Record<string, CanvasElementHandleMode>>>;
+  readonly cornerRadiusInfoRef: SharedValue<CanvasCornerRadiusInfo | null>;
+  readonly cornerRadiusPreview: SharedValue<number | null>;
+  readonly parametricHandlesRef: SharedValue<readonly CanvasParametricHandleDescriptor[]>;
+  readonly selectedPathVertex: SharedValue<PathVertexAddress | null>;
+  readonly pathEditPreview: SharedValue<readonly ShapeContour[] | null>;
+  readonly lassoPoints: SharedValue<readonly Point[] | undefined>;
+  readonly hoverFeedback: SharedValue<CanvasHoverFeedback | undefined>;
+  readonly renderCustomHoverCursorRef: SharedValue<boolean>;
+  readonly groupPath: SharedValue<CanvasGroupPath | null>;
+  readonly activePointerScreen: SharedValue<Point | null>;
+  readonly dragAutoPanOffset: SharedValue<Point>;
+  readonly lastDragTranslation: SharedValue<Point>;
+  readonly dragQueue: SharedValue<DragQueue>;
+  readonly dragMode: SharedValue<CanvasDragMode | null>;
+  readonly marquee: SharedValue<Rect | undefined>;
+  readonly penDraft: SharedValue<PenDraft | null>;
+  readonly erasedIds: SharedValue<readonly string[]>;
+  readonly cropPreview: SharedValue<ImageCropPreview | undefined>;
+  readonly connectorControlPreview: SharedValue<ConnectorControlPreview | undefined>;
+  readonly cameraMotion: SharedValue<CanvasCameraMotion | null>;
+  readonly affine: SharedValue<SelectionAffine | undefined>;
+  readonly snapGuides: SharedValue<SnapGuides | undefined>;
+  readonly snapGuideSegments: SharedValue<readonly SnapGuideSegment[] | undefined>;
+  readonly connecting: SharedValue<ConnectPreview | undefined>;
+  readonly reconnect: SharedValue<ReconnectPreview | null>;
+  readonly pinch: SharedValue<{ readonly focus: Point; readonly scale: number } | null>;
+  readonly lastTap: SharedValue<LastTapState | null>;
+  readonly revision: SharedValue<number>;
+  readonly stopCameraMotion: () => void;
+  readonly syncCameraToRuntime: (pose: CameraPose) => void;
+  readonly notifyInteractionFromUi: (active: boolean) => void;
+  readonly requestCameraNavWhileEditing: (kind: 'pan' | 'pinch') => void;
+  readonly applySelectionFromUi: (ids: readonly string[]) => void;
+  readonly toggleSelectionFromUi: (id: string) => void;
+  readonly commitPenFromUi: (draft: PenDraft, style: CanvasPenStyle, held: boolean) => void;
+  readonly commitEraseFromUi: (ids: readonly string[]) => void;
+  readonly commitPixelEraseFromUi: (worldPath: readonly Point[], radiusWorld: number) => void;
+  readonly notifyRulerChangeFromUi: (next: CanvasRulerState) => void;
+  readonly beginEditFromUi: (elementId: string) => void;
+  readonly commitEditFromUi: () => void;
+  readonly commitTransformFromUi: (ids: readonly string[], matrix: Matrix2D, pivot: Point) => void;
+  readonly commitConnectFromUi: (
+    source: ConnectPreview['source']['endpoint'],
+    target: ConnectPreview['source']['endpoint'],
+  ) => void;
+  readonly commitCropFromUi: (command: ImageCropCommand) => void;
+  readonly commitConnectorControlFromUi: (command: ConnectorControlCommand) => void;
+  readonly commitReconnectFromUi: (
+    connectorId: string,
+    side: ReconnectPreview['side'],
+    endpoint: ReconnectPreview['candidate'],
+  ) => void;
+  readonly syncConnectionPreview: (next: ConnectionPreviewUpdate) => void;
+  readonly notifyConnectorDoubleTapFromUi: (connectorId: string) => void;
+  readonly notifyElementDoubleTapFromUi: (elementId: string) => void;
+  readonly notifyPortTapFromUi: (source: CanvasConnectBlankSource) => void;
+  readonly notifyContextMenuFromUi: (event: CanvasContextMenuEvent) => void;
+  readonly notifyOptionDragDuplicateFromUi: (ids: readonly string[], deltaWorld: Point) => void;
+  readonly notifyTransformPreviewFromUi: (preview: CanvasTransformPreview | null) => void;
+  readonly notifyCornerRadiusChangeFromUi: (elementId: string, nextRadius: number) => void;
+  readonly notifyParametricHandlePreviewFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
+  readonly notifyParametricHandleCommitFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
+  readonly notifyPathEditExitFromUi: () => void;
+  readonly notifyPathVertexChangeFromUi: (elementId: string, contours: readonly ShapeContour[], commit: boolean) => void;
+  readonly notifyTextBoxScaleCommitFromUi: (elementId: string, scale: number) => void;
+  readonly notifyConnectToBlankFromUi: (
+    source: CanvasConnectBlankSource,
+    worldPoint: Point,
+    screenPoint: Point,
+  ) => void;
+  readonly notifyCursorChangeFromUi: (cursor: CanvasCursorKind) => void;
 }

@@ -19,6 +19,7 @@ import {
   type QuickConnectNodeKind, type QuickConnectRequest,
 } from './QuickConnectPopover';
 import { ShapePickerSheet, type QuickLineKind } from './ShapePickerSheet';
+import { TableCellEditorModal } from './TablePopovers';
 import { TextEditorModal, type TextEditorDraft, type TextEditorResult } from './TextEditorModal';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import type { BoardsTheme } from './ui/theme';
@@ -37,6 +38,7 @@ export interface BoardWorkspaceOverlaysProps {
   readonly contextMenuAttachment: boolean;
   readonly contextMenuCanMakeEditable: boolean;
   readonly contextMenuCanBreakApart: boolean;
+  readonly contextMenuIsTable: boolean;
   readonly contextMenuCanCopyStyle: boolean;
   readonly hasCopiedStyle: boolean;
   readonly shapePickerOpen: boolean;
@@ -44,6 +46,7 @@ export interface BoardWorkspaceOverlaysProps {
   readonly exportOpen: boolean;
   readonly textDraft: TextEditorDraft | null;
   readonly previewRecord: ElementRecord | null;
+  readonly tableEditRecord: ElementRecord | null;
   readonly descriptionRecord: ElementRecord | null;
   readonly nextPosition: (width: number, height: number) => readonly [number, number];
   readonly onPickQuickConnect: (kind: QuickConnectNodeKind, req: QuickConnectRequest) => void;
@@ -67,6 +70,7 @@ export interface BoardWorkspaceOverlaysProps {
   readonly onSelectImportedRoots: (ids: readonly string[]) => void;
   readonly onOpenImportedBoard: (meta: BoardMeta) => void;
   readonly onCloseDescription: () => void;
+  readonly onCloseTableEditor: () => void;
   readonly onStatusMessage: (message: string) => void;
 }
 
@@ -92,6 +96,7 @@ export function BoardWorkspaceOverlays({
   contextMenuAttachment,
   contextMenuCanMakeEditable,
   contextMenuCanBreakApart,
+  contextMenuIsTable,
   contextMenuCanCopyStyle,
   hasCopiedStyle,
   shapePickerOpen,
@@ -99,6 +104,7 @@ export function BoardWorkspaceOverlays({
   exportOpen,
   textDraft,
   previewRecord,
+  tableEditRecord,
   descriptionRecord,
   nextPosition,
   onPickQuickConnect,
@@ -122,6 +128,7 @@ export function BoardWorkspaceOverlays({
   onSelectImportedRoots,
   onOpenImportedBoard,
   onCloseDescription,
+  onCloseTableEditor,
   onStatusMessage,
 }: BoardWorkspaceOverlaysProps) {
   const descKey = descriptionRecord?.id ?? '';
@@ -171,6 +178,7 @@ export function BoardWorkspaceOverlays({
         isAttachment={contextMenuAttachment}
         canMakeEditable={contextMenuCanMakeEditable}
         canBreakApart={contextMenuCanBreakApart}
+        isTable={contextMenuIsTable}
         canCopyStyle={contextMenuCanCopyStyle}
         hasCopiedStyle={hasCopiedStyle}
         onAction={onContextMenuAction}
@@ -212,6 +220,13 @@ export function BoardWorkspaceOverlays({
         theme={theme}
         onClose={onCloseTextEditor}
         onSave={onSaveTextEditor}
+      />
+      <TableCellEditorModal
+        record={tableEditRecord}
+        engine={engine}
+        theme={theme}
+        onClose={onCloseTableEditor}
+        onSaved={() => onStatusMessage('Updated table cells')}
       />
       <ExportModal
         visible={exportOpen}

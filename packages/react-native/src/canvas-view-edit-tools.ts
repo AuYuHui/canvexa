@@ -9,6 +9,7 @@ import {
 import type { SkImage } from 'react-native-skia';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
 import type { CanvasRuntime } from './canvas-runtime.js';
+import type { CanvasRulerState } from './canvas-straightedge.js';
 import { buildPenPreview, type CanvasPenStyle } from './canvas-view-tools.js';
 import type { CanvasGraphiteFrame } from './graphite-canvas.js';
 import { isOpaqueCoverColor } from './native-inplace-editor.js';
@@ -50,8 +51,10 @@ export interface InPlaceEditorAppearance {
 export type CanvasDragMode =
   | { readonly kind: 'pan' }
   | { readonly kind: 'marquee'; readonly start: Point }
-  | { readonly kind: 'pen' }
+  | { readonly kind: 'pen'; readonly rulerEdge?: 'top' | 'bottom' }
   | { readonly kind: 'eraser' }
+  | { readonly kind: 'pixel-eraser' }
+  | { readonly kind: 'ruler'; readonly startCenter: Point; readonly angleDeg: number }
   | { readonly kind: 'lasso' }
   | { readonly kind: 'crop'; readonly crop: ImageCropDragState }
   | { readonly kind: 'connector-control'; readonly control: ConnectorControlDragState }
@@ -91,6 +94,8 @@ export interface BuildEngineFrameInput {
   readonly snapGuideSegments: readonly SnapGuideSegment[] | undefined;
   readonly penDraft: PenDraft | null;
   readonly penStyle: CanvasPenStyle;
+  readonly ruler?: CanvasRulerState | null;
+  readonly pixelEraserCursor?: { readonly center: Point; readonly radius: number };
   readonly cropElementId: string | null;
   readonly cropPreview: ImageCropPreview | undefined;
   readonly enableConnectorControls: boolean;
@@ -346,6 +351,8 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       snapGuides: input.snapGuides,
       snapGuideSegments: input.snapGuideSegments,
       penPreview: buildPenPreview(input.penDraft, input.penStyle),
+      ruler: input.ruler?.visible ? { ...input.ruler, cameraX: pose.x, cameraY: pose.y } : undefined,
+      pixelEraserCursor: input.pixelEraserCursor,
       reconnect: input.reconnect,
       connecting: input.connecting,
       zoom: pose.zoom,

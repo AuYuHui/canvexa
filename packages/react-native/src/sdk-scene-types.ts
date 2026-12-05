@@ -1,11 +1,11 @@
-import {
-  type AssetRecord, type CanvasEngine, type CanvasImageCrop, type CanvasLodThresholds,
-  type CompositeHitRegion, type ConnectorAnchor, type ConnectorDecorations, type ConnectorRoute,
-  type ConnectorControlPreview, type ConnectorRoutePlan, type ConnectorStyle, type Endpoint,
-  type ImageCropPreview, type ImagePaint, type Matrix2D, type PathControlDefinition,
-  type PathControlPreview, type Point, type Rect, type RuntimeHitDescriptor, type SceneStamp,
-  type ShapeDraw, type ShapeEffects, type ShapeMask, type SnapGuideSegment, type StrokePath,
-  type TransformGuard,
+import type {
+  AssetRecord, CanvasEngine, CanvasImageCrop, CanvasLodThresholds,
+  CompositeHitRegion, ConnectorAnchor, ConnectorDecorations, ConnectorRoute,
+  ConnectorControlPreview, ConnectorRoutePlan, ConnectorStyle, Endpoint,
+  ImageCropPreview, ImagePaint, Matrix2D, PathControlDefinition,
+  PathControlPreview, Point, Rect, RuntimeHitDescriptor, SceneStamp,
+  ShapeContour, ShapeDraw, ShapeEffects, ShapeMask, SnapGuideSegment, StrokePath,
+  TransformGuard,
 } from '@canvexa/core';
 import { type SkColor, type SkImage, type SkPath, type SkPicture, type SkShader, type SkTypefaceFontProvider } from 'react-native-skia';
 import { type AnimatedImageSnapshot, type AnimatedImageSource } from './animated-image-playback.js';
@@ -17,6 +17,7 @@ import { type CanvasLodState } from './sdk-render-lod.js';
 import { type SelectionAffine, type SnapGuides } from './sdk-selection-transform.js';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
 import type { CanvasParametricHandleDescriptor } from './canvas-view-special-handles.js';
+import type { CanvasRulerRenderState } from './canvas-straightedge.js';
 import type { PathEditFrameState } from './sdk-path-edit.js';
 import { type CanvasTextRange, type CanvasTextSelectionLayout } from './sdk-text-selection.js';
 import { type ViewIndex } from './sdk-view-index.js';
@@ -151,8 +152,12 @@ export interface SdkRenderFrame {
   readonly skewHandles?: true;
   readonly affine?: SelectionAffine;
   readonly appearance?: CanvasAppearancePreview;
-  readonly penPreview?: { readonly origin: Point } & ({ readonly path: StrokePath; readonly width: number; readonly color: string }
-    | { readonly shape: ShapeDraw; readonly tail: Point });
+  readonly penPreview?: { readonly origin: Point } & (
+    | { readonly path: StrokePath; readonly contours?: readonly ShapeContour[]; readonly width: number; readonly color: string }
+    | { readonly shape: ShapeDraw; readonly tail: Point }
+  );
+  readonly ruler?: CanvasRulerRenderState;
+  readonly pixelEraserCursor?: { readonly center: Point; readonly radius: number };
   readonly pathControls?: { readonly index: number; readonly preview?: PathControlPreview };
   readonly textSelection?: { readonly layout: CanvasTextSelectionLayout; readonly range?: CanvasTextRange };
   readonly connectorControls?: { readonly id: string; readonly preview?: ConnectorControlPreview };

@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
-  isJsonObject,
+  applyTextSpanFormat, isJsonObject,
   type BooleanPathOperation, type BuiltinConnectorRoute, type CanvasEngine, type ElementRecord,
-  type JsonObject, type SelectionArrangement,
+  type JsonObject, type SelectionArrangement, type TextSpan, type TextSpanStyle,
 } from '@canvexa/core';
 import type { CanvasFlipAxis, CanvasReorderOperation } from '@canvexa/react-native';
 import {
   applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, canBreakApartElement,
   changeShapeKindProps, getPhotoMaskShape, getPhotoStyle, getSharedSelectionStyle,
   hasCustomParametricProps, isBoardShapeKind, isBooleanEligibleElement, isPhotoElement,
-  type BatchStylePatch, type BoardShapeGradient, type BoardShapeKind, type BoardStrokeStyle,
+  isTableElementProps,
+  type BatchStylePatch, type BoardShapeGradient, type BoardShapeKind,
   type BoardTextAlign, type BoardTextVerticalAlign, type PhotoMaskShapeKind, type PhotoStylePatch,
+  type TableElementProps,
 } from '../elements';
 import {
   BatchColorPopover, BatchTextPopover, ChangeShapePopover, ImageStylePopover,
@@ -20,7 +22,7 @@ import { getElementRotationDegrees, resetSelectionRotation } from './BoardHelper
 import { ColorPickerSheet } from './ColorPickerSheet';
 import {
   ArrangePopover, ConnectorEndsPopover, ConnectorStrokePopover, ConnectorStylePopover,
-  type BoardConnectorMarker,
+  markerSymbol, resolveConnectorDashMode, resolveConnectorMarker, resolveShapeStrokeStyle,
 } from './ConnectorArrangePopovers';
 import {
   ShapeBorderPopover, ShapeFillPopover, StickyFillPopover, TextColorPopover,
@@ -32,6 +34,7 @@ import {
   buildStylePatchForRecord, extractElementStyle, toggleListPrefix,
   type CopiedElementStyle,
 } from './StyleClipboard';
+import { TableLayoutPopover, TableStylePopover, TableTextPopover } from './TablePopovers';
 import { AnimatedPillButton } from './ui/MotionPrimitives';
 import { ChevronIcon, DuplicateIcon, EyeIcon, MoreDotsIcon, TrashIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
@@ -42,6 +45,7 @@ export interface ContextActionBarProps {
   readonly engine: CanvasEngine;
   readonly selectedIds: readonly string[];
   readonly croppingElementId?: string | null;
+  readonly inlineSelection?: { readonly elementId: string; readonly start: number; readonly end: number } | null;
   readonly copiedStyle: CopiedElementStyle | null;
   readonly constrainProportions: boolean;
   readonly onCopyStyle: (style: CopiedElementStyle) => void;
@@ -56,6 +60,7 @@ export interface ContextActionBarProps {
   readonly onBreakApart?: (record: ElementRecord) => void;
   readonly onResetShapeHandles?: (record: ElementRecord) => void;
   readonly onBooleanCombine?: (op: BooleanPathOperation) => void;
+  readonly onEditTableCells?: (record: ElementRecord) => void;
   readonly onSelectIds?: (ids: readonly string[]) => void;
   readonly onOpenMedia?: (record: ElementRecord) => void;
   readonly onEditText: (record: ElementRecord) => void;
@@ -75,60 +80,13 @@ function readProps(record: ElementRecord | undefined): JsonObject {
   return record && isJsonObject(record.props) ? record.props : {};
 }
 
-function resolveConnectorMarker(
-  explicit: unknown,
-  legacyArrowheads: unknown,
-  side: 'start' | 'end',
-): BoardConnectorMarker {
-  if (
-    explicit === 'none' || explicit === 'arrow' || explicit === 'open-arrow'
-    || explicit === 'barbed-arrow' || explicit === 'dot' || explicit === 'open-dot' || explicit === 'bar'
-  ) {
-    return explicit;
-  }
-  if (legacyArrowheads === 'both') return 'arrow';
-  if (side === 'start' && legacyArrowheads === 'source') return 'arrow';
-  if (side === 'end' && legacyArrowheads === 'target') return 'arrow';
-  return 'none';
-}
-
-function resolveShapeStrokeStyle(props: JsonObject): BoardStrokeStyle {
-  if (
-    props.strokeStyle === 'none' || props.strokeStyle === 'solid'
-    || props.strokeStyle === 'dotted' || props.strokeStyle === 'dashed'
-  ) {
-    return props.strokeStyle;
-  }
-  if (typeof props.strokeWidth === 'number' && props.strokeWidth <= 0) return 'none';
-  if (Array.isArray(props.strokeDash) && props.strokeDash.length > 0) {
-    return (typeof props.strokeDash[0] === 'number' ? props.strokeDash[0] : 8) <= 3 ? 'dotted' : 'dashed';
-  }
-  return 'solid';
-}
-
-function resolveConnectorDashMode(styleObj: JsonObject): 'solid' | 'dotted' | 'dashed' {
-  if (!Array.isArray(styleObj.dash) || styleObj.dash.length === 0) return 'solid';
-  return (typeof styleObj.dash[0] === 'number' ? styleObj.dash[0] : 8) <= 3 ? 'dotted' : 'dashed';
-}
-
-function markerSymbol(marker: BoardConnectorMarker): string {
-  switch (marker) {
-    case 'arrow': return '▶';
-    case 'open-arrow': return '›';
-    case 'barbed-arrow': return '➤';
-    case 'dot': return '●';
-    case 'open-dot': return '○';
-    case 'bar': return '|';
-    default: return '—';
-  }
-}
-
 export function ContextActionBar({
   visible,
   theme,
   engine,
   selectedIds,
   croppingElementId = null,
+  inlineSelection = null,
   copiedStyle,
   constrainProportions,
   onCopyStyle,
@@ -143,6 +101,7 @@ export function ContextActionBar({
   onBreakApart,
   onResetShapeHandles,
   onBooleanCombine,
+  onEditTableCells,
   onSelectIds,
   onOpenMedia,
   onEditText,
@@ -158,7 +117,7 @@ export function ContextActionBar({
   onStatusMessage,
 }: ContextActionBarProps) {
   const selectionKey = selectedIds.join(',');
-  type CustomColorTarget = 'shape-fill' | 'shape-border' | 'text-color' | 'connector-stroke' | null;
+  type CustomColorTarget = 'shape-fill' | 'shape-border' | 'text-color' | 'connector-stroke' | 'table-header' | null;
   const [popoverState, setPopoverState] = useState<{
     readonly key: string;
     readonly kind: FormatPopoverKind;
@@ -299,6 +258,8 @@ export function ContextActionBar({
   const isSticky = primary?.type === BOARD_ELEMENT_TYPES.sticky;
   const isShape = primary?.type === BOARD_ELEMENT_TYPES.shape;
   const isTextBox = primary?.type === BOARD_ELEMENT_TYPES.textbox;
+  const isTable = primary?.type === BOARD_ELEMENT_TYPES.table && isTableElementProps(props);
+  const tableProps: TableElementProps | null = isTable ? (props as TableElementProps) : null;
   const isConnector = primary?.type === 'connector';
   const isPhoto = isPhotoElement(primary);
   const isPen = primary?.type === 'pen';
@@ -327,11 +288,38 @@ export function ContextActionBar({
   const textItalic = props.italic === true;
   const textUnderline = props.underline === true;
   const textStrike = props.strikethrough === true;
-  const textAlign: BoardTextAlign = props.align === 'center' || props.align === 'right' ? props.align : 'left';
+  const textAlign: BoardTextAlign = props.align === 'center' || props.align === 'right' || props.align === 'justify' ? props.align : 'left';
   const textVAlign: BoardTextVerticalAlign = props.vAlign === 'middle' || props.vAlign === 'bottom'
     ? props.vAlign
     : (isShape ? 'middle' : 'top');
+  const textIndent = typeof props.indentLevel === 'number' ? props.indentLevel : 0;
+  const stickyAutoFit = props.autoFitText !== false;
   const textColor = typeof props.textColor === 'string' ? props.textColor : '#0F172A';
+  const hasInlineSelection = Boolean(
+    primary && inlineSelection && inlineSelection.elementId === primary.id
+    && inlineSelection.start < inlineSelection.end,
+  );
+
+  const handleFormatInlineSpan = (stylePatch: Partial<TextSpanStyle>) => {
+    if (!primary || !inlineSelection || inlineSelection.elementId !== primary.id) return;
+    if (inlineSelection.start >= inlineSelection.end) return;
+    const text = typeof props.text === 'string' ? props.text : '';
+    const existing = Array.isArray(props.spans) ? (props.spans as unknown as readonly TextSpan[]) : undefined;
+    const nextSpans = applyTextSpanFormat(
+      text,
+      existing,
+      { start: inlineSelection.start, end: inlineSelection.end },
+      stylePatch,
+    );
+    patchSingleProps('Format selection', { spans: nextSpans });
+  };
+
+  const commitTableProps = (label: string, next: TableElementProps) => {
+    if (!primary) return;
+    engine.transaction(label, (tx) => {
+      tx.setProps(primary.id, next as JsonObject);
+    });
+  };
 
   const connectorRoute: BuiltinConnectorRoute =
     props.route === 'straight' || props.route === 'smoothstep' || props.route === 'bezier' ? props.route : 'bezier';
@@ -597,6 +585,25 @@ export function ContextActionBar({
       );
     }
 
+    if (isTable && primary) {
+      return (
+        <>
+          <AnimatedPillButton onPress={() => setPopover('table-layout')} testID="action-table-layout" style={styles.chipBtn}>
+            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Layout</Text>
+            <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+          </AnimatedPillButton>
+          <AnimatedPillButton onPress={() => setPopover('table-style')} testID="action-table-style" style={styles.chipBtn}>
+            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Style</Text>
+            <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+          </AnimatedPillButton>
+          <AnimatedPillButton onPress={() => setPopover('table-text')} testID="action-table-text" style={styles.chipBtn}>
+            <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Text</Text>
+            <ChevronIcon direction="down" size={10} color={theme.textSecondary} />
+          </AnimatedPillButton>
+        </>
+      );
+    }
+
     if (isGroup && primary) {
       return (
         <AnimatedPillButton onPress={() => onUngroup(primary.id)} style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}>
@@ -698,9 +705,14 @@ export function ContextActionBar({
         strikethrough={textStrike}
         align={textAlign}
         vAlign={textVAlign}
+        indentLevel={textIndent}
+        autoFitText={stickyAutoFit}
+        showAutoFit={Boolean(isSticky)}
         textColor={textColor}
         showTextColor={Boolean(isShape || isTextBox)}
+        hasInlineSelection={hasInlineSelection}
         onPatchText={(patch, removeKeys) => patchSingleProps('Text format', patch, removeKeys)}
+        onFormatInlineSpan={handleFormatInlineSpan}
         onToggleList={handleToggleList}
         onOpenFullEditor={() => { if (primary) onEditText(primary); }}
       />
@@ -850,6 +862,33 @@ export function ContextActionBar({
               : patchSingleProps('Update description', { description: nextDesc })
         ) : undefined}
       />
+      {tableProps && primary ? (
+        <>
+          <TableLayoutPopover
+            visible={popover === 'table-layout'}
+            onClose={() => setPopover(null)}
+            theme={theme}
+            table={tableProps}
+            onCommit={commitTableProps}
+          />
+          <TableStylePopover
+            visible={popover === 'table-style'}
+            onClose={() => setPopover(null)}
+            theme={theme}
+            table={tableProps}
+            onCommit={commitTableProps}
+            onOpenCustomHeaderColor={() => openCustomColor('table-header')}
+          />
+          <TableTextPopover
+            visible={popover === 'table-text'}
+            onClose={() => setPopover(null)}
+            theme={theme}
+            table={tableProps}
+            onCommit={commitTableProps}
+            onOpenCellEditor={() => onEditTableCells?.(primary)}
+          />
+        </>
+      ) : null}
       <ColorPickerSheet
         visible={customColorTarget !== null}
         onClose={() => openCustomColor(null)}
@@ -858,13 +897,15 @@ export function ContextActionBar({
           customColorTarget === 'shape-border' ? 'Border Color'
             : customColorTarget === 'text-color' ? 'Text Color'
               : customColorTarget === 'connector-stroke' ? 'Line Color'
-                : 'Fill Color'
+                : customColorTarget === 'table-header' ? 'Header Color'
+                  : 'Fill Color'
         }
         color={
           customColorTarget === 'shape-border' ? shapeStrokeColor
             : customColorTarget === 'text-color' ? textColor
               : customColorTarget === 'connector-stroke' ? connectorColor
-                : currentFill
+                : customColorTarget === 'table-header' ? (tableProps?.headerColor ?? '#E0ECFF')
+                  : currentFill
         }
         showOpacity={customColorTarget === 'shape-fill'}
         opacity={currentOpacity}
@@ -875,9 +916,12 @@ export function ContextActionBar({
           } else if (customColorTarget === 'shape-border') {
             patchSingleProps('Shape border color', { strokeColor: hex });
           } else if (customColorTarget === 'text-color') {
-            patchSingleProps('Text color', { textColor: hex });
+            if (hasInlineSelection) handleFormatInlineSpan({ color: hex });
+            else patchSingleProps('Text color', { textColor: hex });
           } else if (customColorTarget === 'connector-stroke') {
             patchConnectorStyle('Connector color', { color: hex });
+          } else if (customColorTarget === 'table-header' && tableProps) {
+            commitTableProps('Table header color', { ...tableProps, headerColor: hex });
           }
         }}
       />
@@ -886,71 +930,15 @@ export function ContextActionBar({
 }
 
 const styles = StyleSheet.create({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 36,
-    paddingHorizontal: 5,
-    gap: 2,
-  },
-  swatchTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 28,
-    paddingHorizontal: 5,
-    gap: 3,
-  },
-  swatchCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  borderSwatch: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  noFillSlash: {
-    width: 22,
-    height: 1.8,
-    transform: [{ rotate: '-45deg' }],
-  },
-  chipBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 28,
-    paddingHorizontal: 7,
-    gap: 3,
-  },
-  aaLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  chipLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  miniValue: {
-    fontSize: 11,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-  },
-  iconBtn: {
-    width: 28,
-    height: 28,
-  },
-  sep: {
-    width: 1,
-    height: 16,
-    marginHorizontal: 2,
-  },
+  pill: { flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 5, gap: 2 },
+  swatchTrigger: { flexDirection: 'row', alignItems: 'center', height: 28, paddingHorizontal: 5, gap: 3 },
+  swatchCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  borderSwatch: { width: 18, height: 18, borderRadius: 5, borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  noFillSlash: { width: 22, height: 1.8, transform: [{ rotate: '-45deg' }] },
+  chipBtn: { flexDirection: 'row', alignItems: 'center', height: 28, paddingHorizontal: 7, gap: 3 },
+  aaLabel: { fontSize: 14, fontWeight: '700', letterSpacing: -0.3 },
+  chipLabel: { fontSize: 12, fontWeight: '600' },
+  miniValue: { fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  iconBtn: { width: 28, height: 28 },
+  sep: { width: 1, height: 16, marginHorizontal: 2 },
 });

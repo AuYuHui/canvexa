@@ -5,12 +5,18 @@ export {
 } from './canvas-hover-cursor.js';
 export {
   CanvasView, type CanvasConnectBlankSource, type CanvasContextMenuEvent, type CanvasCornerRadiusInfo,
-  type CanvasCursorKind as CanvasViewCursorKind, type CanvasElementHandleMode,
+  type CanvasCursorKind as CanvasViewCursorKind, type CanvasElementHandleMode, type CanvasEraserMode,
   type CanvasExternalDropEvent, type CanvasGestureModifiers, type CanvasMarqueeMode,
   type CanvasParametricHandleDescriptor, type CanvasPenStrokeMeta, type CanvasPortsVisibility,
-  type CanvasSelectionStyle, type CanvasTransformPreview, type CanvasViewProps,
+  type CanvasRulerState, type CanvasSelectionStyle, type CanvasTransformPreview, type CanvasViewProps,
   type CanvasViewEngineProps,
 } from './canvas-view.js';
+export {
+  hitStraightedgeRuler, RULER_BODY_HIT_HALF_HEIGHT_DP, RULER_DETENT_TOLERANCE_DEG,
+  RULER_HALF_HEIGHT_DP, RULER_HALF_WIDTH_DP, RULER_SNAP_DISTANCE_DP,
+  snapPointToStraightedge, snapRulerAngleDeg,
+  type CanvasRulerRenderState, type StraightedgeSnapResult,
+} from './canvas-straightedge.js';
 export {
   constrainAxisDelta, EMPTY_GESTURE_MODIFIERS, hitSelectedPortForTap, isSelectionLocked,
   resolveContextMenuEvent, resolveParentGroupBounds,
@@ -44,7 +50,7 @@ export {
 } from './canvas-anchored-overlay.js';
 export {
   CAMERA_SCENE_FLIGHT_DAMPING, CAMERA_SCENE_FLIGHT_MS, CAMERA_SCENE_FLIGHT_STIFFNESS,
-  CAMERA_ZOOM_STEP_MS, createCameraTransitionMotion, criticallyDampedSpringProgress,
+  CAMERA_ZOOM_STEP_MS, commitPixelErasePath, createCameraTransitionMotion, criticallyDampedSpringProgress,
   cubicBezierEase, DEFAULT_PEN_STYLE, stepCameraMotion,
   type CanvasCameraMotion, type CanvasCameraTransitionPreset, type CanvasPenStyle,
 } from './canvas-view-tools.js';

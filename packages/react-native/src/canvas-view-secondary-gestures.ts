@@ -10,6 +10,9 @@ import {
   type CanvasContextMenuEvent, type CanvasGestureModifiers,
 } from './canvas-gesture-helpers.js';
 import type { CanvasCursorKind, CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import {
+  hitStraightedgeRuler, snapRulerAngleDeg, type CanvasEraserMode, type CanvasRulerState,
+} from './canvas-straightedge.js';
 import { isDoubleTapHit, type CanvasDragMode, type LastTapState } from './canvas-view-edit-tools.js';
 import {
   LONG_PRESS_MARQUEE_MS, resolveGroupSelectionTarget, snapRotationRadians,
@@ -50,12 +53,20 @@ const useOptionalLongPressGesture: typeof RNGH.useLongPressGesture =
     ? resolvedLongPressGesture
     : (() => null as never);
 
-export interface TwistState {
-  readonly ids: readonly string[];
-  readonly bounds: Rect;
-  readonly pivot: Point;
-  readonly started: boolean;
-}
+export type TwistState =
+  | {
+    readonly kind: 'selection';
+    readonly ids: readonly string[];
+    readonly bounds: Rect;
+    readonly pivot: Point;
+    readonly started: boolean;
+  }
+  | {
+    readonly kind: 'ruler';
+    readonly center: Point;
+    readonly startAngleDeg: number;
+    readonly started: boolean;
+  };
 
 export interface CanvasSecondaryGesturesInput {
   readonly frame: Pick<SharedValue<CanvasGraphiteFrame>, 'get'>;
@@ -67,6 +78,10 @@ export interface CanvasSecondaryGesturesInput {
   readonly editingActive: SharedValue<boolean>;
   readonly multiSelectRef: SharedValue<boolean>;
   readonly penIdsRef: SharedValue<Readonly<Record<string, true>>>;
+  readonly eraserModeRef: SharedValue<CanvasEraserMode>;
+  readonly eraserRadiusRef: SharedValue<number>;
+  readonly rulerStateRef: SharedValue<CanvasRulerState | null>;
+  readonly rulerLiveState: SharedValue<CanvasRulerState | null>;
   readonly gestureModifiersRef: SharedValue<CanvasGestureModifiers>;
   readonly groupPath: SharedValue<CanvasGroupPath | null>;
   readonly dragMode: SharedValue<CanvasDragMode | null>;
@@ -87,6 +102,8 @@ export interface CanvasSecondaryGesturesInput {
   readonly applySelectionFromUi: (ids: readonly string[]) => void;
   readonly toggleSelectionFromUi: (id: string) => void;
   readonly commitEraseFromUi: (ids: readonly string[]) => void;
+  readonly commitPixelEraseFromUi: (worldPath: readonly Point[], radiusWorld: number) => void;
+  readonly notifyRulerChangeFromUi: (next: CanvasRulerState) => void;
   readonly beginEditFromUi: (elementId: string) => void;
   readonly commitEditFromUi: () => void;
   readonly commitTransformFromUi: (ids: readonly string[], matrix: Matrix2D, pivot: Point) => void;
@@ -102,11 +119,13 @@ export interface CanvasSecondaryGesturesInput {
 export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) {
   const {
     frame, viewport, camera, cameraConstraintsRef, selectedIds, activeTool, editingActive,
-    multiSelectRef, penIdsRef, gestureModifiersRef, groupPath, dragMode, selectedPathVertex,
+    multiSelectRef, penIdsRef, eraserModeRef, eraserRadiusRef, rulerStateRef, rulerLiveState,
+    gestureModifiersRef, groupPath, dragMode, selectedPathVertex,
     hoverFeedback, affine,
     pinch, twistState, lastTap, longPressMenuAt, revision, emitCursor, applyHoverAt,
     stopCameraMotion, syncCameraToRuntime, notifyInteractionFromUi, requestCameraNavWhileEditing,
-    applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, beginEditFromUi,
+    applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, commitPixelEraseFromUi,
+    notifyRulerChangeFromUi, beginEditFromUi,
     commitEditFromUi, commitTransformFromUi, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
     notifyTransformPreviewFromUi, notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,
@@ -156,25 +175,46 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
   });
 
   const rotate = useOptionalRotationGesture({
-    onActivate: () => {
+    onActivate: ({ anchorX, anchorY }) => {
       'worklet';
-      if (editingActive.get() || activeTool.get() !== 'select' || dragMode.get()) return;
+      if (editingActive.get() || dragMode.get()) return;
+      const activeRuler = rulerLiveState.get() ?? rulerStateRef.get();
+      const tool = activeTool.get();
+      if (activeRuler?.visible && (hitStraightedgeRuler(activeRuler, [anchorX, anchorY]) || tool === 'pen' || tool === 'eraser')) {
+        twistState.set({
+          kind: 'ruler',
+          center: activeRuler.center,
+          startAngleDeg: activeRuler.angleDeg,
+          started: false,
+        });
+        return;
+      }
+      if (tool !== 'select') return;
       const ids = selectedIds.get();
       const { content, ready } = frame.get();
       if (ready === false || ids.length === 0 || !content.transformBox || content.selectionLocked) return;
       const tb = content.transformBox;
-      twistState.set({ ids, bounds: tb, pivot: [tb[0] + tb[2] * 0.5, tb[1] + tb[3] * 0.5], started: false });
+      twistState.set({ kind: 'selection', ids, bounds: tb, pivot: [tb[0] + tb[2] * 0.5, tb[1] + tb[3] * 0.5], started: false });
     },
     onUpdate: ({ rotation }) => {
       'worklet';
       const twist = twistState.get();
       if (!twist || !Number.isFinite(rotation)) return;
+      const threshold = twist.kind === 'ruler' ? 0.04 : 0.1;
       if (!twist.started) {
-        if (Math.abs(rotation) < 0.1) return;
+        if (Math.abs(rotation) < threshold) return;
         twistState.set({ ...twist, started: true });
         if (pinch.get()) pinch.set(null);
         else scheduleOnRN(notifyInteractionFromUi, true);
         stopCameraMotion();
+      }
+      if (twist.kind === 'ruler') {
+        const nextAngle = snapRulerAngleDeg(twist.startAngleDeg + (rotation * 180) / Math.PI);
+        const nextRuler: CanvasRulerState = { visible: true, center: twist.center, angleDeg: nextAngle };
+        rulerLiveState.set(nextRuler);
+        scheduleOnRN(notifyRulerChangeFromUi, nextRuler);
+        revision.set(revision.get() + 1);
+        return;
       }
       const snapped = snapRotationRadians(rotation);
       const sin = Math.sin(snapped.radians);
@@ -190,6 +230,14 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
       if (!twist) return;
       twistState.set(null);
       if (!twist.started) return;
+      if (twist.kind === 'ruler') {
+        const live = rulerLiveState.get();
+        rulerLiveState.set(null);
+        scheduleOnRN(notifyInteractionFromUi, false);
+        if (!canceled && live) scheduleOnRN(notifyRulerChangeFromUi, live);
+        revision.set(revision.get() + 1);
+        return;
+      }
       emitCursor('default');
       scheduleOnRN(notifyInteractionFromUi, false);
       scheduleOnRN(notifyTransformPreviewFromUi, null);
@@ -207,6 +255,12 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
       if (!twist) return;
       twistState.set(null);
       if (!twist.started) return;
+      if (twist.kind === 'ruler') {
+        rulerLiveState.set(null);
+        scheduleOnRN(notifyInteractionFromUi, false);
+        revision.set(revision.get() + 1);
+        return;
+      }
       emitCursor('default');
       scheduleOnRN(notifyInteractionFromUi, false);
       scheduleOnRN(notifyTransformPreviewFromUi, null);
@@ -323,7 +377,11 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
       const node = resolveGroupSelectionTarget(content.scene, rawNode, activeScope);
       if (tool === 'eraser') {
         lastTap.set(null);
-        if (node && penIdsRef.get()[node.id]) scheduleOnRN(commitEraseFromUi, [node.id]);
+        if (eraserModeRef.get() === 'pixel') {
+          scheduleOnRN(commitPixelEraseFromUi, [world], eraserRadiusRef.get() / pose.zoom);
+        } else if (node && penIdsRef.get()[node.id]) {
+          scheduleOnRN(commitEraseFromUi, [node.id]);
+        }
         return;
       }
       if (node && (multiSelectRef.get() || gestureModifiersRef.get().shift === true)) {

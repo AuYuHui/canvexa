@@ -10,6 +10,7 @@ import {
 import { buildRoundedRectContour } from './shape-geometry';
 import {
   BOARD_ELEMENT_TYPES,
+  INDENT_STEP_DP,
   computeVerticalTextOffset,
   createCardinalPorts,
   estimateWrappedLineCount,
@@ -22,6 +23,7 @@ import {
   isValidFontFamily,
   isValidFontSize,
   isValidFontWeight,
+  isValidIndentLevel,
   isValidOpacity,
   isValidTextString,
   mergeBaseTextSpans,
@@ -44,6 +46,7 @@ export type TextBoxProps = JsonObject & {
   readonly strikethrough?: boolean;
   readonly align: BoardTextAlign;
   readonly vAlign?: BoardTextVerticalAlign;
+  readonly indentLevel?: number;
   readonly backgroundColor?: string;
   readonly cornerRadius?: number;
   readonly opacity?: number;
@@ -86,6 +89,7 @@ function isTextBoxProps(value: JsonValue): value is TextBoxProps {
     && (value.strikethrough === undefined || typeof value.strikethrough === 'boolean')
     && isBoardTextAlign(value.align)
     && (value.vAlign === undefined || isBoardTextVerticalAlign(value.vAlign))
+    && (value.indentLevel === undefined || isValidIndentLevel(value.indentLevel))
     && (value.backgroundColor === undefined || value.backgroundColor === '' || isHexColor(value.backgroundColor))
     && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius))
     && (value.opacity === undefined || isValidOpacity(value.opacity))
@@ -93,13 +97,15 @@ function isTextBoxProps(value: JsonValue): value is TextBoxProps {
 }
 
 /** Computes effective height for a textbox, expanding vertically when autoHeight is active. */
-export function resolveTextBoxHeight(props: Pick<TextBoxProps, 'width' | 'height' | 'autoHeight' | 'text' | 'fontSize' | 'backgroundColor'>): number {
-  const { width, height, autoHeight = true, text, fontSize, backgroundColor } = props;
+export function resolveTextBoxHeight(props: Pick<TextBoxProps, 'width' | 'height' | 'autoHeight' | 'text' | 'fontSize' | 'backgroundColor' | 'indentLevel'>): number {
+  const { width, height, autoHeight = true, text, fontSize, backgroundColor, indentLevel = 0 } = props;
   if (!autoHeight || text.length === 0) return height;
   const hasBg = Boolean(backgroundColor && backgroundColor.length > 0);
   const padX = hasBg ? Math.min(14, Math.max(4, Math.floor(width * 0.06))) : 4;
   const padY = hasBg ? 10 : 4;
-  const textWidth = Math.max(1, width - padX * 2);
+  const baseTextWidth = Math.max(1, width - padX * 2);
+  const indentPx = Math.min(Math.max(0, indentLevel) * INDENT_STEP_DP, Math.max(0, baseTextWidth - 24));
+  const textWidth = Math.max(1, baseTextWidth - indentPx);
   const lineHeight = Math.max(1, Math.round(fontSize * 1.35));
   const lines = estimateWrappedLineCount(text, textWidth, fontSize);
   const required = lines * lineHeight + padY * 2 + 4;
@@ -143,6 +149,7 @@ export const textBoxElement = defineElement<TextBoxProps>({
       strikethrough = false,
       align,
       vAlign = 'top',
+      indentLevel = 0,
       backgroundColor,
       cornerRadius = 10,
       opacity,
@@ -164,7 +171,9 @@ export const textBoxElement = defineElement<TextBoxProps>({
 
     const padX = hasBg ? Math.min(14, Math.max(4, Math.floor(width * 0.06))) : 4;
     const padY = hasBg ? Math.min(10, Math.max(2, Math.floor(resolvedHeight * 0.1))) : 4;
-    const textWidth = Math.max(1, width - padX * 2);
+    const baseTextWidth = Math.max(1, width - padX * 2);
+    const indentPx = Math.min(Math.max(0, indentLevel) * INDENT_STEP_DP, Math.max(0, baseTextWidth - 24));
+    const textWidth = Math.max(1, baseTextWidth - indentPx);
     const textBoxHeight = Math.max(1, resolvedHeight - padY * 2);
     const lineHeight = Math.max(1, Math.round(fontSize * 1.35));
     const verticalOffset = computeVerticalTextOffset(textBoxHeight, text, textWidth, fontSize, lineHeight, vAlign);
@@ -172,7 +181,7 @@ export const textBoxElement = defineElement<TextBoxProps>({
 
     draw.push({
       kind: 'text',
-      at: [padX, padY + verticalOffset],
+      at: [padX + indentPx, padY + verticalOffset],
       text,
       color: textColor,
       size: fontSize,

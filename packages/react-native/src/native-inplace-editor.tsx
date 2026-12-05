@@ -788,6 +788,7 @@ export interface NativeInPlaceTextEditorProps {
   readonly onCancel: (session: TextEditSession) => void;
   readonly onFallback?: (fallback: InPlaceFallbackDescriptor) => void;
   readonly onSemanticOwnerChange?: (owner: 'canvas' | 'native', elementId: string | null) => void;
+  readonly onSelectionChange?: (selection: { readonly elementId: string; readonly start: number; readonly end: number } | null) => void;
   readonly testID?: string;
 }
 
@@ -800,7 +801,7 @@ export function NativeInPlaceTextEditor({
   controller, session, actionsRef, multiline = false, maxLength,
   coverColor = IN_PLACE_DEFAULT_COVER_COLOR, textColor = '#eef5ff', borderColor = '#7695ba',
   borderless = false, textAlign, commitOnBlur = false, suppressBuiltInFallback = false,
-  viewport, element, scene, camera, onCommit, onCancel, onFallback, onSemanticOwnerChange,
+  viewport, element, scene, camera, onCommit, onCancel, onFallback, onSemanticOwnerChange, onSelectionChange,
   testID = 'canvexa-inplace-editor',
 }: NativeInPlaceTextEditorProps) {
   const [snapshot, setSnapshot] = useState<InPlaceHostSnapshot>(() => controller.getSnapshot());
@@ -897,9 +898,12 @@ export function NativeInPlaceTextEditor({
     if (identity) controller.onInput(identity, eventCount, text, 'unknown');
   }, [controller, identity]);
 
+  useEffect(() => () => { onSelectionChange?.(null); }, [onSelectionChange]);
   const handleSelectionChange = useCallback<NonNullable<TextInputProps['onSelectionChange']>>(({ nativeEvent: { selection } }) => {
-    if (identity) controller.onSelectionChange(identity, selection.start, selection.end);
-  }, [controller, identity]);
+    if (!identity) return;
+    controller.onSelectionChange(identity, selection.start, selection.end);
+    onSelectionChange?.({ elementId: identity.elementId, start: selection.start, end: selection.end });
+  }, [controller, identity, onSelectionChange]);
 
   const handleEndEditing = useCallback<NonNullable<TextInputProps['onEndEditing']>>(({ nativeEvent: { text } }) => {
     if (!identity) return;

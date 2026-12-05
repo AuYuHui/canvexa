@@ -242,7 +242,7 @@ export interface TextParagraphStyle {
   readonly fontFamilies?: readonly string[];
   readonly fontWeight?: number;
   readonly lineHeight?: number;
-  readonly align?: 'left' | 'center' | 'right' | 'start' | 'end';
+  readonly align?: 'left' | 'center' | 'right' | 'justify' | 'start' | 'end';
   readonly direction?: 'ltr' | 'rtl';
   readonly maxLines?: number;
 }

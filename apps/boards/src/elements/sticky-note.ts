@@ -1,4 +1,5 @@
 import {
+  computeAutoFitFontSize,
   defineElement,
   isJsonObject,
   type DrawInstruction,
@@ -10,6 +11,7 @@ import {
 import { buildRoundedRectContour } from './shape-geometry';
 import {
   BOARD_ELEMENT_TYPES,
+  INDENT_STEP_DP,
   buildPaperCurlShadowDraws,
   computeVerticalTextOffset,
   createCardinalPorts,
@@ -22,6 +24,7 @@ import {
   isValidFontFamily,
   isValidFontSize,
   isValidFontWeight,
+  isValidIndentLevel,
   isValidOpacity,
   isValidTextString,
   mergeBaseTextSpans,
@@ -61,6 +64,8 @@ export type StickyNoteProps = JsonObject & {
   readonly strikethrough?: boolean;
   readonly align: BoardTextAlign;
   readonly vAlign?: BoardTextVerticalAlign;
+  readonly indentLevel?: number;
+  readonly autoFitText?: boolean;
   readonly cornerRadius?: number;
   readonly shadow?: boolean;
   readonly opacity?: number;
@@ -79,6 +84,8 @@ const STICKY_DEFAULTS: StickyNoteProps = {
   fontWeight: 500,
   align: 'left',
   vAlign: 'top',
+  indentLevel: 0,
+  autoFitText: true,
   cornerRadius: 0,
   shadow: true,
 };
@@ -103,6 +110,8 @@ function isStickyNoteProps(value: JsonValue): value is StickyNoteProps {
     && (value.strikethrough === undefined || typeof value.strikethrough === 'boolean')
     && isBoardTextAlign(value.align)
     && (value.vAlign === undefined || isBoardTextVerticalAlign(value.vAlign))
+    && (value.indentLevel === undefined || isValidIndentLevel(value.indentLevel))
+    && (value.autoFitText === undefined || typeof value.autoFitText === 'boolean')
     && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius))
     && (value.shadow === undefined || typeof value.shadow === 'boolean')
     && (value.opacity === undefined || isValidOpacity(value.opacity))
@@ -148,6 +157,8 @@ export const stickyNoteElement = defineElement<StickyNoteProps>({
       strikethrough = false,
       align,
       vAlign = 'top',
+      indentLevel = 0,
+      autoFitText = true,
       cornerRadius = 0,
       shadow = true,
       opacity,
@@ -172,18 +183,28 @@ export const stickyNoteElement = defineElement<StickyNoteProps>({
 
     const padX = Math.min(20, Math.max(4, Math.floor(width * 0.09)));
     const padY = Math.min(20, Math.max(4, Math.floor(cardHeight * 0.09)));
-    const textWidth = Math.max(1, width - padX * 2);
+    const baseTextWidth = Math.max(1, width - padX * 2);
+    const indentPx = Math.min(Math.max(0, indentLevel) * INDENT_STEP_DP, Math.max(0, baseTextWidth - 24));
+    const textWidth = Math.max(1, baseTextWidth - indentPx);
     const textBoxHeight = Math.max(1, cardHeight - padY * 2);
-    const lineHeight = Math.max(1, Math.round(fontSize * 1.38));
-    const verticalOffset = computeVerticalTextOffset(textBoxHeight, text, textWidth, fontSize, lineHeight, vAlign);
+    const effectiveFontSize = autoFitText && text.length > 0
+      ? computeAutoFitFontSize(text, textWidth, textBoxHeight, {
+        baseSize: fontSize,
+        minSize: 8,
+        lineHeight: 1.38,
+        padding: 0,
+      })
+      : fontSize;
+    const lineHeight = Math.max(1, Math.round(effectiveFontSize * 1.38));
+    const verticalOffset = computeVerticalTextOffset(textBoxHeight, text, textWidth, effectiveFontSize, lineHeight, vAlign);
     const effectiveSpans = mergeBaseTextSpans(text.length, { italic, underline, strikethrough }, spans);
 
     draw.push({
       kind: 'text',
-      at: [padX, padY + verticalOffset],
+      at: [padX + indentPx, padY + verticalOffset],
       text,
       color: textColor,
-      size: fontSize,
+      size: effectiveFontSize,
       paragraph: {
         width: textWidth,
         height: Math.max(1, textBoxHeight - verticalOffset),

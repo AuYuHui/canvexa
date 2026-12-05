@@ -41,9 +41,11 @@ import {
   type CanvasSurfaceDropPayload, type CanvasViewFrameProps, type CanvasViewSurfaceProps,
 } from './canvas-view-surface.js';
 import {
-  collectPenElementIds, commitErasePenIds, commitPenDraft, createCameraTransitionMotion,
-  DEFAULT_PEN_STYLE, stepCameraMotion, type CanvasCameraMotion, type CanvasPenStyle,
+  collectPenElementIds, commitErasePenIds, commitPenDraft, commitPixelErasePath,
+  createCameraTransitionMotion, DEFAULT_PEN_STYLE, stepCameraMotion,
+  type CanvasCameraMotion, type CanvasPenStyle,
 } from './canvas-view-tools.js';
+import type { CanvasEraserMode, CanvasRulerState } from './canvas-straightedge.js';
 import type { CanvasGraphiteFrame, GraphiteCanvasProps } from './graphite-canvas.js';
 import type { InPlaceEditorActions, InPlaceFallbackDescriptor } from './native-inplace-editor.js';
 import { emptyCanvasScene } from './scene-delta.js';
@@ -74,6 +76,12 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly animateCamera?: boolean;
   readonly multiSelectMode?: boolean;
   readonly penStyle?: CanvasPenStyle;
+  readonly stylusOnlyDraw?: boolean;
+  readonly eraserMode?: CanvasEraserMode;
+  readonly eraserRadius?: number;
+  readonly rulerState?: CanvasRulerState | null;
+  readonly onRulerChange?: (next: CanvasRulerState) => void;
+  readonly onInPlaceSelectionChange?: (selection: { readonly elementId: string; readonly start: number; readonly end: number } | null) => void;
   readonly cropElementId?: string | null;
   readonly enableConnectorControls?: boolean;
   readonly showPorts?: CanvasPortsVisibility;
@@ -113,9 +121,9 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
 
 export type {
   CanvasConnectBlankSource, CanvasContextMenuEvent, CanvasCornerRadiusInfo, CanvasCursorKind,
-  CanvasElementHandleMode, CanvasExternalDropEvent, CanvasGestureModifiers, CanvasHoverFeedback,
-  CanvasMarqueeMode, CanvasParametricHandleDescriptor, CanvasPenStrokeMeta, CanvasPortsVisibility,
-  CanvasSelectionStyle, CanvasTransformPreview,
+  CanvasElementHandleMode, CanvasEraserMode, CanvasExternalDropEvent, CanvasGestureModifiers,
+  CanvasHoverFeedback, CanvasMarqueeMode, CanvasParametricHandleDescriptor, CanvasPenStrokeMeta,
+  CanvasPortsVisibility, CanvasRulerState, CanvasSelectionStyle, CanvasTransformPreview,
 };
 export type CanvasViewProps = CanvasViewEngineProps | CanvasViewFrameProps;
 
@@ -170,6 +178,12 @@ function EngineCanvas({
   animateCamera = true,
   multiSelectMode = false,
   penStyle = DEFAULT_PEN_STYLE,
+  stylusOnlyDraw = false,
+  eraserMode = 'object',
+  eraserRadius = 14,
+  rulerState = null,
+  onRulerChange,
+  onInPlaceSelectionChange,
   cropElementId = null,
   enableConnectorControls = true,
   showPorts = 'connect-only',
@@ -240,6 +254,13 @@ function EngineCanvas({
   const reducedMotionRef = useSharedValue(prefersReducedMotion);
   const penStyleRef = useSharedValue<CanvasPenStyle>(penStyle);
   const penIdsRef = useSharedValue<Readonly<Record<string, true>>>(collectPenElementIds(engine));
+  const stylusOnlyDrawRef = useSharedValue(stylusOnlyDraw);
+  const eraserModeRef = useSharedValue<CanvasEraserMode>(eraserMode);
+  const eraserRadiusRef = useSharedValue(eraserRadius);
+  const rulerStateRef = useSharedValue<CanvasRulerState | null>(rulerState);
+  const rulerLiveState = useSharedValue<CanvasRulerState | null>(null);
+  const pixelEraserPath = useSharedValue<readonly Point[]>([]);
+  const pixelEraserCursor = useSharedValue<{ readonly center: Point; readonly radius: number } | undefined>(undefined);
   const cropElementIdRef = useSharedValue<string | null>(cropElementId);
   const enableConnectorControlsRef = useSharedValue(enableConnectorControls);
   const showPortsRef = useSharedValue<CanvasPortsVisibility>(showPorts);
@@ -305,13 +326,19 @@ function EngineCanvas({
     inertiaRef.set(enableInertia);
     reducedMotionRef.set(prefersReducedMotion);
     penStyleRef.set(penStyle);
+    stylusOnlyDrawRef.set(stylusOnlyDraw);
+    eraserModeRef.set(eraserMode);
+    eraserRadiusRef.set(Math.max(4, Number.isFinite(eraserRadius) ? eraserRadius : 14));
+    rulerStateRef.set(rulerState ?? null);
     constrainProportionsRef.set(constrainProportions);
     marqueeModeRef.set(resolvedMarqueeMode);
     snapOptionsRef.set(snapOptions);
+    revision.set(revision.get() + 1);
   }, [
-    constrainProportions, constrainProportionsRef, enableInertia, inertiaRef, marqueeModeRef,
-    multiSelectMode, multiSelectRef, penStyle, penStyleRef, prefersReducedMotion, reducedMotionRef,
-    resolvedMarqueeMode, snapOptions, snapOptionsRef,
+    constrainProportions, constrainProportionsRef, enableInertia, eraserMode, eraserModeRef,
+    eraserRadius, eraserRadiusRef, inertiaRef, marqueeModeRef, multiSelectMode, multiSelectRef,
+    penStyle, penStyleRef, prefersReducedMotion, reducedMotionRef, resolvedMarqueeMode, revision,
+    rulerState, rulerStateRef, snapOptions, snapOptionsRef, stylusOnlyDraw, stylusOnlyDrawRef,
   ]);
 
   useEffect(() => {
@@ -446,7 +473,7 @@ function EngineCanvas({
     onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
     onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
     onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
-    onPenStrokeCommitted, onCursorChange, onTextEditFallback,
+    onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange,
   });
   const activeInteractionsRef = useRef(0);
   useEffect(() => {
@@ -455,13 +482,13 @@ function EngineCanvas({
       onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
       onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
       onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
-      onPenStrokeCommitted, onCursorChange, onTextEditFallback,
+      onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange,
     };
   }, [
     onConnectToBlank, onConnectorDoubleTap, onContextMenu, onCornerRadiusChange, onCursorChange,
     onElementDoubleTap, onExternalDrop, onImageStatusChange, onInteractionChange,
     onOptionDragDuplicate, onParametricHandleCommit, onParametricHandlePreview, onPathEditExit,
-    onPathVertexChange, onPenStrokeCommitted, onPortTap, onTextBoxScaleCommit,
+    onPathVertexChange, onPenStrokeCommitted, onPortTap, onRulerChange, onTextBoxScaleCommit,
     onTextEditFallback, onTransformPreview,
   ]);
   useEffect(() => { callbackRefs.current.onImageStatusChange?.(imageStatus); }, [imageStatus]);
@@ -526,6 +553,12 @@ function EngineCanvas({
     if (id) callbackRefs.current.onPenStrokeCommitted?.(id, draft.points, { held, origin: draft.origin });
   }, [engine]);
   const commitEraseFromUi = useCallback((ids: readonly string[]) => { commitErasePenIds(engine, ids); }, [engine]);
+  const commitPixelEraseFromUi = useCallback((worldPath: readonly Point[], radiusWorld: number) => {
+    commitPixelErasePath(engine, worldPath, radiusWorld);
+  }, [engine]);
+  const notifyRulerChangeFromUi = useCallback((next: CanvasRulerState) => {
+    callbackRefs.current.onRulerChange?.(next);
+  }, []);
   const syncConnectionPreview = useCallback((next: ConnectionPreviewUpdate) => applyConnectionPreviewToRuntime(runtime, next), [runtime]);
 
   useFrameCallback((info) => {
@@ -733,6 +766,8 @@ function EngineCanvas({
       snapGuideSegments: snapGuideSegments.get(),
       penDraft: penDraft.get(),
       penStyle: penStyleRef.get(),
+      ruler: rulerLiveState.get() ?? rulerStateRef.get(),
+      pixelEraserCursor: pixelEraserCursor.get(),
       cropElementId: cropElementIdRef.get(),
       cropPreview: cropPreview.get(),
       enableConnectorControls: enableConnectorControlsRef.get(),
@@ -787,6 +822,9 @@ function EngineCanvas({
         pathEditPreview.set(null);
         penDraft.set(null);
         erasedIds.set([]);
+        rulerLiveState.set(null);
+        pixelEraserPath.set([]);
+        pixelEraserCursor.set(undefined);
         cropPreview.set(undefined);
         connectorControlPreview.set(undefined);
         cameraMotion.set(null);
@@ -812,7 +850,8 @@ function EngineCanvas({
     activePointerScreen, affine, bootstrap, cameraMotion, connecting, connectorControlPreview,
     cornerRadiusPreview, cropPreview, dragAutoPanOffset, dragMode, dragQueue, editingRetiringTo,
     erasedIds, frame, groupPath, hoverFeedback, lassoPoints, lastDragTranslation, lastTap, marquee,
-    pathEditPreview, penDraft, pendingDragDelivery, pendingTransformStamp, pinch, reconnect,
+    pathEditPreview, penDraft, pendingDragDelivery, pendingTransformStamp, pinch,
+    pixelEraserCursor, pixelEraserPath, reconnect, rulerLiveState,
     selectedIds, selectedPathVertex, snapGuides, snapGuideSegments,
   ]);
 
@@ -833,6 +872,8 @@ function EngineCanvas({
     enableSnap, scene, frame, viewport, camera, cameraConstraintsRef, snapOptionsRef,
     gestureModifiersRef, selectedIds, activeTool, editingActive,
     gridSpacingRef, multiSelectRef, inertiaRef, reducedMotionRef, penStyleRef, penIdsRef,
+    stylusOnlyDrawRef, eraserModeRef, eraserRadiusRef, rulerStateRef, rulerLiveState,
+    pixelEraserPath, pixelEraserCursor,
     cropElementIdRef, enableConnectorControlsRef, selectionStyleRef, showRotationHandleRef,
     constrainProportionsRef, marqueeModeRef, elementHandleModesRef, cornerRadiusInfoRef,
     cornerRadiusPreview, parametricHandlesRef, selectedPathVertex, pathEditPreview,
@@ -842,7 +883,8 @@ function EngineCanvas({
     cropPreview, connectorControlPreview, cameraMotion, affine, snapGuides, snapGuideSegments,
     connecting, reconnect, pinch, lastTap, revision, stopCameraMotion, syncCameraToRuntime,
     notifyInteractionFromUi, requestCameraNavWhileEditing, applySelectionFromUi,
-    toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, beginEditFromUi, commitEditFromUi,
+    toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, commitPixelEraseFromUi,
+    notifyRulerChangeFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
@@ -918,6 +960,7 @@ function EngineCanvas({
         suppressBuiltInFallback={Boolean(onTextEditFallback)}
         onFallback={handleInPlaceFallback}
         onSemanticEdit={beginEditFromUi}
+        onInPlaceSelectionChange={onInPlaceSelectionChange}
       />
     </CanvasSurface>
   );

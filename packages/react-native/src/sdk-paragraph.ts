@@ -4,7 +4,14 @@ import { ClipOp, FontSlant, Skia, TextAlign, TextDecoration, TextDirection,
 import type { CanvasFontRegistry } from './font-registry.js';
 import type { CanvasTextFragment, CanvasTextSelectionLayout } from './sdk-text-selection.js';
 
-const paragraphAlign = { left: TextAlign.Left, center: TextAlign.Center, right: TextAlign.Right, start: TextAlign.Start, end: TextAlign.End };
+const paragraphAlign = {
+  left: TextAlign.Left,
+  center: TextAlign.Center,
+  right: TextAlign.Right,
+  justify: TextAlign.Justify,
+  start: TextAlign.Start,
+  end: TextAlign.End,
+};
 const textDecoration = { none: TextDecoration.NoDecoration, underline: TextDecoration.Underline, 'line-through': TextDecoration.LineThrough };
 
 type TextDraw = Extract<DrawInstruction, { kind: 'text' }>;
