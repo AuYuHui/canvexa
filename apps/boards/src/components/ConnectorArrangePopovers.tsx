@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BuiltinConnectorRoute, ConnectorMarker, SelectionArrangement } from '@canvexa/core';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { CheckIcon } from './ui/icons';
+import { CheckIcon, ColorWheelIcon } from './ui/icons';
 import { TEXT_COLOR_SWATCHES, type BoardsTheme } from './ui/theme';
 
 export type BoardConnectorMarker = ConnectorMarker;
@@ -50,6 +50,7 @@ export interface ConnectorStrokePopoverProps {
   readonly onChangeDash: (dash: readonly number[] | undefined) => void;
   readonly onChangeWidth: (width: number) => void;
   readonly onChangeColor: (color: string) => void;
+  readonly onOpenCustomColor?: () => void;
 }
 
 export function ConnectorStrokePopover({
@@ -62,9 +63,10 @@ export function ConnectorStrokePopover({
   onChangeDash,
   onChangeWidth,
   onChangeColor,
+  onOpenCustomColor,
 }: ConnectorStrokePopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Line Stroke" maxWidth={320}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Line Stroke" maxWidth={320} anchored>
       <View style={styles.section}>
         <Text style={[styles.label, { color: theme.textMuted }]}>PATTERN</Text>
         <View style={styles.rowGap}>
@@ -140,6 +142,19 @@ export function ConnectorStrokePopover({
               </AnimatedPillButton>
             );
           })}
+          {onOpenCustomColor ? (
+            <AnimatedPillButton
+              onPress={() => {
+                onClose();
+                onOpenCustomColor();
+              }}
+              accessibilityLabel="Custom line color wheel"
+              testID="connector-stroke-custom-color"
+              style={[styles.circleSwatch, { borderColor: theme.cardBorder, borderWidth: 1 }]}
+            >
+              <ColorWheelIcon size={24} />
+            </AnimatedPillButton>
+          ) : null}
         </View>
       </View>
     </AdaptiveSheet>
@@ -166,7 +181,7 @@ export function ConnectorEndsPopover({
   onChangeEnd,
 }: ConnectorEndsPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Line Endpoints" maxWidth={360}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Line Endpoints" maxWidth={360} anchored>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.endsScroll}>
         <View style={styles.section}>
           <Text style={[styles.label, { color: theme.textMuted }]}>START MARKER</Text>
@@ -234,7 +249,7 @@ export function ConnectorStylePopover({
   onEditLabel,
 }: ConnectorStylePopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Connection Style" maxWidth={310}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Connection Style" maxWidth={310} anchored>
       <View style={styles.section}>
         <View style={styles.rowGap}>
           {CONNECTOR_ROUTES.map((item) => {
@@ -272,16 +287,27 @@ export function ConnectorStylePopover({
   );
 }
 
+export type BoardBooleanOp = 'unite' | 'intersect' | 'subtract' | 'exclude';
+
+const BOOLEAN_OPS: readonly { readonly id: BoardBooleanOp; readonly label: string }[] = Object.freeze([
+  { id: 'unite', label: 'Unite' },
+  { id: 'intersect', label: 'Intersect' },
+  { id: 'subtract', label: 'Subtract' },
+  { id: 'exclude', label: 'Exclude' },
+]);
+
 export interface ArrangePopoverProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly theme: BoardsTheme;
   readonly count: number;
   readonly isSingleGroup: boolean;
+  readonly canBooleanCombine?: boolean;
   readonly onArrange: (op: SelectionArrangement) => void;
   readonly onGroup: () => void;
   readonly onUngroup?: () => void;
   readonly onAddConnectionLine?: () => void;
+  readonly onBooleanCombine?: (op: BoardBooleanOp) => void;
 }
 
 export function ArrangePopover({
@@ -290,13 +316,15 @@ export function ArrangePopover({
   theme,
   count,
   isSingleGroup,
+  canBooleanCombine = false,
   onArrange,
   onGroup,
   onUngroup,
   onAddConnectionLine,
+  onBooleanCombine,
 }: ArrangePopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Arrange" maxWidth={350}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Arrange" maxWidth={350} anchored>
       <View style={styles.section}>
         <Text style={[styles.label, { color: theme.textMuted }]}>ALIGN</Text>
         <View style={styles.grid3}>
@@ -388,6 +416,27 @@ export function ArrangePopover({
           ) : null}
         </View>
       </View>
+
+      {canBooleanCombine && onBooleanCombine ? (
+        <View style={styles.section}>
+          <Text style={[styles.label, { color: theme.textMuted }]}>COMBINE SHAPES</Text>
+          <View style={styles.rowGap}>
+            {BOOLEAN_OPS.map((op) => (
+              <AnimatedPillButton
+                key={op.id}
+                onPress={() => {
+                  onBooleanCombine(op.id);
+                  onClose();
+                }}
+                testID={`boolean-${op.id}`}
+                style={[styles.flexBtn, { backgroundColor: theme.surfaceMuted }]}
+              >
+                <Text style={[styles.chipText, { color: theme.textPrimary }]}>{op.label}</Text>
+              </AnimatedPillButton>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </AdaptiveSheet>
   );
 }

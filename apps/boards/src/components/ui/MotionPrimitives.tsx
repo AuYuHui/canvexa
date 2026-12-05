@@ -177,6 +177,8 @@ export interface AdaptiveSheetProps {
   readonly title?: string;
   readonly maxWidth?: number;
   readonly popoverAlign?: 'left' | 'center' | 'right';
+  /** When true on regular/tablet widths, uses a non-dimming transparent click-away overlay. */
+  readonly anchored?: boolean;
   readonly children: ReactNode;
 }
 
@@ -188,6 +190,7 @@ export function AdaptiveSheet({
   title,
   maxWidth = 380,
   popoverAlign = 'center',
+  anchored = false,
   children,
 }: AdaptiveSheetProps) {
   const layout = useBoardLayout();
@@ -234,13 +237,15 @@ export function AdaptiveSheet({
     ? (popoverAlign === 'left' ? 'flex-start' : popoverAlign === 'right' ? 'flex-end' : 'center')
     : 'stretch';
 
+  const backdropColor = anchored && layout.isRegular ? 'transparent' : theme.backdrop;
+
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <View
         style={[
           styles.sheetRoot,
           {
-            backgroundColor: theme.backdrop,
+            backgroundColor: backdropColor,
             justifyContent: layout.isRegular ? 'center' : 'flex-end',
             alignItems,
             padding: layout.isRegular ? 24 : 0,

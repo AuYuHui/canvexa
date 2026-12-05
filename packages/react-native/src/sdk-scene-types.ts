@@ -16,6 +16,8 @@ import { type CanvasRasterFrame, type CanvasRasterSource } from './sdk-raster-pl
 import { type CanvasLodState } from './sdk-render-lod.js';
 import { type SelectionAffine, type SnapGuides } from './sdk-selection-transform.js';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import type { CanvasParametricHandleDescriptor } from './canvas-view-special-handles.js';
+import type { PathEditFrameState } from './sdk-path-edit.js';
 import { type CanvasTextRange, type CanvasTextSelectionLayout } from './sdk-text-selection.js';
 import { type ViewIndex } from './sdk-view-index.js';
 import { type UiHitProgram } from './ui-hit-runtime.js';
@@ -120,7 +122,7 @@ export interface SdkPreparationCounts {
 }
 
 export type CanvasSelectionStyle = 'classic' | 'freeform';
-export type CanvasElementHandleMode = 'default' | 'textbox' | 'rounded-rect';
+export type CanvasElementHandleMode = 'default' | 'textbox' | 'rounded-rect' | 'four-corner';
 
 export interface SdkRenderFrame {
   readonly scene: SdkScene;
@@ -134,7 +136,11 @@ export interface SdkRenderFrame {
   readonly showRotationHandle?: boolean;
   readonly selectionEdgeHandles?: boolean;
   readonly selectionHandleMode?: CanvasElementHandleMode;
+  readonly selectionLocked?: boolean;
+  readonly parentGroupBounds?: Rect;
   readonly cornerRadiusKnob?: Point;
+  readonly parametricHandles?: readonly CanvasParametricHandleDescriptor[];
+  readonly freeformPathEdit?: PathEditFrameState;
   readonly lassoPoints?: readonly Point[];
   readonly hoverFeedback?: CanvasHoverFeedback;
   readonly renderCustomHoverCursor?: boolean;

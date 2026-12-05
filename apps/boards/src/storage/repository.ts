@@ -5,6 +5,7 @@ import {
   encodeCanvasPackage,
   importCanvasPackage,
   replayCanvasJournal,
+  type AssetRecord,
   type CanvasDocument,
   type CanvasPackageStorage,
 } from '@canvexa/core';
@@ -19,6 +20,7 @@ import {
 } from './package-io';
 import { BOARD_TEMPLATES, createTemplateDocument } from './templates';
 import {
+  DEFAULT_BOARD_GUIDE_SETTINGS,
   assertValidBoardId,
   isBoardBackgroundPreset,
   isBoardGridVariant,
@@ -41,9 +43,30 @@ export type BoardDocumentUpdates = Partial<Pick<BoardMeta, 'elementCount' | 'thu
 export type BoardMetaPatch = Partial<
   Pick<
     BoardMeta,
-    'title' | 'starred' | 'backgroundPreset' | 'gridVariant' | 'snapEnabled' | 'scenes' | 'thumbnailUri'
+    | 'title'
+    | 'starred'
+    | 'backgroundPreset'
+    | 'gridVariant'
+    | 'snapEnabled'
+    | 'snapToGrid'
+    | 'centerGuides'
+    | 'edgeGuides'
+    | 'spacingGuides'
+    | 'scenes'
+    | 'thumbnailUri'
   >
 >;
+
+export interface SaveBoardAssetOptions {
+  readonly mimeType?: string;
+  readonly extension?: string;
+}
+
+export interface SavedBoardAsset {
+  readonly asset: AssetRecord;
+  readonly assetId: string;
+  readonly uri: string;
+}
 
 export interface BoardRepositoryOptions {
   readonly now?: () => number;
@@ -83,6 +106,54 @@ function boardJournalDirPath(id: string): string {
 
 function boardThumbnailPath(id: string): string {
   return `${boardDirPath(id)}/thumb.png`;
+}
+
+function boardAssetsDirPath(id: string): string {
+  return `${boardDirPath(id)}/assets`;
+}
+
+const ASSET_MIME_EXTENSIONS: Readonly<Record<string, string>> = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/avif': '.avif',
+  'image/bmp': '.bmp',
+  'application/pdf': '.pdf',
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/wav': '.wav',
+};
+
+function resolveAssetExtension(options?: SaveBoardAssetOptions): string {
+  const rawExt = options?.extension?.trim().toLowerCase();
+  if (rawExt) {
+    const dotted = rawExt.startsWith('.') ? rawExt : `.${rawExt}`;
+    if (/^\.[a-z0-9]{1,8}$/.test(dotted)) return dotted;
+  }
+  const mime = options?.mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  return ASSET_MIME_EXTENSIONS[mime] ?? '.bin';
+}
+
+function stripBase64DataPrefix(raw: string): string {
+  if (typeof raw !== 'string') {
+    throw new Error('Expected base64 string');
+  }
+  const trimmed = raw.trim();
+  const comma = trimmed.indexOf(',');
+  const body = trimmed.toLowerCase().startsWith('data:') && comma !== -1
+    ? trimmed.slice(comma + 1)
+    : trimmed;
+  const cleaned = body.replace(/\s+/g, '');
+  if (!cleaned) {
+    throw new Error('Expected non-empty base64 payload');
+  }
+  return cleaned;
 }
 
 function sanitizeSceneFileKey(sceneId: string): string {
@@ -329,6 +400,10 @@ export class BoardRepository {
         backgroundPreset: 'paper',
         gridVariant: 'dots',
         snapEnabled: true,
+        snapToGrid: DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+        centerGuides: DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+        edgeGuides: DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+        spacingGuides: DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
         scenes,
         elementCount,
       });
@@ -446,6 +521,18 @@ export class BoardRepository {
       const snapEnabled = patch.snapEnabled !== undefined
         ? Boolean(patch.snapEnabled)
         : existing.snapEnabled;
+      const snapToGrid = patch.snapToGrid !== undefined
+        ? Boolean(patch.snapToGrid)
+        : (existing.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid);
+      const centerGuides = patch.centerGuides !== undefined
+        ? Boolean(patch.centerGuides)
+        : (existing.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides);
+      const edgeGuides = patch.edgeGuides !== undefined
+        ? Boolean(patch.edgeGuides)
+        : (existing.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides);
+      const spacingGuides = patch.spacingGuides !== undefined
+        ? Boolean(patch.spacingGuides)
+        : (existing.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides);
       const scenes = patch.scenes !== undefined
         ? normalizeBoardScenes(patch.scenes)
         : existing.scenes;
@@ -462,6 +549,10 @@ export class BoardRepository {
         backgroundPreset,
         gridVariant,
         snapEnabled,
+        snapToGrid,
+        centerGuides,
+        edgeGuides,
+        spacingGuides,
         scenes,
         elementCount: existing.elementCount,
         ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),
@@ -503,6 +594,37 @@ export class BoardRepository {
       return fallbackUri;
     }
     return undefined;
+  }
+
+  async saveBoardAsset(
+    boardId: string,
+    base64Data: string,
+    options: SaveBoardAssetOptions = {},
+  ): Promise<SavedBoardAsset> {
+    const validId = assertValidBoardId(boardId);
+    const cleanBase64 = stripBase64DataPrefix(base64Data);
+    const digest = await this.#packageStorage.digest(cleanBase64);
+    const ext = resolveAssetExtension(options);
+    const assetsDir = boardAssetsDirPath(validId);
+    const relPath = `${assetsDir}/${digest.slice(0, 24)}${ext}`;
+
+    await this.#adapter.ensureDir(assetsDir);
+    if (!(await this.#adapter.exists(relPath))) {
+      if (this.#adapter.writeBase64) {
+        await this.#adapter.writeBase64(relPath, cleanBase64);
+      } else {
+        await this.#adapter.writeText(relPath, cleanBase64);
+      }
+    }
+
+    const uri = this.#adapter.resolveUri ? this.#adapter.resolveUri(relPath) : relPath;
+    const asset: AssetRecord = Object.freeze({
+      id: `asset-${digest.slice(0, 16)}`,
+      contentId: `sha256:${digest}`,
+      uri,
+      version: 1,
+    });
+    return Object.freeze({ asset, assetId: asset.id, uri });
   }
 
   async saveBoardThumbnail(boardId: string, pngBase64: string): Promise<string> {
@@ -617,6 +739,10 @@ export class BoardRepository {
         backgroundPreset: source.backgroundPreset,
         gridVariant: source.gridVariant,
         snapEnabled: source.snapEnabled,
+        snapToGrid: source.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+        centerGuides: source.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+        edgeGuides: source.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+        spacingGuides: source.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
         scenes: Object.freeze(copiedScenes),
         elementCount,
         ...(copiedBoardThumb !== undefined ? { thumbnailUri: copiedBoardThumb } : {}),
@@ -680,6 +806,10 @@ export class BoardRepository {
         backgroundPreset: envelope.meta.backgroundPreset,
         gridVariant: envelope.meta.gridVariant,
         snapEnabled: envelope.meta.snapEnabled,
+        snapToGrid: envelope.meta.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+        centerGuides: envelope.meta.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+        edgeGuides: envelope.meta.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+        spacingGuides: envelope.meta.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
         scenes: cloneScenes(envelope.meta.scenes, now),
         elementCount,
       });

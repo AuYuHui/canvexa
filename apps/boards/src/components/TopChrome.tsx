@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import type { BoardBackgroundPreset, BoardGridVariant, BoardMeta } from '../storage';
+import {
+  DEFAULT_BOARD_GUIDE_SETTINGS,
+  type BoardBackgroundPreset, type BoardGridVariant, type BoardMeta,
+} from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import {
   BackIcon, ChevronIcon, MarqueeIcon, MiniMapIcon, MoreDotsIcon, RedoIcon, SearchIcon, ShareIcon, UndoIcon,
@@ -28,6 +31,12 @@ export interface TopChromeProps {
   readonly onChangeBackground: (preset: BoardBackgroundPreset) => void;
   readonly onChangeGrid: (variant: BoardGridVariant) => void;
   readonly onToggleSnap: (enabled: boolean) => void;
+  readonly onUpdateGuideSettings?: (patch: {
+    readonly snapToGrid?: boolean;
+    readonly centerGuides?: boolean;
+    readonly edgeGuides?: boolean;
+    readonly spacingGuides?: boolean;
+  }) => void;
   readonly onSelectAll: () => void;
   readonly onCopySelection: () => void;
   readonly onPasteClipboard: () => void;
@@ -61,6 +70,7 @@ export function TopChrome({
   onChangeBackground,
   onChangeGrid,
   onToggleSnap,
+  onUpdateGuideSettings,
   onSelectAll,
   onCopySelection,
   onPasteClipboard,
@@ -288,7 +298,7 @@ export function TopChrome({
         </View>
 
         <View style={[styles.switchRow, { borderTopColor: theme.divider }]}>
-          <View>
+          <View style={styles.switchCopy}>
             <Text style={[styles.switchTitle, { color: theme.textPrimary }]}>Smart Snap Guides</Text>
             <Text style={[styles.switchSubtitle, { color: theme.textMuted }]}>
               Align cards & shapes automatically while dragging
@@ -300,6 +310,47 @@ export function TopChrome({
             trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
           />
         </View>
+
+        {board.snapEnabled && onUpdateGuideSettings ? (
+          <View style={styles.guideSubList}>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Snap to Grid</Text>
+              <Switch
+                value={board.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid}
+                onValueChange={(snapToGrid) => onUpdateGuideSettings({ snapToGrid })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-snap-to-grid"
+              />
+            </View>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Center Guides</Text>
+              <Switch
+                value={board.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides}
+                onValueChange={(centerGuides) => onUpdateGuideSettings({ centerGuides })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-center-guides"
+              />
+            </View>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Edge Guides</Text>
+              <Switch
+                value={board.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides}
+                onValueChange={(edgeGuides) => onUpdateGuideSettings({ edgeGuides })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-edge-guides"
+              />
+            </View>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Spacing Guides</Text>
+              <Switch
+                value={board.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides}
+                onValueChange={(spacingGuides) => onUpdateGuideSettings({ spacingGuides })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-spacing-guides"
+              />
+            </View>
+          </View>
+        ) : null}
       </AdaptiveSheet>
 
       <AdaptiveSheet
@@ -447,6 +498,24 @@ const styles = StyleSheet.create({
   presetRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  switchCopy: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  guideSubList: {
+    marginTop: 8,
+    gap: 6,
+  },
+  guideRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  guideLabel: {
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   presetTile: {
     flex: 1,

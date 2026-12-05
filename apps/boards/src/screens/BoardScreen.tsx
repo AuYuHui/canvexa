@@ -2,62 +2,62 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ActivityIndicator, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import {
   CanvasEngine, screenToWorld,
-  type CameraPose, type ElementRecord, type JsonObject, type Point, type SelectionArrangement,
+  type CameraConstraints, type CameraPose, type ElementRecord, type Point,
+  type SelectionArrangement, type SnapOptions,
 } from '@canvexa/core';
 import {
   Background, CanvasAnchoredOverlay, CanvasMiniMap, CanvasProvider, CanvasView,
-  useCanvas, useCommand, useHistory, useSelection, useViewport,
-  type CanvasConnectBlankSource, type CanvasCursorKind, type CanvasFlipAxis,
-  type CanvasPenStrokeMeta, type CanvasReorderOperation, type CanvasRuntimeTool,
-  type CanvasTransformPreview,
+  EMPTY_GESTURE_MODIFIERS, useCanvas, useCommand, useHistory, useSelection, useViewport,
+  type CanvasConnectBlankSource, type CanvasContextMenuEvent, type CanvasCursorKind,
+  type CanvasFlipAxis, type CanvasGestureModifiers, type CanvasReorderOperation,
+  type CanvasRuntimeTool, type CanvasTransformPreview, type UseCanvasImagesOptions,
 } from '@canvexa/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { NativeModifiersEvent } from '../../modules/canvas-native-bridge';
 import { resetCanvasPointerCursor, setCanvasPointerCursor } from '../../modules/canvas-pointer-cursor';
-import { BOARD_ELEMENT_TYPES, boardsPlugin, recognizeDrawnShape, type BoardShapeKind } from '../elements';
 import {
-  createBoardAutosave,
+  BOARD_ELEMENT_TYPES, boardsPlugin, canBreakApartElement, getShapeParametricHandles,
+  isBooleanEligibleElement,
+} from '../elements';
+import {
+  createBoardAutosave, DEFAULT_BOARD_GUIDE_SETTINGS,
   type BoardBackgroundPreset, type BoardGridVariant, type BoardMeta, type BoardRepository,
-  type BoardScene,
 } from '../storage';
 import {
-  buildDefaultConnectorStyle, buildElementHandleModes, buildShapeInsertProps,
-  buildStickyInsertProps, buildTextBoxInsertProps, buildTextEditorDraft, buildTextSaveProps,
-  commitShapeCornerRadius, commitTextBoxProportionalScale, computeSelectionWorldBounds,
-  createQuickConnectedNode, nextFrontOrder, nudgeSelectedElements, pickAndReplacePhotoAsset,
-  recognizedShapeLabel, replacePenStrokeWithRecognized, resolveFacingEndpoints,
-  resolveSelectedCornerRadiusInfo, toggleSelectionTypography,
-  type NudgeCoalesceState,
+  buildElementHandleModes, commitShapeCornerRadius, commitTextBoxProportionalScale,
+  computeSelectionWorldBounds, isQuickLookAttachment, resolveSelectedCornerRadiusInfo,
 } from '../components/BoardHelpers';
-import { BoardKeyboardShortcuts, type BoardShortcutAction } from '../components/BoardKeyboardShortcuts';
+import { createBoardCanvasImageLoader } from '../components/BoardImageLoader';
+import { getPhotoCropZoomPercent, readPhotoMaskKind } from '../components/BoardVectorHelpers';
+import { BoardKeyboardShortcuts } from '../components/BoardKeyboardShortcuts';
 import { BoardSearchBar } from '../components/BoardSearchBar';
+import { useBoardWorkspaceActions, type ToastExtraOptions } from '../components/BoardWorkspaceActions';
+import { BoardWorkspaceOverlays } from '../components/BoardWorkspaceOverlays';
+import type { BoardContextMenuRequest } from '../components/CanvasContextMenu';
 import {
   CanvasEdgeScrollbars, QuickCanvasToggles, TransformHudPill,
 } from '../components/CanvasEdgeScrollbars';
 import { ContextActionBar } from '../components/ContextActionBar';
 import { CreationPill } from '../components/CreationPill';
 import { DrawToolbar, resolveCanvasPenStyle, type DrawState } from '../components/DrawToolbar';
+import { ImageMaskBar } from '../components/ImageMaskBar';
 import {
-  copySelectionToClipboard, ExportModal, pasteFromClipboardToCanvas,
-} from '../components/ExportModal';
-import { InsertMediaSheet } from '../components/InsertMediaSheet';
-import { MediaPreviewModal } from '../components/MediaPreviewModal';
-import {
-  QuickConnectPopover, type QuickConnectNodeKind, type QuickConnectRequest,
-} from '../components/QuickConnectPopover';
+  PathEditStatusPill, PenPathCanvasOverlay, PenPathToolbar,
+} from '../components/PenPathOverlay';
+import type { QuickConnectRequest } from '../components/QuickConnectPopover';
 import { ScenesNavigator } from '../components/ScenesNavigator';
-import { ShapePickerSheet, type QuickLineKind } from '../components/ShapePickerSheet';
-import {
-  buildStylePatchForRecord, extractElementStyle,
-  type CopiedElementStyle, type StyleSourceKind,
-} from '../components/StyleClipboard';
-import { TextEditorModal, type TextEditorDraft, type TextEditorResult } from '../components/TextEditorModal';
-import {
-  captureAndPersistBoardThumbnail, captureAndPersistSceneThumbnail,
-} from '../components/ThumbnailCapture';
+import type { CopiedElementStyle, StyleSourceKind } from '../components/StyleClipboard';
+import type { TextEditorDraft } from '../components/TextEditorModal';
+import { captureAndPersistBoardThumbnail } from '../components/ThumbnailCapture';
 import { TopChrome } from '../components/TopChrome';
-import { AnimatedPillButton, FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
+import { FadeSlideOverlay, UndoToast } from '../components/ui/MotionPrimitives';
 import { BOARD_VISUAL_TOKENS } from '../components/ui/motion-tokens';
 import { CANVAS_PRESETS, getBoardTheme, useBoardLayout } from '../components/ui/theme';
+
+const BOARD_CAMERA_CONSTRAINTS: Partial<CameraConstraints> = Object.freeze({
+  minZoom: 0.1,
+  maxZoom: 4.0,
+});
 
 export interface BoardScreenProps {
   readonly board: BoardMeta;
@@ -217,13 +217,20 @@ function BoardWorkspace({
   const [exportOpen, setExportOpen] = useState(false);
   const [textDraft, setTextDraft] = useState<TextEditorDraft | null>(null);
   const [previewRecord, setPreviewRecord] = useState<ElementRecord | null>(null);
+  const [descriptionRecord, setDescriptionRecord] = useState<ElementRecord | null>(null);
   const [cropElementId, setCropElementId] = useState<string | null>(null);
+  const [pathEditElementId, setPathEditElementId] = useState<string | null>(null);
+  const [penPathActive, setPenPathActive] = useState(false);
+  const [penPathPoints, setPenPathPoints] = useState<readonly Point[]>([]);
+  const [parametricHudLabel, setParametricHudLabel] = useState<string | null>(null);
   const [presentingIndex, setPresentingIndex] = useState<number | null>(null);
   const [copiedStyle, setCopiedStyle] = useState<CopiedElementStyle | null>(null);
   const [insertStyles, setInsertStyles] = useState<Partial<Record<StyleSourceKind, CopiedElementStyle>>>({});
   const [constrainProportions, setConstrainProportions] = useState(false);
   const [transformPreview, setTransformPreview] = useState<CanvasTransformPreview | null>(null);
   const [quickConnectReq, setQuickConnectReq] = useState<QuickConnectRequest | null>(null);
+  const [contextMenuReq, setContextMenuReq] = useState<BoardContextMenuRequest | null>(null);
+  const [gestureModifiers, setGestureModifiers] = useState<CanvasGestureModifiers>(EMPTY_GESTURE_MODIFIERS);
   const [drawState, setDrawState] = useState<DrawState>({ brush: 'pen', color: '#1E293B', widthIndex: 1 });
   const [toast, setToast] = useState<{
     readonly message: string;
@@ -233,14 +240,8 @@ function BoardWorkspace({
   } | null>(null);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const insertOffsetRef = useRef(0);
-  const nudgeCoalesceRef = useRef<NudgeCoalesceState | null>(null);
 
-  const showToast = useCallback((
-    message: string,
-    allowUndo = false,
-    extra?: { readonly actionLabel: string; readonly onAction: () => void; readonly durationMs?: number },
-  ) => {
+  const showToast = useCallback((message: string, allowUndo = false, extra?: ToastExtraOptions) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({
       message,
@@ -266,88 +267,89 @@ function BoardWorkspace({
   const activeCropId = cropElementId && selection.count === 1 && selection.primaryId === cropElementId
     ? cropElementId
     : null;
+  const activeCropRecord = activeCropId ? engine.document.elements[activeCropId] : undefined;
+  const activePathEditId = pathEditElementId && engine.document.elements[pathEditElementId]
+    ? pathEditElementId
+    : null;
   const penStyle = useMemo(() => resolveCanvasPenStyle(drawState), [drawState]);
   const zoomPercent = Math.max(10, Math.round(viewport.camera.zoom * 100));
   const selectionBounds = selection.hasSelection ? computeSelectionWorldBounds(engine, selection.ids) : null;
   const elementHandleModes = buildElementHandleModes(engine);
   const cornerRadiusInfo = resolveSelectedCornerRadiusInfo(engine, selection.ids);
+  const primaryRecord = selection.count === 1 && selection.primaryId
+    ? engine.document.elements[selection.primaryId]
+    : undefined;
+  const parametricHandles = !activePathEditId && !activeCropId && !penPathActive
+    && primaryRecord && !primaryRecord.locked
+    ? getShapeParametricHandles(primaryRecord, engine.scene.elements[primaryRecord.id]?.worldMatrix)
+    : [];
+  const snapOptions = useMemo<SnapOptions>(() => ({
+    grid: board.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+    centers: board.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+    edges: board.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+    spacing: board.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+  }), [board.centerGuides, board.edgeGuides, board.snapToGrid, board.spacingGuides]);
+  const imageOptions = useMemo<UseCanvasImagesOptions>(
+    () => ({ loader: createBoardCanvasImageLoader() }),
+    [],
+  );
 
-  const nextInsertionPoint = useCallback((width: number, height: number): readonly [number, number] => {
-    const centerScreen: readonly [number, number] = [viewport.viewport[0] / 2, viewport.viewport[1] / 2];
-    const [wx, wy] = screenToWorld(viewport.camera, centerScreen);
-    const step = (insertOffsetRef.current % 6) * 22;
-    insertOffsetRef.current += 1;
-    return [Math.round(wx - width / 2 + step), Math.round(wy - height / 2 + step)];
-  }, [viewport.camera, viewport.viewport]);
+  const handleSaveInsertStyle = useCallback((style: CopiedElementStyle) => {
+    setInsertStyles((prev) => ({ ...prev, [style.sourceType]: style }));
+    showToast(`Saved default ${style.sourceType} style`);
+  }, [showToast]);
 
-  const handleAddSticky = useCallback(() => {
-    const props = buildStickyInsertProps(insertStyles.sticky);
-    const [x, y] = nextInsertionPoint(props.width, props.height);
-    const order = nextFrontOrder(engine);
-    let createdId = '';
-    engine.transaction('Add sticky note', (tx) => {
-      createdId = tx.create(BOARD_ELEMENT_TYPES.sticky, { x, y, order, props });
-    });
-    if (createdId) { setTool('select'); select([createdId]); showToast('Added sticky note', true); }
-  }, [engine, insertStyles.sticky, nextInsertionPoint, select, setTool, showToast]);
+  const handleCancelPenPath = useCallback(() => {
+    setPenPathActive(false);
+    setPenPathPoints([]);
+  }, []);
 
-  const handleAddShape = useCallback((kind: BoardShapeKind) => {
-    const props = buildShapeInsertProps(kind, insertStyles.shape);
-    const [x, y] = nextInsertionPoint(props.width, props.height);
-    const order = nextFrontOrder(engine);
-    let createdId = '';
-    engine.transaction('Add shape', (tx) => {
-      createdId = tx.create(BOARD_ELEMENT_TYPES.shape, { x, y, order, props });
-    });
-    if (createdId) { setTool('select'); select([createdId]); showToast('Added shape', true); }
-  }, [engine, insertStyles.shape, nextInsertionPoint, select, setTool, showToast]);
+  const handleStartPenPath = useCallback(() => {
+    clearSelection();
+    setCropElementId(null);
+    setPathEditElementId(null);
+    setTool('select');
+    setPenPathPoints([]);
+    setPenPathActive(true);
+    showToast('Tap canvas to place path vertices');
+  }, [clearSelection, setTool, showToast]);
 
-  const handleAddLine = useCallback((kind: QuickLineKind) => {
-    const [x, y] = nextInsertionPoint(180, 72);
-    const order = nextFrontOrder(engine);
-    const route = kind === 'connection' ? 'bezier' : 'straight';
-    const saved = insertStyles.connector;
-    const style = saved?.connectorStyle
-      ? { ...buildDefaultConnectorStyle(preset.isDark, kind), ...saved.connectorStyle }
-      : buildDefaultConnectorStyle(preset.isDark, kind);
-    let createdId = '';
-    engine.transaction(`Add ${kind}`, (tx) => {
-      createdId = tx.create('connector', {
-        order,
-        props: {
-          source: { point: [x, y + 60] },
-          target: { point: [x + 180, y] },
-          route: saved?.connectorRoute ?? route,
-          style,
-        } as JsonObject,
-      });
-    });
-    if (createdId) {
-      setTool('select');
-      select([createdId]);
-      showToast(kind === 'line' ? 'Added line' : kind === 'arrow' ? 'Added arrow' : 'Added connector', true);
-    }
-  }, [engine, insertStyles.connector, nextInsertionPoint, preset.isDark, select, setTool, showToast]);
-
-  const handleConnectSelection = useCallback(() => {
-    if (selection.ids.length < 2) return;
-    const [sourceId, targetId] = selection.ids;
-    if (!sourceId || !targetId) return;
-    const [source, target] = resolveFacingEndpoints(engine, sourceId, targetId);
-    const order = nextFrontOrder(engine);
-    const saved = insertStyles.connector;
-    const style = saved?.connectorStyle
-      ? { ...buildDefaultConnectorStyle(preset.isDark, 'connection'), ...saved.connectorStyle }
-      : buildDefaultConnectorStyle(preset.isDark, 'connection');
-    let createdId = '';
-    engine.transaction('Add connection line', (tx) => {
-      createdId = tx.create('connector', {
-        order,
-        props: { source, target, route: saved?.connectorRoute ?? 'bezier', style } as JsonObject,
-      });
-    });
-    if (createdId) { setTool('select'); select([createdId]); showToast('Connected elements', true); }
-  }, [engine, insertStyles.connector, preset.isDark, select, selection.ids, setTool, showToast]);
+  const actions = useBoardWorkspaceActions({
+    board,
+    repository,
+    engine,
+    isDark: preset.isDark,
+    selection,
+    viewport,
+    history,
+    dispatch,
+    setTool,
+    select,
+    clearSelection,
+    copiedStyle,
+    insertStyles,
+    quickConnectReq,
+    contextMenuReq,
+    searchOpen,
+    pathEditElementId: activePathEditId,
+    penPathActive,
+    onSetCopiedStyle: setCopiedStyle,
+    onSaveInsertStyle: handleSaveInsertStyle,
+    onSetQuickConnectReq: setQuickConnectReq,
+    onSetContextMenuReq: setContextMenuReq,
+    onSetSearchOpen: setSearchOpen,
+    onSetTextDraft: setTextDraft,
+    onSetPreviewRecord: setPreviewRecord,
+    onSetDescriptionRecord: setDescriptionRecord,
+    onSetCropElementId: setCropElementId,
+    onSetPathEditElementId: setPathEditElementId,
+    onSetParametricHudLabel: setParametricHudLabel,
+    onCancelPenPath: handleCancelPenPath,
+    onUpdateMeta,
+    onBoardUpdated,
+    onOpenBoard,
+    showToast,
+  });
 
   const handleConnectToBlank = useCallback(
     (source: CanvasConnectBlankSource, worldPoint: Point, screenPoint: Point) => {
@@ -356,24 +358,17 @@ function BoardWorkspace({
     [],
   );
 
-  const handlePickQuickConnect = useCallback((kind: QuickConnectNodeKind, req: QuickConnectRequest) => {
-    const createdId = createQuickConnectedNode(
-      engine, kind, req.source, req.worldPoint, preset.isDark, insertStyles,
-    );
-    setQuickConnectReq(null);
-    if (createdId) { setTool('select'); select([createdId]); showToast('Connected new item', true); }
-  }, [engine, insertStyles, preset.isDark, select, setTool, showToast]);
-
-  const handleAddTextBox = useCallback(() => {
-    const props = buildTextBoxInsertProps(preset.isDark, insertStyles.textbox);
-    const [x, y] = nextInsertionPoint(props.width, props.height);
-    const order = nextFrontOrder(engine);
-    let createdId = '';
-    engine.transaction('Add text box', (tx) => {
-      createdId = tx.create(BOARD_ELEMENT_TYPES.textbox, { x, y, order, props });
+  const handleContextMenu = useCallback((event: CanvasContextMenuEvent) => {
+    if (event.elementId && !selection.ids.includes(event.elementId)) {
+      select([event.elementId]);
+    }
+    setContextMenuReq({
+      screenPoint: event.screenPoint,
+      worldPoint: event.worldPoint,
+      target: event.target,
+      elementId: event.elementId,
     });
-    if (createdId) { setTool('select'); select([createdId]); showToast('Added text box', true); }
-  }, [engine, insertStyles.textbox, nextInsertionPoint, preset.isDark, select, setTool, showToast]);
+  }, [select, selection.ids]);
 
   const handleToggleDraw = useCallback(() => {
     if (isDrawMode) { setTool('select'); return; }
@@ -391,148 +386,33 @@ function BoardWorkspace({
     setInsertMediaOpen(true);
   }, [activeTool, setTool]);
 
-  const handleOpenTextEditor = useCallback((record: ElementRecord) => {
-    setTextDraft(buildTextEditorDraft(record));
+  const handleModifiersChange = useCallback((mods: NativeModifiersEvent) => {
+    setGestureModifiers(mods);
   }, []);
 
-  const handleTextEditFallback = useCallback((elementId: string) => {
-    const record = engine.document.elements[elementId];
-    if (record) handleOpenTextEditor(record);
-  }, [engine, handleOpenTextEditor]);
-
-  const handleSaveTextEditor = useCallback((elementId: string, result: TextEditorResult) => {
-    const record = engine.document.elements[elementId];
-    if (!record) return;
-    engine.transaction('Edit text', (tx) => {
-      tx.setProps(elementId, buildTextSaveProps(record, result, preset.isDark));
-    });
-  }, [engine, preset.isDark]);
-
-  const handleReplaceImage = useCallback((record: ElementRecord) => {
-    void pickAndReplacePhotoAsset(engine, board.id, record)
-      .then((nextId) => {
-        if (!nextId) return;
-        select([nextId]);
-        setCropElementId(null);
-        showToast('Replaced image', true);
-      })
-      .catch((err: unknown) => showToast(err instanceof Error ? err.message : 'Replace image failed'));
-  }, [board.id, engine, select, showToast]);
-
-  const handleCopySelection = useCallback(() => {
-    void copySelectionToClipboard(engine, selection.ids)
-      .then((msg) => showToast(msg))
-      .catch((err: unknown) => showToast(err instanceof Error ? err.message : 'Copy failed'));
-  }, [engine, selection.ids, showToast]);
-
-  const handlePasteClipboard = useCallback(() => {
-    void pasteFromClipboardToCanvas(engine)
-      .then(({ message, roots }) => { if (roots.length > 0) select(roots); showToast(message, true); })
-      .catch((err: unknown) => showToast(err instanceof Error ? err.message : 'Paste failed'));
-  }, [engine, select, showToast]);
-
-  const handleKeyboardAction = useCallback((action: BoardShortcutAction) => {
-    switch (action.kind) {
-      case 'undo': history.undo(); return;
-      case 'redo': history.redo(); return;
-      case 'copy': handleCopySelection(); return;
-      case 'paste': handlePasteClipboard(); return;
-      case 'copy-style': {
-        const rec = selection.primaryId ? engine.document.elements[selection.primaryId] : undefined;
-        const extracted = extractElementStyle(rec);
-        if (extracted) { setCopiedStyle(extracted); showToast('Style copied'); }
-        return;
-      }
-      case 'paste-style': {
-        if (!copiedStyle || !selection.hasSelection) return;
-        let applied = 0;
-        engine.transaction('Paste style', (tx) => {
-          for (const id of selection.ids) {
-            const rec = engine.document.elements[id];
-            const next = rec ? buildStylePatchForRecord(rec, copiedStyle) : null;
-            if (rec && next) { tx.setProps(id, next as JsonObject); applied += 1; }
-          }
-        });
-        if (applied > 0) showToast('Style pasted');
-        return;
-      }
-      case 'duplicate': if (selection.hasSelection) { dispatch({ kind: 'duplicate' }); showToast('Duplicated', true); } return;
-      case 'select-all': selection.selectAll(); return;
-      case 'delete': if (selection.hasSelection) { dispatch({ kind: 'delete' }); showToast('Deleted', true); } return;
-      case 'find': setSearchOpen(true); return;
-      case 'format': nudgeCoalesceRef.current = null; toggleSelectionTypography(engine, selection.ids, action.style); return;
-      case 'nudge':
-        nudgeCoalesceRef.current = nudgeSelectedElements(
-          engine, selection.ids, action.dx, action.dy, nudgeCoalesceRef.current,
-        );
-        return;
-      case 'escape':
-        if (quickConnectReq) setQuickConnectReq(null);
-        else if (searchOpen) setSearchOpen(false);
-        else clearSelection();
-        return;
-    }
-  }, [clearSelection, copiedStyle, dispatch, engine, handleCopySelection, handlePasteClipboard, history, quickConnectReq, searchOpen, selection, showToast]);
-
-  const handlePenStrokeCommitted = useCallback((elementId: string, points: readonly Point[], meta: CanvasPenStrokeMeta) => {
-    const recognized = recognizeDrawnShape(points, meta.origin);
-    if (!recognized) return;
-    if (meta.held) {
-      const createdId = replacePenStrokeWithRecognized(engine, elementId, recognized, preset.isDark);
-      if (createdId) showToast('Snapped to shape', true);
-      return;
-    }
-    showToast('Shape detected', false, {
-      actionLabel: recognizedShapeLabel(recognized),
-      durationMs: 3200,
-      onAction: () => {
-        const createdId = replacePenStrokeWithRecognized(engine, elementId, recognized, preset.isDark);
-        if (createdId) showToast('Snapped to shape', true);
-      },
-    });
-  }, [engine, preset.isDark, showToast]);
-
-  const handleAddScene = useCallback(() => {
-    const nextScene: BoardScene = { id: `scene-${Date.now()}`, name: `Scene ${board.scenes.length + 1}`, camera: { ...viewport.camera }, createdAt: Date.now() };
-    const region = viewport.bounds;
-    showToast(`Saved "${nextScene.name}"`);
-    void onUpdateMeta({ scenes: [...board.scenes, nextScene] }).then((updated) => {
-      if (updated) void captureAndPersistSceneThumbnail(engine, repository, board.id, nextScene.id, region, onBoardUpdated);
-    });
-  }, [board.id, board.scenes, engine, onBoardUpdated, onUpdateMeta, repository, showToast, viewport.bounds, viewport.camera]);
-
-  const handleUpdateSceneView = useCallback((sceneId: string) => {
-    const region = viewport.bounds;
-    showToast('Updated scene view');
-    void onUpdateMeta({ scenes: board.scenes.map((s) => (s.id === sceneId ? { ...s, camera: { ...viewport.camera } } : s)) }).then((updated) => {
-      if (updated) void captureAndPersistSceneThumbnail(engine, repository, board.id, sceneId, region, onBoardUpdated);
-    });
-  }, [board.id, board.scenes, engine, onBoardUpdated, onUpdateMeta, repository, showToast, viewport.bounds, viewport.camera]);
-
-  const handleReorderScene = useCallback((sceneId: string, direction: 'up' | 'down') => {
-    const idx = board.scenes.findIndex((s) => s.id === sceneId);
-    const target = direction === 'up' ? idx - 1 : idx + 1;
-    if (idx < 0 || target < 0 || target >= board.scenes.length) return;
-    const copy = [...board.scenes];
-    const [moved] = copy.splice(idx, 1);
-    copy.splice(target, 0, moved);
-    onUpdateMeta({ scenes: copy });
-  }, [board.scenes, onUpdateMeta]);
-
-  const handleDuplicateBoard = useCallback(() => {
-    void repository.duplicateBoard(board.id)
-      .then((copy) => { showToast(`Duplicated as "${copy.title}"`); onOpenBoard(copy); })
-      .catch(() => showToast('Could not duplicate board'));
-  }, [board.id, onOpenBoard, repository, showToast]);
+  const anySelectedLocked = selection.ids.some((id) => engine.document.elements[id]?.locked === true);
+  const canCopyPrimaryStyle = Boolean(
+    primaryRecord
+    && (primaryRecord.type === BOARD_ELEMENT_TYPES.sticky
+      || primaryRecord.type === BOARD_ELEMENT_TYPES.shape
+      || primaryRecord.type === BOARD_ELEMENT_TYPES.textbox
+      || primaryRecord.type === 'connector'),
+  );
+  const canMakePrimaryEditable = Boolean(primaryRecord && !primaryRecord.locked && isBooleanEligibleElement(primaryRecord));
+  const canBreakPrimaryApart = Boolean(primaryRecord && !primaryRecord.locked && canBreakApartElement(primaryRecord));
 
   const topPadding = Math.max(12, insets.top + 8);
   const bottomPadding = Math.max(14, insets.bottom + 10);
   const portsVisible = showConnectors || activeTool === 'connect';
   const anyModalOpen = Boolean(
-    shapePickerOpen || insertMediaOpen || exportOpen || textDraft || previewRecord || quickConnectReq,
+    shapePickerOpen || insertMediaOpen || exportOpen || textDraft || previewRecord
+    || descriptionRecord || quickConnectReq || contextMenuReq,
   );
-  const contextVisible = !isInteracting && !isActivelyInking && selection.hasSelection && !editingSnap.active && !quickConnectReq;
-  const shortcutsEnabled = !editingSnap.active && !textDraft && !searchOpen && !shapePickerOpen && !insertMediaOpen && !exportOpen;
+  const contextVisible = !isInteracting && !isActivelyInking && selection.hasSelection
+    && !anySelectedLocked && !editingSnap.active && !quickConnectReq && !contextMenuReq
+    && !activePathEditId && !penPathActive;
+  const shortcutsEnabled = !editingSnap.active && !textDraft && !descriptionRecord
+    && !searchOpen && !shapePickerOpen && !insertMediaOpen && !exportOpen && !previewRecord;
 
   const handleCursorChange = useCallback((cursor: CanvasCursorKind) => {
     if (anyModalOpen) {
@@ -555,25 +435,39 @@ function BoardWorkspace({
       <CanvasView
         engine={engine}
         background={preset.canvasBg}
+        imageOptions={imageOptions}
         enableInPlaceEditing
         allowMultilineInPlace
-        onTextEditFallback={handleTextEditFallback}
-        onConnectorDoubleTap={handleTextEditFallback}
+        onTextEditFallback={actions.handleTextEditFallback}
+        onConnectorDoubleTap={actions.handleTextEditFallback}
+        onElementDoubleTap={actions.handleElementDoubleTap}
         selectionStyle="freeform"
         showRotationHandle={false}
         constrainProportions={constrainProportions}
         marqueeMode="intersect"
         elementHandleModes={elementHandleModes}
-        cornerRadiusInfo={cornerRadiusInfo}
+        cornerRadiusInfo={parametricHandles.length > 0 ? null : cornerRadiusInfo}
+        parametricHandles={parametricHandles}
+        onParametricHandlePreview={actions.handleParametricHandlePreview}
+        onParametricHandleCommit={actions.handleParametricHandleCommit}
+        pathEditElementId={activePathEditId}
+        onPathEditExit={() => setPathEditElementId(null)}
         onCornerRadiusChange={(id, nextRadius) => commitShapeCornerRadius(engine, id, nextRadius)}
         onTextBoxScaleCommit={(id, scale) => commitTextBoxProportionalScale(engine, id, scale)}
         onTransformPreview={setTransformPreview}
+        onPortTap={actions.handlePortTap}
         onConnectToBlank={handleConnectToBlank}
-        onPenStrokeCommitted={handlePenStrokeCommitted}
+        onContextMenu={handleContextMenu}
+        onExternalDrop={actions.handleExternalDrop}
+        gestureModifiers={gestureModifiers}
+        onOptionDragDuplicate={actions.handleOptionDragDuplicate}
+        onPenStrokeCommitted={actions.handlePenStrokeCommitted}
         onCursorChange={handleCursorChange}
         renderCustomHoverCursor={Platform.OS === 'ios'}
         showPorts={portsVisible ? 'selected' : 'connect-only'}
         enableSnap={board.snapEnabled}
+        snapOptions={snapOptions}
+        cameraConstraints={BOARD_CAMERA_CONSTRAINTS}
         enableInertia
         animateCamera
         enableConnectorControls
@@ -593,6 +487,15 @@ function BoardWorkspace({
         />
       </CanvasView>
 
+      <PenPathCanvasOverlay
+        active={penPathActive}
+        points={penPathPoints}
+        camera={viewport.camera}
+        onAddScreenPoint={(pt) => {
+          setPenPathPoints((prev) => [...prev, screenToWorld(viewport.camera, pt)]);
+        }}
+      />
+
       <CanvasEdgeScrollbars
         engine={engine}
         viewportBounds={viewport.bounds}
@@ -603,7 +506,11 @@ function BoardWorkspace({
         bottomInset={bottomPadding + 54}
       />
 
-      <BoardKeyboardShortcuts enabled={shortcutsEnabled} onAction={handleKeyboardAction} />
+      <BoardKeyboardShortcuts
+        enabled={shortcutsEnabled}
+        onAction={actions.handleKeyboardAction}
+        onModifiersChange={handleModifiersChange}
+      />
 
       <View pointerEvents="box-none" style={[styles.topChromeLayer, { top: topPadding }]}>
         <TopChrome
@@ -630,10 +537,11 @@ function BoardWorkspace({
           onChangeBackground={(backgroundPreset: BoardBackgroundPreset) => onUpdateMeta({ backgroundPreset })}
           onChangeGrid={(gridVariant: BoardGridVariant) => onUpdateMeta({ gridVariant })}
           onToggleSnap={(snapEnabled) => onUpdateMeta({ snapEnabled })}
+          onUpdateGuideSettings={(patch) => { void onUpdateMeta(patch); }}
           onSelectAll={() => selection.selectAll()}
-          onCopySelection={handleCopySelection}
-          onPasteClipboard={handlePasteClipboard}
-          onDuplicateBoard={handleDuplicateBoard}
+          onCopySelection={actions.handleCopySelection}
+          onPasteClipboard={() => actions.handlePasteClipboard()}
+          onDuplicateBoard={actions.handleDuplicateBoard}
         />
 
         {layout.isRegular && !isDrawMode ? (
@@ -642,9 +550,9 @@ function BoardWorkspace({
               theme={theme}
               activeTool={activeTool}
               compact={false}
-              onAddSticky={handleAddSticky}
+              onAddSticky={() => actions.handleAddSticky()}
               onOpenShapes={() => setShapePickerOpen(true)}
-              onAddTextBox={handleAddTextBox}
+              onAddTextBox={() => actions.handleAddTextBox()}
               onToggleDraw={handleToggleDraw}
               onToggleConnect={handleToggleConnect}
             />
@@ -664,7 +572,11 @@ function BoardWorkspace({
         onClose={() => setSearchOpen(false)}
       />
 
-      <TransformHudPill preview={transformPreview} topOffset={topPadding + 56} />
+      <TransformHudPill
+        preview={transformPreview}
+        overrideLabel={parametricHudLabel}
+        topOffset={topPadding + 56}
+      />
 
       <CanvasAnchoredOverlay
         bounds={selectionBounds}
@@ -682,10 +594,7 @@ function BoardWorkspace({
           copiedStyle={copiedStyle}
           constrainProportions={constrainProportions}
           onCopyStyle={(style) => { setCopiedStyle(style); showToast('Style copied'); }}
-          onSaveInsertStyle={(style) => {
-            setInsertStyles((prev) => ({ ...prev, [style.sourceType]: style }));
-            showToast(`Saved default ${style.sourceType} style`);
-          }}
+          onSaveInsertStyle={handleSaveInsertStyle}
           onToggleConstrainProportions={(next) => {
             setConstrainProportions(next);
             showToast(next ? 'Proportions constrained' : 'Free proportions');
@@ -694,11 +603,18 @@ function BoardWorkspace({
             setCropElementId(id);
             if (id) showToast('Drag crop handles to frame image');
           }}
-          onReplaceImage={handleReplaceImage}
+          onReplaceImage={actions.handleReplaceImage}
+          onReplaceFile={actions.handleReplaceFile}
+          onResetOriginalSize={actions.handleResetOriginalSize}
+          onSelectPhotoMask={actions.handleSelectPhotoMask}
+          onMakeEditable={actions.handleMakeEditable}
+          onBreakApart={actions.handleBreakApart}
+          onResetShapeHandles={actions.handleResetShapeHandles}
+          onBooleanCombine={actions.handleBooleanCombine}
           onSelectIds={select}
           onOpenMedia={(record) => setPreviewRecord(record)}
-          onEditText={handleOpenTextEditor}
-          onAddConnectionLine={handleConnectSelection}
+          onEditText={actions.handleOpenTextEditor}
+          onAddConnectionLine={actions.handleConnectSelection}
           onArrange={(operation: SelectionArrangement) => { dispatch({ kind: 'arrange', operation }); }}
           onReorder={(operation: CanvasReorderOperation) => { dispatch({ kind: 'reorder', operation }); }}
           onFlip={(axis: CanvasFlipAxis) => { dispatch({ kind: 'flip', axis }); }}
@@ -711,13 +627,6 @@ function BoardWorkspace({
         />
       </CanvasAnchoredOverlay>
 
-      <QuickConnectPopover
-        request={quickConnectReq}
-        theme={theme}
-        onPick={handlePickQuickConnect}
-        onDismiss={() => setQuickConnectReq(null)}
-      />
-
       <UndoToast
         message={toast?.message ?? null}
         theme={theme}
@@ -727,15 +636,34 @@ function BoardWorkspace({
         onUndo={toast?.allowUndo && history.canUndo ? () => { history.undo(); setToast(null); } : undefined}
       />
 
-      {activeCropId ? (
+      {penPathActive ? (
         <View pointerEvents="box-none" style={[styles.bottomCenter, { bottom: bottomPadding }]}>
-          <AnimatedPillButton
-            onPress={() => setCropElementId(null)}
-            testID="done-cropping-pill"
-            style={[styles.cropDonePill, { backgroundColor: theme.accent }]}
-          >
-            <Text style={[styles.cropDoneText, { color: theme.textOnAccent }]}>Done Cropping</Text>
-          </AnimatedPillButton>
+          <PenPathToolbar
+            theme={theme}
+            pointCount={penPathPoints.length}
+            onUndoPoint={() => setPenPathPoints((prev) => prev.slice(0, -1))}
+            onFinish={(closed) => actions.handleFinishPenPath(penPathPoints, closed)}
+            onCancel={handleCancelPenPath}
+          />
+        </View>
+      ) : activePathEditId ? (
+        <View pointerEvents="box-none" style={[styles.bottomCenter, { bottom: bottomPadding }]}>
+          <PathEditStatusPill
+            theme={theme}
+            onDone={() => setPathEditElementId(null)}
+          />
+        </View>
+      ) : activeCropId && activeCropRecord ? (
+        <View pointerEvents="box-none" style={[styles.bottomCenter, { bottom: bottomPadding }]}>
+          <ImageMaskBar
+            theme={theme}
+            currentMask={readPhotoMaskKind(activeCropRecord)}
+            zoomPercent={getPhotoCropZoomPercent(activeCropRecord)}
+            onSelectMask={(maskKind) => actions.handleSelectPhotoMask(activeCropRecord, maskKind)}
+            onResetMask={() => actions.handleResetPhotoMask(activeCropRecord)}
+            onZoomStep={(direction) => actions.handleZoomPhotoMask(activeCropRecord, direction)}
+            onDone={() => setCropElementId(null)}
+          />
         </View>
       ) : isDrawMode ? (
         <View pointerEvents="box-none" style={[styles.bottomCenter, { bottom: bottomPadding }]}>
@@ -757,9 +685,9 @@ function BoardWorkspace({
             theme={theme}
             activeTool={activeTool}
             compact
-            onAddSticky={handleAddSticky}
+            onAddSticky={() => actions.handleAddSticky()}
             onOpenShapes={() => setShapePickerOpen(true)}
-            onAddTextBox={handleAddTextBox}
+            onAddTextBox={() => actions.handleAddTextBox()}
             onToggleDraw={handleToggleDraw}
             onToggleConnect={handleToggleConnect}
           />
@@ -780,13 +708,13 @@ function BoardWorkspace({
           zoomPercent={zoomPercent}
           hasSelection={selection.hasSelection}
           presentingIndex={presentingIndex}
-          onAddScene={handleAddScene}
+          onAddScene={actions.handleAddScene}
           onSelectScene={(scene) => { viewport.setCamera(scene.camera); }}
-          onUpdateSceneView={handleUpdateSceneView}
+          onUpdateSceneView={actions.handleUpdateSceneView}
           onRenameScene={(sceneId, name) => {
             onUpdateMeta({ scenes: board.scenes.map((s) => (s.id === sceneId ? { ...s, name } : s)) });
           }}
-          onReorderScene={handleReorderScene}
+          onReorderScene={actions.handleReorderScene}
           onDeleteScene={(sceneId) => {
             onUpdateMeta({ scenes: board.scenes.filter((s) => s.id !== sceneId) });
             setPresentingIndex(null);
@@ -850,47 +778,51 @@ function BoardWorkspace({
         />
       </FadeSlideOverlay>
 
-      <ShapePickerSheet
-        visible={shapePickerOpen}
-        onClose={() => setShapePickerOpen(false)}
-        onSelectShape={handleAddShape}
-        onSelectLine={handleAddLine}
-        theme={theme}
-      />
-      <InsertMediaSheet
-        visible={insertMediaOpen}
-        onClose={() => setInsertMediaOpen(false)}
-        theme={theme}
-        boardId={board.id}
-        engine={engine}
-        nextOrder={() => nextFrontOrder(engine)}
-        nextPosition={nextInsertionPoint}
-        onEnableConnectMode={() => { setTool('connect'); showToast('Drag from one element to another to connect'); }}
-        onInserted={(elementId, label) => { setTool('select'); select([elementId]); showToast(label, true); }}
-      />
-      <MediaPreviewModal
-        record={previewRecord}
-        engine={engine}
-        theme={theme}
-        onClose={() => setPreviewRecord(null)}
-      />
-      <TextEditorModal
-        draft={textDraft}
-        theme={theme}
-        onClose={() => setTextDraft(null)}
-        onSave={handleSaveTextEditor}
-      />
-      <ExportModal
-        visible={exportOpen}
-        onClose={() => setExportOpen(false)}
+      <BoardWorkspaceOverlays
         theme={theme}
         board={board}
-        engine={engine}
         repository={repository}
+        engine={engine}
         selectedIds={selection.ids}
         viewportSize={viewport.viewport}
+        quickConnectReq={quickConnectReq}
+        contextMenuReq={contextMenuReq}
+        contextMenuLocked={anySelectedLocked}
+        contextMenuSingleGroup={Boolean(primaryRecord?.type === 'group')}
+        contextMenuAttachment={isQuickLookAttachment(primaryRecord)}
+        contextMenuCanMakeEditable={canMakePrimaryEditable}
+        contextMenuCanBreakApart={canBreakPrimaryApart}
+        contextMenuCanCopyStyle={canCopyPrimaryStyle}
+        hasCopiedStyle={copiedStyle !== null}
+        shapePickerOpen={shapePickerOpen}
+        insertMediaOpen={insertMediaOpen}
+        exportOpen={exportOpen}
+        textDraft={textDraft}
+        previewRecord={previewRecord}
+        descriptionRecord={descriptionRecord}
+        nextPosition={actions.nextInsertionPoint}
+        onPickQuickConnect={actions.handlePickQuickConnect}
+        onDismissQuickConnect={() => setQuickConnectReq(null)}
+        onContextMenuAction={actions.handleContextMenuAction}
+        onDismissContextMenu={() => setContextMenuReq(null)}
+        onCloseShapePicker={() => setShapePickerOpen(false)}
+        onSelectShape={actions.handleAddShape}
+        onSelectLine={actions.handleAddLine}
+        onStartPenPath={handleStartPenPath}
+        onCloseInsertMedia={() => setInsertMediaOpen(false)}
+        onEnableConnectMode={() => { setTool('connect'); showToast('Drag from one element to another to connect'); }}
+        onMediaInserted={(ids, label) => { setTool('select'); select(ids); showToast(label, true); }}
+        onClosePreview={() => setPreviewRecord(null)}
+        onReplacePhoto={actions.handleReplaceImage}
+        onReplaceFile={actions.handleReplaceFile}
+        onResetOriginalSize={actions.handleResetOriginalSize}
+        onCloseTextEditor={() => setTextDraft(null)}
+        onSaveTextEditor={actions.handleSaveTextEditor}
+        onCloseExport={() => setExportOpen(false)}
         onSelectImportedRoots={(roots) => select(roots)}
         onOpenImportedBoard={onOpenBoard}
+        onCloseDescription={() => setDescriptionRecord(null)}
+        onStatusMessage={(msg) => showToast(msg)}
       />
     </View>
   );
@@ -908,6 +840,4 @@ const styles = StyleSheet.create({
   bottomLeft: { position: 'absolute', left: 14, zIndex: 20 },
   bottomRight: { position: 'absolute', right: 14, zIndex: 19 },
   miniMapFrame: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
-  cropDonePill: { paddingHorizontal: 22, paddingVertical: 11, borderRadius: 999 },
-  cropDoneText: { fontSize: 14, fontWeight: '700' },
 });

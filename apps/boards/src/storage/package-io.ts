@@ -2,6 +2,7 @@ import type { CanvasPackageBlob, CanvasPackageStorage, CanvasResourceLease } fro
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 
 import {
+  DEFAULT_BOARD_GUIDE_SETTINGS,
   isBoardBackgroundPreset,
   isBoardGridVariant,
   normalizeBoardScenes,
@@ -20,6 +21,10 @@ export interface TboardPackageMeta {
   readonly backgroundPreset: BoardBackgroundPreset;
   readonly gridVariant: BoardGridVariant;
   readonly snapEnabled: boolean;
+  readonly snapToGrid?: boolean;
+  readonly centerGuides?: boolean;
+  readonly edgeGuides?: boolean;
+  readonly spacingGuides?: boolean;
   readonly scenes: readonly BoardScene[];
 }
 
@@ -175,6 +180,10 @@ export function buildTboardEnvelope(
       backgroundPreset: meta.backgroundPreset,
       gridVariant: meta.gridVariant,
       snapEnabled: meta.snapEnabled,
+      snapToGrid: meta.snapToGrid ?? DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+      centerGuides: meta.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+      edgeGuides: meta.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+      spacingGuides: meta.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
       scenes: portableScenes,
     },
     canvasPackage,
@@ -232,6 +241,18 @@ export function parseTboardEnvelope(serializedPackage: string): TboardPackageEnv
       backgroundPreset: rawMeta.backgroundPreset,
       gridVariant: rawMeta.gridVariant,
       snapEnabled: rawMeta.snapEnabled,
+      snapToGrid: typeof rawMeta.snapToGrid === 'boolean'
+        ? rawMeta.snapToGrid
+        : DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid,
+      centerGuides: typeof rawMeta.centerGuides === 'boolean'
+        ? rawMeta.centerGuides
+        : DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
+      edgeGuides: typeof rawMeta.edgeGuides === 'boolean'
+        ? rawMeta.edgeGuides
+        : DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
+      spacingGuides: typeof rawMeta.spacingGuides === 'boolean'
+        ? rawMeta.spacingGuides
+        : DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
       scenes,
     }),
     canvasPackage: obj.canvasPackage,

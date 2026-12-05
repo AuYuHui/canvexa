@@ -1,52 +1,81 @@
 import type { PathSegment, Point, ShapeContour, StrokePath } from '@canvexa/core';
 
-export type BoardShapeKind =
-  | 'rect'
-  | 'rounded-rect'
-  | 'ellipse'
-  | 'diamond'
-  | 'triangle'
-  | 'hexagon'
-  | 'star'
-  | 'arrow-right'
-  | 'arrow-double'
-  | 'callout'
-  | 'parallelogram'
-  | 'cylinder'
-  | 'cloud'
-  | 'pentagon'
-  | 'octagon'
-  | 'speech-round'
-  | 'document-wave'
-  | 'arrow-left';
+import {
+  BOARD_SHAPE_CATEGORIES,
+  BOARD_SHAPE_KINDS,
+  SHAPE_PRESETS,
+  isBoardShapeKind,
+  searchShapePresets,
+  type BoardShapeCategory,
+  type BoardShapeKind,
+  type BoardShapePreset,
+} from './shape-catalog';
+import {
+  buildArchContour,
+  buildArrowBentRightContour,
+  buildArrowDoubleVerticalContour,
+  buildArrowDownContour,
+  buildArrowUpContour,
+  buildBadgeSealContour,
+  buildBannerRibbonContour,
+  buildBookmarkContour,
+  buildBurstExplosionContour,
+  buildCapsuleContour,
+  buildChamferRectContour,
+  buildChevronRightContour,
+  buildCrescentContour,
+  buildCrossPlusContour,
+  buildDelayContour,
+  buildDisplayContour,
+  buildDropTearContour,
+  buildFolderTabContour,
+  buildHeartContour,
+  buildLightningContour,
+  buildManualInputContour,
+  buildMergeTriangleContour,
+  buildParametricStarContour,
+  buildPreparationContour,
+  buildQuarterCircleContour,
+  buildRegularPolygonContour,
+  buildRightTriangleContour,
+  buildSemicircleContour,
+  buildShieldContour,
+  buildSparkleContour,
+  buildTagLabelContour,
+  buildThoughtBubbleContour,
+  buildTrapezoidContour,
+} from './shape-geometry-extended';
 
-export const BOARD_SHAPE_KINDS: readonly BoardShapeKind[] = Object.freeze([
-  'rect',
-  'rounded-rect',
-  'ellipse',
-  'diamond',
-  'triangle',
-  'hexagon',
-  'star',
-  'arrow-right',
-  'arrow-double',
-  'callout',
-  'parallelogram',
-  'cylinder',
-  'cloud',
-  'pentagon',
-  'octagon',
-  'speech-round',
-  'document-wave',
-  'arrow-left',
-]);
+export {
+  BOARD_SHAPE_CATEGORIES,
+  BOARD_SHAPE_KINDS,
+  SHAPE_PRESETS,
+  isBoardShapeKind,
+  searchShapePresets,
+  type BoardShapeCategory,
+  type BoardShapeKind,
+  type BoardShapePreset,
+};
 
-export function isBoardShapeKind(value: unknown): value is BoardShapeKind {
-  return typeof value === 'string' && (BOARD_SHAPE_KINDS as readonly string[]).includes(value);
+export interface ShapeGeometryParams {
+  readonly cornerRadius?: number;
+  readonly arrowHeadRatio?: number;
+  readonly arrowShaftRatio?: number;
+  readonly starPoints?: number;
+  readonly starInnerRatio?: number;
+  readonly polygonSides?: number;
+  readonly tailTipX?: number;
+  readonly tailTipY?: number;
+  readonly tailWidth?: number;
+  readonly bubbleRadius?: number;
 }
 
 /** Cubic Bezier approximation constant for a 90-degree circular arc: (4/3) * tan(pi/8). */
 const KAPPA = (4 / 3) * (Math.SQRT2 - 1);
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
 
 function polygon(vertices: readonly Point[]): ShapeContour {
   const [first, ...rest] = vertices;
@@ -67,7 +96,7 @@ export function buildRectContour(width: number, height: number): ShapeContour {
 }
 
 export function buildRoundedRectContour(width: number, height: number, cornerRadius: number): ShapeContour {
-  const r = Math.max(0, Math.min(cornerRadius, width / 2, height / 2));
+  const r = clamp(cornerRadius, 0, Math.min(width, height) / 2);
   if (r < 0.01) return buildRectContour(width, height);
   const k = r * KAPPA;
   const segments: PathSegment[] = [
@@ -130,17 +159,7 @@ export function buildHexagonContour(width: number, height: number): ShapeContour
 }
 
 export function buildPentagonContour(width: number, height: number): ShapeContour {
-  const maxX = Math.sin((2 * Math.PI) / 5);
-  const minY = -1;
-  const maxY = Math.cos(Math.PI / 5);
-  const vertices: Point[] = [];
-  for (let index = 0; index < 5; index += 1) {
-    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / 5;
-    const x = Math.min(width, Math.max(0, ((Math.cos(angle) + maxX) / (2 * maxX)) * width));
-    const y = Math.min(height, Math.max(0, ((Math.sin(angle) - minY) / (maxY - minY)) * height));
-    vertices.push([x, y]);
-  }
-  return polygon(vertices);
+  return buildRegularPolygonContour(width, height, 5);
 }
 
 export function buildOctagonContour(width: number, height: number): ShapeContour {
@@ -159,27 +178,18 @@ export function buildOctagonContour(width: number, height: number): ShapeContour
   ]);
 }
 
-export function buildStarContour(width: number, height: number): ShapeContour {
-  const points = 5;
-  const innerRatio = 0.42;
-  const cx = width / 2;
-  const cy = height / 2;
-  const vertices: Point[] = [];
-  for (let index = 0; index < points * 2; index += 1) {
-    const angle = -Math.PI / 2 + (index * Math.PI) / points;
-    const scale = index % 2 === 0 ? 1 : innerRatio;
-    const x = Math.min(width, Math.max(0, cx + cx * Math.cos(angle) * scale));
-    const y = Math.min(height, Math.max(0, cy + cy * Math.sin(angle) * scale));
-    vertices.push([x, y]);
-  }
-  return polygon(vertices);
+export function buildStarContour(width: number, height: number, points = 5, innerRatio = 0.42): ShapeContour {
+  return buildParametricStarContour(width, height, points, innerRatio);
 }
 
-export function buildArrowRightContour(width: number, height: number): ShapeContour {
-  const headLen = Math.min(width * 0.42, height * 0.58);
+export function buildArrowRightContour(width: number, height: number, headRatio?: number, shaftRatio?: number): ShapeContour {
+  const headLen = headRatio !== undefined
+    ? clamp(width * headRatio, width * 0.12, width * 0.85)
+    : Math.min(width * 0.42, height * 0.58);
   const shaftEnd = width - headLen;
-  const shaftTop = height * 0.26;
-  const shaftBottom = height * 0.74;
+  const shaftH = shaftRatio !== undefined ? clamp(height * shaftRatio, height * 0.12, height * 0.92) : height * 0.48;
+  const shaftTop = (height - shaftH) / 2;
+  const shaftBottom = height - shaftTop;
   return polygon([
     [0, shaftTop],
     [shaftEnd, shaftTop],
@@ -191,10 +201,13 @@ export function buildArrowRightContour(width: number, height: number): ShapeCont
   ]);
 }
 
-export function buildArrowLeftContour(width: number, height: number): ShapeContour {
-  const headLen = Math.min(width * 0.42, height * 0.58);
-  const shaftTop = height * 0.26;
-  const shaftBottom = height * 0.74;
+export function buildArrowLeftContour(width: number, height: number, headRatio?: number, shaftRatio?: number): ShapeContour {
+  const headLen = headRatio !== undefined
+    ? clamp(width * headRatio, width * 0.12, width * 0.85)
+    : Math.min(width * 0.42, height * 0.58);
+  const shaftH = shaftRatio !== undefined ? clamp(height * shaftRatio, height * 0.12, height * 0.92) : height * 0.48;
+  const shaftTop = (height - shaftH) / 2;
+  const shaftBottom = height - shaftTop;
   return polygon([
     [0, height / 2],
     [headLen, 0],
@@ -206,11 +219,14 @@ export function buildArrowLeftContour(width: number, height: number): ShapeConto
   ]);
 }
 
-export function buildArrowDoubleContour(width: number, height: number): ShapeContour {
-  const headLen = Math.min(width * 0.28, height * 0.46);
+export function buildArrowDoubleContour(width: number, height: number, headRatio?: number, shaftRatio?: number): ShapeContour {
+  const headLen = headRatio !== undefined
+    ? clamp(width * headRatio, width * 0.12, width * 0.44)
+    : Math.min(width * 0.28, height * 0.46);
   const rightStart = width - headLen;
-  const shaftTop = height * 0.28;
-  const shaftBottom = height * 0.72;
+  const shaftH = shaftRatio !== undefined ? clamp(height * shaftRatio, height * 0.12, height * 0.9) : height * 0.44;
+  const shaftTop = (height - shaftH) / 2;
+  const shaftBottom = height - shaftTop;
   return polygon([
     [0, height / 2],
     [headLen, 0],
@@ -225,18 +241,25 @@ export function buildArrowDoubleContour(width: number, height: number): ShapeCon
   ]);
 }
 
-export function buildCalloutContour(width: number, height: number, cornerRadius: number): ShapeContour {
+export function buildCalloutContour(
+  width: number,
+  height: number,
+  cornerRadius: number,
+  tailTipXRatio = 0.13,
+  tailTipYRatio = 1,
+  tailWidthRatio = 0.14,
+): ShapeContour {
   const bodyH = height * 0.78;
-  const r = Math.max(0, Math.min(cornerRadius, width * 0.2, bodyH * 0.4));
+  const r = clamp(cornerRadius, 0, Math.min(width * 0.24, bodyH * 0.45));
   const k = r * KAPPA;
-  const tailLeft = Math.max(r + 1, width * 0.16);
-  const tailWidth = Math.min(width - r - 1 - tailLeft, Math.max(12, width * 0.14));
-  const tailRight = tailLeft + Math.max(4, tailWidth);
-  const tailTipX = Math.max(r * 0.5, width * 0.13);
+  const tipX = clamp(width * tailTipXRatio, 0, width);
+  const tipY = clamp(height * tailTipYRatio, bodyH + 2, height);
+  const baseSpan = clamp(width * tailWidthRatio, 8, Math.max(10, width - r * 2 - 4));
+  const centerX = clamp(tipX + baseSpan * 0.35, r + 1 + baseSpan / 2, width - r - 1 - baseSpan / 2);
+  const tailLeft = clamp(centerX - baseSpan / 2, r + 1, width - r - 5);
+  const tailRight = clamp(tailLeft + baseSpan, tailLeft + 4, width - r - 1);
 
-  const segments: PathSegment[] = [
-    { kind: 'line', to: [width - r, 0] },
-  ];
+  const segments: PathSegment[] = [{ kind: 'line', to: [width - r, 0] }];
   if (r > 0.01) {
     segments.push({ kind: 'cubic', control1: [width - r + k, 0], control2: [width, r - k], to: [width, r] });
   }
@@ -246,7 +269,7 @@ export function buildCalloutContour(width: number, height: number, cornerRadius:
   }
   segments.push(
     { kind: 'line', to: [tailRight, bodyH] },
-    { kind: 'line', to: [tailTipX, height] },
+    { kind: 'line', to: [tipX, tipY] },
     { kind: 'line', to: [tailLeft, bodyH] },
     { kind: 'line', to: [r, bodyH] },
   );
@@ -260,21 +283,37 @@ export function buildCalloutContour(width: number, height: number, cornerRadius:
   return { from: [r, 0], segments, closed: true };
 }
 
-export function buildSpeechRoundContour(width: number, height: number): ShapeContour {
+export function buildSpeechRoundContour(
+  width: number,
+  height: number,
+  tailTipXRatio = 0.14,
+  tailTipYRatio = 1,
+  tailWidthRatio = 0.16,
+  bubbleRadiusRatio = 0.5,
+): ShapeContour {
   const bodyH = height * 0.8;
   const rx = width / 2;
   const ry = bodyH / 2;
-  const kx = rx * KAPPA;
-  const ky = ry * KAPPA;
+  const roundFactor = clamp(bubbleRadiusRatio, 0.15, 0.5) / 0.5;
+  const kx = rx * KAPPA * roundFactor;
+  const ky = ry * KAPPA * roundFactor;
+  const tipX = clamp(width * tailTipXRatio, 0, width);
+  const tipY = clamp(height * tailTipYRatio, bodyH + 2, height);
+  const span = clamp(width * tailWidthRatio, 10, width * 0.42);
+  const tailRightX = clamp(tipX + span * 1.05, width * 0.22, width * 0.84);
+  const tailLeftX = clamp(tailRightX - span, width * 0.08, tailRightX - 8);
+  const rightAttachY = clamp(bodyH * (0.97 - Math.abs(tailRightX - rx) / width * 0.12), bodyH * 0.82, bodyH);
+  const leftAttachY = clamp(bodyH * (0.94 - Math.abs(tailLeftX - rx) / width * 0.16), bodyH * 0.78, bodyH);
+
   return {
     from: [rx, 0],
     segments: [
       { kind: 'cubic', control1: [rx + kx, 0], control2: [width, ry - ky], to: [width, ry] },
       { kind: 'cubic', control1: [width, ry + ky], control2: [rx + kx, bodyH], to: [rx, bodyH] },
-      { kind: 'cubic', control1: [rx - kx * 0.35, bodyH], control2: [width * 0.38, bodyH * 0.99], to: [width * 0.33, bodyH * 0.97] },
-      { kind: 'quad', control: [width * 0.25, height * 0.96], to: [width * 0.14, height] },
-      { kind: 'quad', control: [width * 0.19, height * 0.88], to: [width * 0.17, bodyH * 0.87] },
-      { kind: 'cubic', control1: [width * 0.06, bodyH * 0.79], control2: [0, ry + ky * 0.7], to: [0, ry] },
+      { kind: 'cubic', control1: [Math.max(tailRightX, rx - kx * 0.35), bodyH], control2: [tailRightX + 4, rightAttachY], to: [tailRightX, rightAttachY] },
+      { kind: 'quad', control: [(tailRightX + tipX) * 0.5 + 2, Math.min(height, tipY * 0.96)], to: [tipX, tipY] },
+      { kind: 'quad', control: [(tailLeftX + tipX) * 0.5 + 2, Math.min(height, tipY * 0.9)], to: [tailLeftX, leftAttachY] },
+      { kind: 'cubic', control1: [Math.max(0, tailLeftX * 0.35), leftAttachY * 0.92], control2: [0, ry + ky * 0.7], to: [0, ry] },
       { kind: 'cubic', control1: [0, ry - ky], control2: [rx - kx, 0], to: [rx, 0] },
     ],
     closed: true,
@@ -359,56 +398,174 @@ export function buildCylinderRimPath(width: number, height: number): StrokePath 
   };
 }
 
+/** Returns a single closed vector contour inscribed in [0, 0, width, height] for any of the 64 shapes. */
+export function buildShapeContour(
+  kind: BoardShapeKind,
+  width: number,
+  height: number,
+  params?: ShapeGeometryParams,
+): ShapeContour {
+  const r = params?.cornerRadius ?? 14;
+  switch (kind) {
+    case 'rect':
+    case 'predefined-process':
+    case 'internal-storage':
+      return buildRectContour(width, height);
+    case 'rounded-rect':
+      return buildRoundedRectContour(width, height, r);
+    case 'card-panel':
+      return buildRoundedRectContour(width, height, Math.min(16, Math.min(width, height) * 0.14));
+    case 'browser-window':
+      return buildRoundedRectContour(width, height, Math.min(12, Math.min(width, height) * 0.1));
+    case 'phone-frame':
+      return buildRoundedRectContour(width, height, Math.min(24, Math.min(width, height) * 0.18));
+    case 'input-field':
+      return buildRoundedRectContour(width, height, Math.min(10, height * 0.24));
+    case 'ellipse':
+    case 'circle':
+      return buildEllipseContour(width, height);
+    case 'capsule':
+    case 'terminator':
+    case 'button-pill':
+      return buildCapsuleContour(width, height);
+    case 'diamond':
+      return buildDiamondContour(width, height);
+    case 'triangle':
+      return buildTriangleContour(width, height);
+    case 'right-triangle':
+      return buildRightTriangleContour(width, height);
+    case 'trapezoid':
+      return buildTrapezoidContour(width, height);
+    case 'pentagon':
+      return params?.polygonSides !== undefined
+        ? buildRegularPolygonContour(width, height, params.polygonSides)
+        : buildPentagonContour(width, height);
+    case 'hexagon':
+      return params?.polygonSides !== undefined
+        ? buildRegularPolygonContour(width, height, params.polygonSides)
+        : buildHexagonContour(width, height);
+    case 'octagon':
+      return params?.polygonSides !== undefined
+        ? buildRegularPolygonContour(width, height, params.polygonSides)
+        : buildOctagonContour(width, height);
+    case 'polygon':
+      return buildRegularPolygonContour(width, height, params?.polygonSides ?? 6);
+    case 'star':
+      return buildStarContour(width, height, params?.starPoints ?? 5, params?.starInnerRatio ?? 0.42);
+    case 'star-4':
+      return buildParametricStarContour(width, height, 4, 0.36);
+    case 'star-6':
+      return buildParametricStarContour(width, height, 6, 0.48);
+    case 'star-8':
+      return buildParametricStarContour(width, height, 8, 0.54);
+    case 'star-12':
+      return buildParametricStarContour(width, height, 12, 0.62);
+    case 'sparkle':
+      return buildSparkleContour(width, height);
+    case 'badge-seal':
+      return buildBadgeSealContour(width, height);
+    case 'burst-explosion':
+      return buildBurstExplosionContour(width, height);
+    case 'arrow-right':
+      return buildArrowRightContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'arrow-left':
+      return buildArrowLeftContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'arrow-up':
+      return buildArrowUpContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'arrow-down':
+      return buildArrowDownContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'arrow-double':
+      return buildArrowDoubleContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'arrow-double-vertical':
+      return buildArrowDoubleVerticalContour(width, height, params?.arrowHeadRatio, params?.arrowShaftRatio);
+    case 'chevron-right':
+      return buildChevronRightContour(width, height);
+    case 'arrow-bent-right':
+      return buildArrowBentRightContour(width, height);
+    case 'callout':
+      return buildCalloutContour(
+        width,
+        height,
+        r,
+        params?.tailTipX ?? 0.13,
+        params?.tailTipY ?? 1,
+        params?.tailWidth ?? 0.14,
+      );
+    case 'speech-round':
+    case 'speech-bubble':
+      return buildSpeechRoundContour(
+        width,
+        height,
+        params?.tailTipX ?? 0.14,
+        params?.tailTipY ?? 1,
+        params?.tailWidth ?? 0.16,
+        params?.bubbleRadius ?? 0.5,
+      );
+    case 'thought-bubble':
+      return buildThoughtBubbleContour(width, height);
+    case 'banner-ribbon':
+      return buildBannerRibbonContour(width, height);
+    case 'tag-label':
+      return buildTagLabelContour(width, height);
+    case 'cloud':
+      return buildCloudContour(width, height);
+    case 'document-wave':
+      return buildDocumentWaveContour(width, height);
+    case 'parallelogram':
+      return buildParallelogramContour(width, height);
+    case 'cylinder':
+      return buildCylinderContour(width, height);
+    case 'delay':
+      return buildDelayContour(width, height);
+    case 'manual-input':
+      return buildManualInputContour(width, height);
+    case 'preparation':
+      return buildPreparationContour(width, height);
+    case 'display':
+      return buildDisplayContour(width, height);
+    case 'merge-triangle':
+      return buildMergeTriangleContour(width, height);
+    case 'semicircle':
+      return buildSemicircleContour(width, height);
+    case 'quarter-circle':
+      return buildQuarterCircleContour(width, height);
+    case 'crescent':
+      return buildCrescentContour(width, height);
+    case 'cross-plus':
+      return buildCrossPlusContour(width, height);
+    case 'arch':
+      return buildArchContour(width, height);
+    case 'chamfer-rect':
+      return buildChamferRectContour(width, height);
+    case 'folder-tab':
+      return buildFolderTabContour(width, height);
+    case 'heart':
+      return buildHeartContour(width, height);
+    case 'shield':
+      return buildShieldContour(width, height);
+    case 'bookmark':
+      return buildBookmarkContour(width, height);
+    case 'lightning':
+      return buildLightningContour(width, height);
+    case 'drop-tear':
+      return buildDropTearContour(width, height);
+  }
+}
+
 /** Returns closed vector contours inscribed in [0, 0, width, height] for any BoardShapeKind. */
 export function buildShapeContours(
   kind: BoardShapeKind,
   width: number,
   height: number,
-  cornerRadius = 14,
+  cornerRadiusOrParams: number | ShapeGeometryParams = 14,
 ): readonly ShapeContour[] {
-  switch (kind) {
-    case 'rect':
-      return [buildRectContour(width, height)];
-    case 'rounded-rect':
-      return [buildRoundedRectContour(width, height, cornerRadius)];
-    case 'ellipse':
-      return [buildEllipseContour(width, height)];
-    case 'diamond':
-      return [buildDiamondContour(width, height)];
-    case 'triangle':
-      return [buildTriangleContour(width, height)];
-    case 'hexagon':
-      return [buildHexagonContour(width, height)];
-    case 'pentagon':
-      return [buildPentagonContour(width, height)];
-    case 'octagon':
-      return [buildOctagonContour(width, height)];
-    case 'star':
-      return [buildStarContour(width, height)];
-    case 'arrow-right':
-      return [buildArrowRightContour(width, height)];
-    case 'arrow-left':
-      return [buildArrowLeftContour(width, height)];
-    case 'arrow-double':
-      return [buildArrowDoubleContour(width, height)];
-    case 'callout':
-      return [buildCalloutContour(width, height, cornerRadius)];
-    case 'speech-round':
-      return [buildSpeechRoundContour(width, height)];
-    case 'cloud':
-      return [buildCloudContour(width, height)];
-    case 'document-wave':
-      return [buildDocumentWaveContour(width, height)];
-    case 'parallelogram':
-      return [buildParallelogramContour(width, height)];
-    case 'cylinder':
-      return [buildCylinderContour(width, height)];
-  }
+  const params: ShapeGeometryParams = typeof cornerRadiusOrParams === 'number'
+    ? { cornerRadius: cornerRadiusOrParams }
+    : cornerRadiusOrParams;
+  return [buildShapeContour(kind, width, height, params)];
 }
 
-/**
- * Returns the inner safe text rectangle [x, y, w, h] for centered multiline labels inside each shape.
- */
+/** Returns the inner safe text rectangle [x, y, w, h] for centered multiline labels inside each shape. */
 export function getShapeTextBox(kind: BoardShapeKind, width: number, height: number): readonly [number, number, number, number] {
   let padX = Math.min(18, width * 0.12);
   let padTop = Math.min(16, height * 0.12);
@@ -421,11 +578,18 @@ export function getShapeTextBox(kind: BoardShapeKind, width: number, height: num
       padBottom = height * 0.24;
       break;
     case 'triangle':
+    case 'right-triangle':
       padX = width * 0.22;
       padTop = height * 0.36;
       padBottom = height * 0.1;
       break;
+    case 'merge-triangle':
+      padX = width * 0.22;
+      padTop = height * 0.1;
+      padBottom = height * 0.36;
+      break;
     case 'pentagon':
+    case 'polygon':
       padX = width * 0.18;
       padTop = height * 0.24;
       padBottom = height * 0.12;
@@ -436,17 +600,29 @@ export function getShapeTextBox(kind: BoardShapeKind, width: number, height: num
       padBottom = height * 0.18;
       break;
     case 'star':
+    case 'star-4':
+    case 'star-6':
+    case 'star-8':
+    case 'star-12':
+    case 'sparkle':
+    case 'badge-seal':
+    case 'burst-explosion':
       padX = width * 0.26;
       padTop = height * 0.28;
       padBottom = height * 0.24;
       break;
     case 'hexagon':
+    case 'preparation':
+    case 'parallelogram':
+    case 'trapezoid':
       padX = width * 0.2;
       break;
     case 'callout':
       padBottom = height * 0.26;
       break;
     case 'speech-round':
+    case 'speech-bubble':
+    case 'thought-bubble':
       padX = width * 0.16;
       padTop = height * 0.16;
       padBottom = height * 0.28;
@@ -459,31 +635,44 @@ export function getShapeTextBox(kind: BoardShapeKind, width: number, height: num
     case 'document-wave':
       padBottom = height * 0.24;
       break;
-    case 'parallelogram':
-      padX = width * 0.2;
-      break;
     case 'cylinder':
       padTop = cylinderCapRadiusY(width, height) * 2 + 6;
       padBottom = cylinderCapRadiusY(width, height) + 6;
       break;
     case 'arrow-right':
     case 'arrow-left':
-      padX = width * 0.14;
-      padTop = height * 0.26;
-      padBottom = height * 0.26;
+    case 'chevron-right':
+    case 'tag-label':
+    case 'banner-ribbon':
+      padX = width * 0.16;
+      padTop = height * 0.24;
+      padBottom = height * 0.24;
       break;
     case 'arrow-double':
       padX = width * 0.24;
       padTop = height * 0.26;
       padBottom = height * 0.26;
       break;
-    case 'ellipse':
-      padX = width * 0.16;
-      padTop = height * 0.16;
-      padBottom = height * 0.16;
+    case 'arrow-up':
+    case 'arrow-down':
+    case 'arrow-double-vertical':
+      padX = width * 0.22;
+      padTop = height * 0.22;
+      padBottom = height * 0.22;
       break;
-    case 'rect':
-    case 'rounded-rect':
+    case 'browser-window':
+    case 'folder-tab':
+      padTop = Math.min(34, height * 0.26);
+      break;
+    case 'ellipse':
+    case 'circle':
+    case 'heart':
+    case 'shield':
+      padX = width * 0.16;
+      padTop = height * 0.18;
+      padBottom = height * 0.18;
+      break;
+    default:
       break;
   }
 

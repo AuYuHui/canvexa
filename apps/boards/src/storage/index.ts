@@ -1,6 +1,7 @@
 export {
   BOARD_BACKGROUND_PRESETS,
   BOARD_GRID_VARIANTS,
+  DEFAULT_BOARD_GUIDE_SETTINGS,
   assertValidBoardId,
   isBoardBackgroundPreset,
   isBoardGridVariant,
@@ -37,16 +38,21 @@ export {
   type BoardMetaPatch,
   type BoardRepositoryOptions,
   type CreateBoardOptions,
+  type SaveBoardAssetOptions,
+  type SavedBoardAsset,
 } from './repository';
 export {
   createBoardAutosave,
   type BoardAutosaveController,
 } from './autosave';
 export {
+  bytesToBase64,
+  downloadRemoteImageAsset,
   fetchLinkMetadata,
   importLocalMediaAsset,
   normalizeWebUrl,
   parseLinkMetadataHtml,
+  type DownloadedRemoteImageAsset,
   type FetchLinkMetadataOptions,
   type ImportLocalMediaAssetOptions,
   type ImportedMediaAsset,

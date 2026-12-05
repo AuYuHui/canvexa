@@ -1,4 +1,4 @@
-import type { CameraPose, Point } from './types.js';
+import type { CameraConstraints, CameraPose, Point } from './types.js';
 import { CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM } from './view.js';
 
 const worldLimit = 1_000_000;
@@ -7,13 +7,27 @@ const stopSpeed = 40;
 const friction = Math.log(2) / 95;
 export const CAMERA_TRANSITION_MS = 260;
 
+function resolveZoomRange(constraints?: Partial<CameraConstraints>): readonly [min: number, max: number] {
+  'worklet';
+  const rawMin = constraints?.minZoom;
+  const rawMax = constraints?.maxZoom;
+  const min = rawMin !== undefined && Number.isFinite(rawMin)
+    ? Math.max(CAMERA_MIN_ZOOM, Math.min(CAMERA_MAX_ZOOM, rawMin))
+    : CAMERA_MIN_ZOOM;
+  const max = rawMax !== undefined && Number.isFinite(rawMax)
+    ? Math.max(min, Math.min(CAMERA_MAX_ZOOM, rawMax))
+    : CAMERA_MAX_ZOOM;
+  return [min, max];
+}
+
 /** Keeps the viewport center in the supported world domain. */
-export function boundCamera(pose: CameraPose, [width, height]: Point): CameraPose {
+export function boundCamera(pose: CameraPose, [width, height]: Point, constraints?: Partial<CameraConstraints>): CameraPose {
   'worklet';
   if (![pose.x, pose.y, pose.zoom, width, height].every(Number.isFinite) || pose.zoom <= 0 || width <= 0 || height <= 0) {
     throw new Error('Invalid camera pose or viewport');
   }
-  const zoom = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, pose.zoom));
+  const [minZoom, maxZoom] = resolveZoomRange(constraints);
+  const zoom = Math.min(maxZoom, Math.max(minZoom, pose.zoom));
   const reach = zoom * worldLimit;
   const x = Math.min(width / 2 + reach, Math.max(width / 2 - reach, pose.x));
   const y = Math.min(height / 2 + reach, Math.max(height / 2 - reach, pose.y));
@@ -21,16 +35,20 @@ export function boundCamera(pose: CameraPose, [width, height]: Point): CameraPos
 }
 
 /** Moves the world point at the preceding pinch focus to the new screen focus. */
-export function cameraPinch(pose: CameraPose, previous: Point, current: Point, factor: number, viewport: Point): CameraPose {
+export function cameraPinch(
+  pose: CameraPose, previous: Point, current: Point, factor: number, viewport: Point,
+  constraints?: Partial<CameraConstraints>,
+): CameraPose {
   'worklet';
   if (!Number.isFinite(factor) || factor <= 0) return pose;
-  const zoom = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, pose.zoom * factor));
+  const [minZoom, maxZoom] = resolveZoomRange(constraints);
+  const zoom = Math.min(maxZoom, Math.max(minZoom, pose.zoom * factor));
   const ratio = zoom / pose.zoom;
   return boundCamera({
     x: current[0] - (previous[0] - pose.x) * ratio,
     y: current[1] - (previous[1] - pose.y) * ratio,
     zoom,
-  }, viewport);
+  }, viewport, constraints);
 }
 
 export interface CameraInertia {
@@ -49,12 +67,14 @@ export function beginCameraInertia(from: CameraPose, velocity: Point): CameraIne
     durationMs: Math.min(650, Math.log(speed * ratio / stopSpeed) / friction) };
 }
 
-export function sampleCameraInertia(motion: CameraInertia, elapsedMs: number, viewport: Point): CameraPose {
+export function sampleCameraInertia(
+  motion: CameraInertia, elapsedMs: number, viewport: Point, constraints?: Partial<CameraConstraints>,
+): CameraPose {
   'worklet';
   const elapsed = Math.max(0, Math.min(motion.durationMs, elapsedMs));
   const step = -Math.expm1(-friction * elapsed) / (1000 * friction);
   return boundCamera({ x: motion.from.x + motion.velocity[0] * step, y: motion.from.y + motion.velocity[1] * step,
-    zoom: motion.from.zoom }, viewport);
+    zoom: motion.from.zoom }, viewport, constraints);
 }
 
 /** Interpolate zoom logarithmically and travel linearly between world-space viewport centers. */

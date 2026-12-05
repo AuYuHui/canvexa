@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { CanvasFlipAxis, CanvasReorderOperation } from '@canvexa/react-native';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import type { BoardsTheme } from './ui/theme';
@@ -16,8 +16,13 @@ export interface MoreActionsPopoverProps {
   readonly anyLocked: boolean;
   readonly editActionLabel?: string;
   readonly showChangeShape?: boolean;
+  readonly showMakeEditable?: boolean;
+  readonly showBreakApart?: boolean;
+  readonly showResetShapeHandles?: boolean;
   readonly showResetRotation?: boolean;
   readonly rotationDegrees?: number;
+  readonly showOriginalSize?: boolean;
+  readonly description?: string;
   readonly onCopyStyle: () => void;
   readonly onPasteStyle: () => void;
   readonly onSaveInsertStyle: () => void;
@@ -26,6 +31,11 @@ export interface MoreActionsPopoverProps {
   readonly onToggleConstrainProportions: (constrain: boolean) => void;
   readonly onFlip: (axis: CanvasFlipAxis) => void;
   readonly onResetRotation?: () => void;
+  readonly onResetOriginalSize?: () => void;
+  readonly onResetShapeHandles?: () => void;
+  readonly onMakeEditable?: () => void;
+  readonly onBreakApart?: () => void;
+  readonly onChangeDescription?: (text: string) => void;
   readonly onToggleLock: (locked: boolean) => void;
   readonly onEditAction?: () => void;
   readonly onChangeShape?: () => void;
@@ -51,8 +61,13 @@ export function MoreActionsPopover({
   anyLocked,
   editActionLabel,
   showChangeShape = false,
+  showMakeEditable = false,
+  showBreakApart = false,
+  showResetShapeHandles = false,
   showResetRotation = false,
   rotationDegrees = 0,
+  showOriginalSize = false,
+  description,
   onCopyStyle,
   onPasteStyle,
   onSaveInsertStyle,
@@ -61,12 +76,17 @@ export function MoreActionsPopover({
   onToggleConstrainProportions,
   onFlip,
   onResetRotation,
+  onResetOriginalSize,
+  onResetShapeHandles,
+  onMakeEditable,
+  onBreakApart,
+  onChangeDescription,
   onToggleLock,
   onEditAction,
   onChangeShape,
 }: MoreActionsPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="More Actions" maxWidth={350}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="More Actions" maxWidth={350} anchored>
       <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
         {showChangeShape && onChangeShape ? (
           <View style={styles.section}>
@@ -80,6 +100,50 @@ export function MoreActionsPopover({
             >
               <Text style={[styles.btnText, { color: theme.accent }]}>Change Shape</Text>
             </AnimatedPillButton>
+          </View>
+        ) : null}
+
+        {(showMakeEditable && onMakeEditable) || (showBreakApart && onBreakApart) || (showResetShapeHandles && onResetShapeHandles) ? (
+          <View style={styles.section}>
+            <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>VECTOR PATH</Text>
+            <View style={styles.grid2}>
+              {showMakeEditable && onMakeEditable ? (
+                <AnimatedPillButton
+                  onPress={() => {
+                    onClose();
+                    onMakeEditable();
+                  }}
+                  testID="more-make-editable"
+                  style={[styles.gridBtn, { backgroundColor: theme.accentSoft }]}
+                >
+                  <Text style={[styles.btnText, { color: theme.accent }]}>Make Editable</Text>
+                </AnimatedPillButton>
+              ) : null}
+              {showBreakApart && onBreakApart ? (
+                <AnimatedPillButton
+                  onPress={() => {
+                    onClose();
+                    onBreakApart();
+                  }}
+                  testID="more-break-apart"
+                  style={[styles.gridBtn, { backgroundColor: theme.surfaceMuted }]}
+                >
+                  <Text style={[styles.btnText, { color: theme.textPrimary }]}>Break Apart</Text>
+                </AnimatedPillButton>
+              ) : null}
+              {showResetShapeHandles && onResetShapeHandles ? (
+                <AnimatedPillButton
+                  onPress={() => {
+                    onResetShapeHandles();
+                    onClose();
+                  }}
+                  testID="more-reset-shape-handles"
+                  style={[styles.fullBtn, { width: '100%', backgroundColor: theme.surfaceMuted }]}
+                >
+                  <Text style={[styles.btnText, { color: theme.textPrimary }]}>Reset Shape Handles</Text>
+                </AnimatedPillButton>
+              ) : null}
+            </View>
           </View>
         ) : null}
 
@@ -198,7 +262,37 @@ export function MoreActionsPopover({
               </Text>
             </AnimatedPillButton>
           ) : null}
+
+          {showOriginalSize && onResetOriginalSize ? (
+            <AnimatedPillButton
+              onPress={() => {
+                onResetOriginalSize();
+                onClose();
+              }}
+              testID="more-original-size"
+              style={[styles.fullBtn, { backgroundColor: theme.surfaceMuted, marginTop: 8 }]}
+            >
+              <Text style={[styles.btnText, { color: theme.textPrimary }]}>Original Size</Text>
+            </AnimatedPillButton>
+          ) : null}
         </View>
+
+        {onChangeDescription ? (
+          <View style={styles.section}>
+            <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>DESCRIPTION (ALT TEXT)</Text>
+            <TextInput
+              value={description ?? ''}
+              onChangeText={onChangeDescription}
+              placeholder="Add accessibility description..."
+              placeholderTextColor={theme.textMuted}
+              testID="more-description-input"
+              style={[
+                styles.descInput,
+                { color: theme.textPrimary, backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder },
+              ]}
+            />
+          </View>
+        ) : null}
 
         <View style={[styles.togglesCard, { borderTopColor: theme.divider }]}>
           {showShadowToggle ? (
@@ -294,5 +388,12 @@ const styles = StyleSheet.create({
   switchLabel: {
     fontSize: 14,
     fontWeight: '600',
+  },
+  descInput: {
+    borderWidth: 1,
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 13,
   },
 });

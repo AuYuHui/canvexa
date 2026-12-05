@@ -16,7 +16,16 @@ export interface CanvasCornerRadiusInfo {
 export type CanvasTransformPreview =
   | { readonly kind: 'rotate'; readonly degrees: number }
   | { readonly kind: 'drag'; readonly x: number; readonly y: number }
-  | { readonly kind: 'resize'; readonly width: number; readonly height: number };
+  | { readonly kind: 'resize'; readonly width: number; readonly height: number }
+  | { readonly kind: 'parametric'; readonly label: string };
+
+export interface CanvasParametricHandleDescriptor {
+  readonly id: string;
+  readonly elementId: string;
+  readonly point: Point;
+  readonly axis: 'x' | 'y' | 'xy' | 'radial';
+  readonly label?: string;
+}
 
 export interface CanvasPenStrokeMeta {
   readonly held: boolean;
@@ -155,6 +164,39 @@ export function stepCornerRadiusDrag(state: CornerRadiusDragState, world: Point)
 export function textBoxScaleKnobPosition([x, y, w, h]: Rect): Point {
   'worklet';
   return [x + w, y + h];
+}
+
+/** Hit-tests generalized Freeform green parametric handles at `20dp` priority radius. */
+export function hitParametricHandle(
+  handles: readonly CanvasParametricHandleDescriptor[] | undefined,
+  world: Point,
+  zoom: number,
+): CanvasParametricHandleDescriptor | null {
+  'worklet';
+  if (!handles || handles.length === 0) return null;
+  const radius = 20 / Math.max(1e-6, zoom);
+  let best: CanvasParametricHandleDescriptor | null = null;
+  let bestDist = radius;
+  for (let i = 0; i < handles.length; i += 1) {
+    const h = handles[i];
+    const dist = Math.hypot(world[0] - h.point[0], world[1] - h.point[1]);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = h;
+    }
+  }
+  return best;
+}
+
+/** Maps a parametric handle's drag axis to its matched hover cursor. */
+export function cursorForParametricAxis(
+  axis: CanvasParametricHandleDescriptor['axis'],
+): 'ew-resize' | 'ns-resize' | 'nwse-resize' | 'move' {
+  'worklet';
+  if (axis === 'x') return 'ew-resize';
+  if (axis === 'y') return 'ns-resize';
+  if (axis === 'radial') return 'nwse-resize';
+  return 'move';
 }
 
 export function tryBeginTextBoxScale(

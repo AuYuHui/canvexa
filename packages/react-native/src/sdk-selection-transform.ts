@@ -1,5 +1,5 @@
 import { aroundPoint, multiplyMatrix2D, snapAxis, solveSmartSnap,
-  type CanvasSnap, type Matrix2D, type Point, type Rect, type SnapGuideSegment, type SnapMatch } from '@canvexa/core';
+  type CanvasSnap, type Matrix2D, type Point, type Rect, type SnapGuideSegment, type SnapMatch, type SnapOptions } from '@canvexa/core';
 
 export interface SelectionGesture {
   readonly kind: 'move' | 'resize' | 'rotate' | 'skew';
@@ -18,6 +18,9 @@ export interface SelectionTransformOptions {
   readonly outerCornerRotate?: boolean;
   readonly constrainProportions?: boolean;
   readonly horizontalEdgesOnly?: boolean;
+  readonly fourCornerOnly?: boolean;
+  readonly centerAnchored?: boolean;
+  readonly cornerRotate?: boolean;
   readonly handleHitRadiusDp?: number;
 }
 
@@ -140,22 +143,30 @@ export function beginSelectionTransform(bounds: Rect, pointer: Point, zoom: numb
         const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
         if (dist <= bestDistance) {
           bestDistance = dist;
-          bestGesture = {
-            kind: 'resize',
-            start,
-            corner,
-            pivot: corners[(index + 2) % corners.length],
-            ...(options?.constrainProportions ? { constrain: true } : {}),
-          };
+          bestGesture = options?.cornerRotate
+            ? { kind: 'rotate', start, pivot: center, snapAngle: true }
+            : {
+              kind: 'resize',
+              start,
+              corner,
+              pivot: options?.centerAnchored ? center : corners[(index + 2) % corners.length],
+              ...(options?.constrainProportions || options?.fourCornerOnly ? { constrain: true } : {}),
+            };
         }
       }
-      if (options?.edgeHandles) {
+      if (options?.edgeHandles && !options?.fourCornerOnly) {
         for (const grip of selectionEdgeHandles(bounds)) {
           const handle = base ? mapSelectionPoint(base.matrix, grip.handle) : grip.handle;
           const dist = Math.hypot(pointer[0] - handle[0], pointer[1] - handle[1]);
           if (dist < bestDistance) {
             bestDistance = dist;
-            bestGesture = { kind: 'resize', start, corner: grip.handle, pivot: grip.pivot, axis: grip.axis };
+            bestGesture = {
+              kind: 'resize',
+              start,
+              corner: grip.handle,
+              pivot: options?.centerAnchored ? center : grip.pivot,
+              axis: grip.axis,
+            };
           }
         }
       }
@@ -253,7 +264,7 @@ function snapResizeAxis(corner: number, pivot: number, offset: number, match: Sn
 }
 
 export function solveSelectionTransform(
-  gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, snap?: CanvasSnap,
+  gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, snap?: CanvasSnap, snapOptions?: SnapOptions,
 ): { matrix: Matrix2D } & SelectionGuides {
   'worklet';
   const { start, pivot, corner } = gesture;
@@ -269,15 +280,19 @@ export function solveSelectionTransform(
   const dy = pointer[1] - start[1];
   const [left, top, width, height] = bounds;
   if (gesture.kind === 'move' && snap.smart) {
-    const { correction: [x, y], ...guides } = solveSmartSnap([left + dx, top + dy, width, height], zoom, snap);
+    const { correction: [x, y], ...guides } = solveSmartSnap([left + dx, top + dy, width, height], zoom, snap, snapOptions);
     return { matrix: selectionMatrix(gesture, [pointer[0] + x, pointer[1] + y]), ...guides };
   }
+  const allowEdges = snapOptions?.edges !== false;
+  const allowGrid = snapOptions?.grid !== false;
+  if (!allowEdges && !allowGrid) return { matrix: selectionMatrix(gesture, pointer) };
   const allowX = gesture.axis !== 'y';
   const allowY = gesture.axis !== 'x';
   const xPositions = corner ? [corner[0] + dx] : [left + dx, left + width + dx];
   const yPositions = corner ? [corner[1] + dy] : [top + dy, top + height + dy];
-  let x = allowX ? snapAxis(xPositions, snap.edges.x, zoom, snap.gridSpacing) : null;
-  let y = allowY ? snapAxis(yPositions, snap.edges.y, zoom, snap.gridSpacing) : null;
+  const gridSpacing = allowGrid ? snap.gridSpacing : undefined;
+  let x = allowX ? snapAxis(xPositions, allowEdges ? snap.edges.x : [], zoom, gridSpacing) : null;
+  let y = allowY ? snapAxis(yPositions, allowEdges ? snap.edges.y : [], zoom, gridSpacing) : null;
   if (corner) {
     x = allowX ? snapResizeAxis(corner[0], pivot[0], dx, x) : null;
     y = allowY ? snapResizeAxis(corner[1], pivot[1], dy, y) : null;
@@ -298,6 +313,7 @@ export function previewAffine(delta: Matrix2D, pivot: Point): SelectionAffine {
 
 function snapFromVisiblePose(
   gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, base: SelectionAffine, snap: CanvasSnap,
+  snapOptions?: SnapOptions,
 ): { pointer: Point } & SelectionGuides {
   'worklet';
   const start = mapSelectionPoint(base.matrix, gesture.start);
@@ -311,13 +327,17 @@ function snapFromVisiblePose(
   const ys = points.map(([, y]) => y + pointer[1] - start[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   if (gesture.kind === 'move' && snap.smart) {
-    const { correction: [x, y], ...guides } = solveSmartSnap([minX, minY, maxX - minX, maxY - minY], zoom, snap);
+    const { correction: [x, y], ...guides } = solveSmartSnap([minX, minY, maxX - minX, maxY - minY], zoom, snap, snapOptions);
     return { pointer: mapSelectionPoint(base.inverse, [pointer[0] + x, pointer[1] + y]), ...guides };
   }
+  const allowEdges = snapOptions?.edges !== false;
+  const allowGrid = snapOptions?.grid !== false;
+  if (!allowEdges && !allowGrid) return { pointer: localPointer };
   const allowX = gesture.axis !== 'y';
   const allowY = gesture.axis !== 'x';
-  const x = allowX ? snapAxis([minX, maxX], snap.edges.x, zoom, snap.gridSpacing) : null;
-  const y = allowY ? snapAxis([minY, maxY], snap.edges.y, zoom, snap.gridSpacing) : null;
+  const gridSpacing = allowGrid ? snap.gridSpacing : undefined;
+  const x = allowX ? snapAxis([minX, maxX], allowEdges ? snap.edges.x : [], zoom, gridSpacing) : null;
+  const y = allowY ? snapAxis([minY, maxY], allowEdges ? snap.edges.y : [], zoom, gridSpacing) : null;
   if (!x && !y) return { pointer: localPointer };
   const corrected = mapSelectionPoint(base.inverse, [pointer[0] + (x?.correction ?? 0), pointer[1] + (y?.correction ?? 0)]);
   if (gesture.corner) {
@@ -337,11 +357,12 @@ function snapFromVisiblePose(
 
 export function resolveSelectionTransform(
   gesture: SelectionGesture, pointer: Point, bounds: Rect, zoom: number, snap?: CanvasSnap, base?: SelectionAffine,
+  snapOptions?: SnapOptions,
 ): { matrix: Matrix2D; pivot: Point } & SelectionGuides {
   'worklet';
-  if (!base) return { ...solveSelectionTransform(gesture, pointer, bounds, zoom, snap), pivot: gesture.pivot };
+  if (!base) return { ...solveSelectionTransform(gesture, pointer, bounds, zoom, snap, snapOptions), pivot: gesture.pivot };
   const { pointer: local, ...guides } = gesture.kind === 'skew' ? snapSkew(gesture, pointer, zoom, snap, base)
-    : snap ? snapFromVisiblePose(gesture, pointer, bounds, zoom, base, snap)
+    : snap ? snapFromVisiblePose(gesture, pointer, bounds, zoom, base, snap, snapOptions)
     : { pointer: mapSelectionPoint(base.inverse, pointer) };
   const increment = aroundPoint(selectionMatrix(gesture, local), gesture.pivot);
   return { matrix: multiplyMatrix2D(base.matrix, increment), pivot: [0, 0], ...guides };

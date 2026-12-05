@@ -1,6 +1,6 @@
 import {
-  interpolateCamera, penPressureShape, penStroke, sampleCameraInertia,
-  type BlendMode, type CameraInertia, type CameraPose, type CanvasEngine,
+  boundCamera, interpolateCamera, penPressureShape, penStroke, sampleCameraInertia,
+  type BlendMode, type CameraConstraints, type CameraInertia, type CameraPose, type CanvasEngine,
   type PenDraft, type Point,
 } from '@canvexa/core';
 import type { SdkRenderFrame } from './sdk-scene-types.js';
@@ -108,12 +108,13 @@ export function stepCameraMotion(
   motion: CanvasCameraMotion,
   nowMs: number,
   viewport: Point,
+  constraints?: Partial<CameraConstraints>,
 ): { readonly pose: CameraPose; readonly done: boolean } {
   'worklet';
   const elapsed = Math.max(0, nowMs - motion.startedAt);
   if (motion.kind === 'inertia') {
     const done = elapsed >= motion.durationMs;
-    return { pose: sampleCameraInertia(motion, elapsed, viewport), done };
+    return { pose: sampleCameraInertia(motion, elapsed, viewport, constraints), done };
   }
   const done = elapsed >= motion.durationMs;
   const progress = done
@@ -123,7 +124,7 @@ export function stepCameraMotion(
       : motion.preset === 'scene-flight'
         ? criticallyDampedSpringProgress(elapsed, motion.durationMs)
         : easeInOutCubic(elapsed / motion.durationMs);
-  return { pose: interpolateCamera(motion.from, motion.to, progress, viewport), done };
+  return { pose: boundCamera(interpolateCamera(motion.from, motion.to, progress, viewport), viewport, constraints), done };
 }
 
 export function resolvePenPressure(

@@ -684,6 +684,39 @@ export function ShapeGlyphIcon({ kind, size = 26, color = '#2563EB' }: {
   );
 }
 
+export function EyeIcon({ size = 16, color = '#0F172A' }: IconProps) {
+  return (
+    <View style={[styles.box, { width: size, height: size }]}>
+      <View
+        style={{
+          width: size * 0.88,
+          height: size * 0.54,
+          borderRadius: size * 0.44,
+          borderWidth: 1.6,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: size * 0.28, height: size * 0.28, borderRadius: size * 0.14, backgroundColor: color }} />
+      </View>
+    </View>
+  );
+}
+
+export function ColorWheelIcon({ size = 20 }: IconProps) {
+  const half = size * 0.5;
+  return (
+    <View style={[styles.box, { width: size, height: size, borderRadius: half, overflow: 'hidden' }]}>
+      <View style={{ position: 'absolute', top: 0, left: 0, width: half, height: half, backgroundColor: '#FF3B30' }} />
+      <View style={{ position: 'absolute', top: 0, right: 0, width: half, height: half, backgroundColor: '#FFCC00' }} />
+      <View style={{ position: 'absolute', bottom: 0, left: 0, width: half, height: half, backgroundColor: '#007AFF' }} />
+      <View style={{ position: 'absolute', bottom: 0, right: 0, width: half, height: half, backgroundColor: '#34C759' }} />
+      <View style={{ width: size * 0.34, height: size * 0.34, borderRadius: size * 0.17, backgroundColor: '#FFFFFF' }} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   box: {
     alignItems: 'center',

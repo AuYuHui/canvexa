@@ -4,7 +4,7 @@ import {
   type BoardShapeGradient, type BoardStrokeStyle, type BoardTextAlign, type BoardTextVerticalAlign,
 } from '../elements';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { CheckIcon } from './ui/icons';
+import { CheckIcon, ColorWheelIcon } from './ui/icons';
 import { TEXT_COLOR_SWATCHES, type BoardsTheme } from './ui/theme';
 
 export type FormatPopoverKind =
@@ -87,7 +87,7 @@ export function StickyFillPopover({
   onSelectColor,
 }: StickyFillPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Sticky Color" maxWidth={300}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Sticky Color" maxWidth={300} anchored>
       <View style={styles.stickyGrid}>
         {STICKY_COLORS.map((preset) => {
           const active = currentFill.toLowerCase() === preset.fill.toLowerCase();
@@ -130,6 +130,7 @@ export interface ShapeFillPopoverProps {
   readonly onSelectFill: (fill: string, textColor: string) => void;
   readonly onToggleGradient: (gradient: BoardShapeGradient | null) => void;
   readonly onChangeOpacity: (opacity: number) => void;
+  readonly onOpenCustomColor?: () => void;
 }
 
 export function ShapeFillPopover({
@@ -144,12 +145,13 @@ export function ShapeFillPopover({
   onSelectFill,
   onToggleGradient,
   onChangeOpacity,
+  onOpenCustomColor,
 }: ShapeFillPopoverProps) {
   const colorSwatches = SHAPE_FILL_SWATCHES.filter((s) => s.fill !== 'transparent' && s.fill !== '');
   const isNoFill = !hasGradient && (currentFill === '' || currentFill === 'transparent');
 
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Fill" maxWidth={320}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Fill" maxWidth={320} anchored>
       <View style={styles.swatchGrid6}>
         {colorSwatches.map((swatch) => {
           const active = !hasGradient && currentFill.toLowerCase() === swatch.fill.toLowerCase();
@@ -172,6 +174,19 @@ export function ShapeFillPopover({
             </AnimatedPillButton>
           );
         })}
+        {onOpenCustomColor ? (
+          <AnimatedPillButton
+            onPress={() => {
+              onClose();
+              onOpenCustomColor();
+            }}
+            accessibilityLabel="Custom fill color wheel"
+            testID="shape-fill-custom-color"
+            style={[styles.circleSwatch, { borderColor: theme.cardBorder, borderWidth: 1 }]}
+          >
+            <ColorWheelIcon size={24} />
+          </AnimatedPillButton>
+        ) : null}
       </View>
 
       <View style={styles.rowGap}>
@@ -263,6 +278,7 @@ export interface ShapeBorderPopoverProps {
   readonly onChangeStrokeColor: (color: string) => void;
   readonly onChangeCornerRadius: (radius: number) => void;
   readonly onToggleShadow: (shadow: boolean) => void;
+  readonly onOpenCustomColor?: () => void;
 }
 
 export function ShapeBorderPopover({
@@ -280,9 +296,10 @@ export function ShapeBorderPopover({
   onChangeStrokeColor,
   onChangeCornerRadius,
   onToggleShadow,
+  onOpenCustomColor,
 }: ShapeBorderPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Border & Style" maxWidth={330}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Border & Style" maxWidth={330} anchored>
       <View style={styles.section}>
         <Text style={[styles.label, { color: theme.textMuted }]}>BORDER STYLE</Text>
         <View style={styles.rowGap}>
@@ -365,6 +382,19 @@ export function ShapeBorderPopover({
                   </AnimatedPillButton>
                 );
               })}
+              {onOpenCustomColor ? (
+                <AnimatedPillButton
+                  onPress={() => {
+                    onClose();
+                    onOpenCustomColor();
+                  }}
+                  accessibilityLabel="Custom border color wheel"
+                  testID="shape-border-custom-color"
+                  style={[styles.circleSwatch, { borderColor: theme.cardBorder, borderWidth: 1 }]}
+                >
+                  <ColorWheelIcon size={24} />
+                </AnimatedPillButton>
+              ) : null}
             </View>
           </View>
         </>
@@ -452,7 +482,7 @@ export function TextFormatPopover({
   onOpenFullEditor,
 }: TextFormatPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Text Format" maxWidth={340}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Text Format" maxWidth={340} anchored>
       <View style={styles.section}>
         <View style={styles.rowGap}>
           <AnimatedPillButton
@@ -644,6 +674,7 @@ export interface TextColorPopoverProps {
   readonly theme: BoardsTheme;
   readonly currentColor: string;
   readonly onSelectColor: (color: string) => void;
+  readonly onOpenCustomColor?: () => void;
 }
 
 export function TextColorPopover({
@@ -652,9 +683,10 @@ export function TextColorPopover({
   theme,
   currentColor,
   onSelectColor,
+  onOpenCustomColor,
 }: TextColorPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Text Color" maxWidth={300}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Text Color" maxWidth={300} anchored>
       <View style={styles.swatchGrid6}>
         {TEXT_COLOR_SWATCHES.map((swatch) => {
           const active = currentColor.toLowerCase() === swatch.color.toLowerCase();
@@ -679,6 +711,19 @@ export function TextColorPopover({
             </AnimatedPillButton>
           );
         })}
+        {onOpenCustomColor ? (
+          <AnimatedPillButton
+            onPress={() => {
+              onClose();
+              onOpenCustomColor();
+            }}
+            accessibilityLabel="Custom text color wheel"
+            testID="text-color-custom"
+            style={[styles.circleSwatch, { borderColor: theme.cardBorder, borderWidth: 1 }]}
+          >
+            <ColorWheelIcon size={24} />
+          </AnimatedPillButton>
+        ) : null}
       </View>
     </AdaptiveSheet>
   );
@@ -700,7 +745,7 @@ export function TextSizePopover({
   onSelectSize,
 }: TextSizePopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Font Size" maxWidth={280}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Font Size" maxWidth={280} anchored>
       <View style={styles.stepperRow}>
         <AnimatedPillButton
           onPress={() => onSelectSize(Math.max(10, fontSize - 2))}

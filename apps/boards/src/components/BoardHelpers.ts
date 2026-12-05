@@ -1,21 +1,28 @@
 import {
   getElementDrawBounds, isJsonObject,
-  type CanvasEngine, type ElementRecord, type JsonObject, type Rect, type TextSpan,
+  type CanvasEngine, type ElementRecord, type JsonObject, type Point, type Rect, type TextSpan,
 } from '@canvexa/core';
-import * as ImagePicker from 'expo-image-picker';
 import {
-  applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, createShapeProps,
-  createStickyProps, createTextBoxProps, getSharedSelectionStyle, isPhotoElement, STICKY_COLORS,
+  resolveNearbySpawnRect,
+  type CanvasConnectBlankSource, type CanvasElementHandleMode,
+} from '@canvexa/react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { renderPdfPageAsync } from '../../modules/canvas-native-bridge';
+import {
+  applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, createFileCardProps,
+  createShapeProps, createStickyProps, createTextBoxProps, getSharedSelectionStyle, isPhotoElement,
+  resetPhotoOriginalSizeProps, STICKY_COLORS,
   type BoardShapeKind, type BoardShapeProps, type RecognizedDrawnShape, type StickyNoteProps,
   type TextBoxProps,
 } from '../elements';
-import { importLocalMediaAsset } from '../storage';
+import { importLocalMediaAsset, type BoardRepository } from '../storage';
 import type { QuickConnectNodeKind } from './QuickConnectPopover';
 import type { QuickLineKind } from './ShapePickerSheet';
 import type { CopiedElementStyle, StyleSourceKind } from './StyleClipboard';
 import type { TextEditorDraft, TextEditorResult } from './TextEditorModal';
 
-export type BoardElementHandleMode = 'default' | 'textbox' | 'rounded-rect';
+export type BoardElementHandleMode = CanvasElementHandleMode;
 
 export interface SelectedCornerRadiusInfo {
   readonly elementId: string;
@@ -63,7 +70,7 @@ export function computeSelectionWorldBounds(engine: CanvasEngine, ids: readonly 
   return [minX, minY, maxX - minX, maxY - minY];
 }
 
-/** Builds per-element handle mode map for CanvasView (TextBox 2-blue+1-green & Rounded-Rect corner knob). */
+/** Builds per-element handle mode map for CanvasView (TextBox 2-blue+1-green, Rounded-Rect corner knob, Four-Corner media/cards). */
 export function buildElementHandleModes(engine: CanvasEngine): Readonly<Record<string, BoardElementHandleMode>> {
   const map: Record<string, BoardElementHandleMode> = {};
   for (const record of Object.values(engine.document.elements)) {
@@ -74,9 +81,38 @@ export function buildElementHandleModes(engine: CanvasEngine): Readonly<Record<s
       if (kind === 'rounded-rect' || kind === 'rect') {
         map[record.id] = 'rounded-rect';
       }
+    } else if (
+      isPhotoElement(record)
+      || record.type === 'video'
+      || record.type === BOARD_ELEMENT_TYPES.linkCard
+      || record.type === BOARD_ELEMENT_TYPES.fileCard
+    ) {
+      map[record.id] = 'four-corner';
     }
   }
   return map;
+}
+
+/** Collects world-space draw bounds of all root/visible elements on the board. */
+export function collectAllElementBounds(engine: CanvasEngine): readonly Rect[] {
+  const rects: Rect[] = [];
+  for (const id of Object.keys(engine.document.elements)) {
+    const b = getElementDrawBounds(engine.scene, id);
+    if (b && b[2] > 0 && b[3] > 0) rects.push(b);
+  }
+  return rects;
+}
+
+/** Returns true when the element supports Freeform Quick Look preview. */
+export function isQuickLookAttachment(record: ElementRecord | undefined): boolean {
+  if (!record) return false;
+  return (
+    isPhotoElement(record)
+    || record.type === 'video'
+    || record.type === 'audio'
+    || record.type === BOARD_ELEMENT_TYPES.linkCard
+    || record.type === BOARD_ELEMENT_TYPES.fileCard
+  );
 }
 
 /** Returns corner-radius knob descriptor when a single rectangle/rounded-rect shape is selected. */
@@ -406,12 +442,22 @@ export async function pickAndReplacePhotoAsset(
   if (!isPhotoElement(record)) return null;
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) throw new Error('Photo library permission was denied');
-  const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
-  if (picked.canceled || !picked.assets[0]) return null;
-  const { asset } = await importLocalMediaAsset(boardId, picked.assets[0].uri, {
-    mimeType: picked.assets[0].mimeType ?? undefined,
+  const picked = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    quality: 0.9,
   });
-  const patchResult = applyPhotoStylePatch(record, { assetId: asset.id, crop: null });
+  if (picked.canceled || !picked.assets[0]) return null;
+  const pickedAsset = picked.assets[0];
+  const { asset } = await importLocalMediaAsset(boardId, pickedAsset.uri, {
+    mimeType: pickedAsset.mimeType ?? undefined,
+  });
+  const patchResult = applyPhotoStylePatch(record, {
+    assetId: asset.id,
+    crop: null,
+    ...(pickedAsset.width && pickedAsset.width > 0 ? { naturalWidth: pickedAsset.width } : {}),
+    ...(pickedAsset.height && pickedAsset.height > 0 ? { naturalHeight: pickedAsset.height } : {}),
+  });
   if (!patchResult) return null;
   let finalId = record.id;
   engine.transaction('Replace image', (tx) => {
@@ -430,6 +476,68 @@ export async function pickAndReplacePhotoAsset(
     }
   });
   return finalId;
+}
+
+/** Restores a photo element to its natural aspect ratio & dimensions (capped at 960dp) in 1 Undo step. */
+export function resetPhotoToOriginalSize(
+  engine: CanvasEngine,
+  record: ElementRecord,
+): string | null {
+  if (!isPhotoElement(record)) return null;
+  const patchResult = resetPhotoOriginalSizeProps(record);
+  if (!patchResult) return null;
+  let finalId = record.id;
+  engine.transaction('Reset original size', (tx) => {
+    if (!patchResult.convertedToRect) {
+      tx.setProps(record.id, patchResult.props);
+    } else {
+      finalId = tx.create(patchResult.type, {
+        transform: record.transform,
+        order: record.order,
+        parentId: record.parentId,
+        locked: record.locked,
+        props: patchResult.props,
+      });
+      tx.remove(record.id);
+    }
+  });
+  return finalId;
+}
+
+/** Opens the system document picker and replaces a File/PDF card in place (re-rendering PDF page 1 when applicable). */
+export async function pickAndReplaceFileAsset(
+  engine: CanvasEngine,
+  repository: BoardRepository,
+  boardId: string,
+  record: ElementRecord,
+): Promise<boolean> {
+  if (record.type !== BOARD_ELEMENT_TYPES.fileCard) return false;
+  const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+  if (picked.canceled || !picked.assets[0]) return false;
+  const file = picked.assets[0];
+  const { localUri } = await importLocalMediaAsset(boardId, file.uri, {
+    mimeType: file.mimeType ?? undefined,
+  });
+  const isPdf = (file.mimeType ?? '').toLowerCase().includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
+  const rendered = isPdf ? await renderPdfPageAsync(localUri, 0, 560) : null;
+  const savedPreview = rendered
+    ? await repository.saveBoardAsset(boardId, rendered.base64Png, {
+      mimeType: 'image/png',
+    })
+    : null;
+  const curProps = isJsonObject(record.props) ? record.props : {};
+  const nextProps = createFileCardProps(file.name, localUri, {
+    ...(file.mimeType ? { mimeType: file.mimeType } : {}),
+    ...(typeof file.size === 'number' ? { fileSizeBytes: file.size } : {}),
+    ...(rendered ? { pageCount: rendered.pageCount } : {}),
+    ...(savedPreview ? { previewAssetId: savedPreview.assetId } : {}),
+    ...(typeof curProps.description === 'string' ? { description: curProps.description } : {}),
+  });
+  engine.transaction('Replace file', (tx) => {
+    if (savedPreview) tx.putAsset(savedPreview.asset);
+    tx.setProps(record.id, nextProps);
+  });
+  return true;
 }
 
 /** Updates a selected shape's cornerRadius cleanly in a single transaction. */
@@ -469,8 +577,22 @@ export function createQuickConnectedNode(
   insertStyles: Partial<Record<StyleSourceKind, CopiedElementStyle>>,
 ): string {
   const spec = buildQuickConnectNodeSpec(kind, isDark, insertStyles);
-  const x = Math.round(worldPoint[0] - spec.width * 0.5);
-  const y = Math.round(worldPoint[1] - spec.height * 0.5);
+  const srcBounds = getElementDrawBounds(engine.scene, source.elementId);
+  const minGap = 56;
+  let x = Math.round(worldPoint[0] - spec.width * 0.5);
+  let y = Math.round(worldPoint[1] - spec.height * 0.5);
+  if (srcBounds) {
+    const [sx, sy, sw, sh] = srcBounds;
+    if (source.portId === 'right') {
+      x = Math.round(Math.max(worldPoint[0], sx + sw + minGap));
+    } else if (source.portId === 'left') {
+      x = Math.round(Math.min(worldPoint[0] - spec.width, sx - minGap - spec.width));
+    } else if (source.portId === 'bottom') {
+      y = Math.round(Math.max(worldPoint[1], sy + sh + minGap));
+    } else if (source.portId === 'top') {
+      y = Math.round(Math.min(worldPoint[1] - spec.height, sy - minGap - spec.height));
+    }
+  }
   const baseOrder = nextFrontOrder(engine);
   const savedConn = insertStyles.connector;
   const connStyle = savedConn?.connectorStyle
@@ -490,6 +612,144 @@ export function createQuickConnectedNode(
     });
   });
   return createdNodeId;
+}
+
+/**
+ * Single-tap on a selected element's connector arrow badge:
+ * spawns an aligned sibling node of the same kind/style at +72dp outward and links it
+ * with a curved connector in 1 atomic Undo transaction.
+ */
+export function spawnConnectedSiblingOnPortTap(
+  engine: CanvasEngine,
+  source: CanvasConnectBlankSource,
+  isDark: boolean,
+  insertStyles: Partial<Record<StyleSourceKind, CopiedElementStyle>>,
+): string | null {
+  const sourceRec = engine.document.elements[source.elementId];
+  const sourceBounds = getElementDrawBounds(engine.scene, source.elementId);
+  if (!sourceRec || !sourceBounds) return null;
+
+  const srcProps = isJsonObject(sourceRec.props) ? sourceRec.props : {};
+  let nextType: string = BOARD_ELEMENT_TYPES.sticky;
+  let nextProps: JsonObject;
+  let width = 180;
+  let height = 180;
+
+  if (sourceRec.type === BOARD_ELEMENT_TYPES.sticky) {
+    width = typeof srcProps.width === 'number' ? Math.round(srcProps.width) : 180;
+    height = typeof srcProps.height === 'number' ? Math.round(srcProps.height) : 180;
+    nextType = BOARD_ELEMENT_TYPES.sticky;
+    nextProps = { ...srcProps, text: '', width, height } as JsonObject;
+  } else if (sourceRec.type === BOARD_ELEMENT_TYPES.shape) {
+    width = typeof srcProps.width === 'number' ? Math.round(srcProps.width) : 180;
+    height = typeof srcProps.height === 'number' ? Math.round(srcProps.height) : 120;
+    nextType = BOARD_ELEMENT_TYPES.shape;
+    nextProps = { ...srcProps, text: '', width, height } as JsonObject;
+  } else if (sourceRec.type === BOARD_ELEMENT_TYPES.textbox) {
+    const built = buildTextBoxInsertProps(isDark, insertStyles.textbox);
+    width = built.width;
+    height = built.height;
+    nextType = BOARD_ELEMENT_TYPES.textbox;
+    nextProps = built;
+  } else {
+    const built = buildStickyInsertProps(insertStyles.sticky);
+    width = built.width;
+    height = built.height;
+    nextType = BOARD_ELEMENT_TYPES.sticky;
+    nextProps = built;
+  }
+
+  const existing = collectAllElementBounds(engine);
+  const spawnRect = resolveNearbySpawnRect(sourceBounds, source.portId, [width, height], 72, existing);
+  const baseOrder = nextFrontOrder(engine);
+  const savedConn = insertStyles.connector;
+  const connStyle = savedConn?.connectorStyle
+    ? { ...buildDefaultConnectorStyle(isDark, 'connection'), ...savedConn.connectorStyle }
+    : buildDefaultConnectorStyle(isDark, 'connection');
+
+  let createdNodeId = '';
+  engine.transaction('Add connected item', (tx) => {
+    createdNodeId = tx.create(nextType, {
+      x: Math.round(spawnRect[0]),
+      y: Math.round(spawnRect[1]),
+      order: baseOrder,
+      props: nextProps,
+    });
+    tx.create('connector', {
+      order: `${baseOrder}1`,
+      props: {
+        source: { elementId: source.elementId, portId: source.portId },
+        target: { elementId: createdNodeId, portId: oppositeCardinalPort(source.portId) },
+        route: savedConn?.connectorRoute ?? 'bezier',
+        style: connStyle,
+      } as JsonObject,
+    });
+  });
+
+  return createdNodeId || null;
+}
+
+/** Clones selected root elements (and group descendants) shifted by deltaWorld in 1 atomic Undo transaction. */
+export function duplicateSelectionByOffset(
+  engine: CanvasEngine,
+  selectedIds: readonly string[],
+  deltaWorld: Point,
+): readonly string[] {
+  const [dx, dy] = deltaWorld;
+  const roots = selectedIds
+    .map((id) => engine.document.elements[id])
+    .filter((rec): rec is ElementRecord => Boolean(rec && !rec.locked));
+  if (roots.length === 0) return [];
+
+  const allElements = Object.values(engine.document.elements);
+  const collectSubtree = (rootId: string, out: ElementRecord[]) => {
+    const rec = engine.document.elements[rootId];
+    if (!rec) return;
+    out.push(rec);
+    for (const child of allElements) {
+      if (child.parentId === rootId) collectSubtree(child.id, out);
+    }
+  };
+
+  const orderedRecords: ElementRecord[] = [];
+  const seen = new Set<string>();
+  for (const root of roots) {
+    const sub: ElementRecord[] = [];
+    collectSubtree(root.id, sub);
+    for (const item of sub) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        orderedRecords.push(item);
+      }
+    }
+  }
+
+  const baseOrder = nextFrontOrder(engine);
+  const idMap = new Map<string, string>();
+  const newRoots: string[] = [];
+
+  engine.transaction('Option-drag duplicate', (tx) => {
+    let idx = 0;
+    for (const rec of orderedRecords) {
+      const m = rec.transform.matrix;
+      const isRoot = !rec.parentId || !seen.has(rec.parentId);
+      const nextParentId = rec.parentId && idMap.has(rec.parentId) ? (idMap.get(rec.parentId) ?? null) : rec.parentId;
+      const matrix: readonly [number, number, number, number, number, number] = isRoot
+        ? [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy]
+        : [m[0], m[1], m[2], m[3], m[4], m[5]];
+      const newId = tx.create(rec.type, {
+        transform: { matrix },
+        order: isRoot ? (idx === 0 ? baseOrder : `${baseOrder}${idx}`) : rec.order,
+        parentId: nextParentId,
+        props: rec.props,
+      });
+      idMap.set(rec.id, newId);
+      if (isRoot) newRoots.push(newId);
+      idx += 1;
+    }
+  });
+
+  return newRoots;
 }
 
 /** Human-readable chip label for a recognized drawn geometric shape. */

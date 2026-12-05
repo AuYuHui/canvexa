@@ -159,17 +159,25 @@ export function CanvasEdgeScrollbars({
 
 export function TransformHudPill({
   preview,
+  overrideLabel,
   topOffset,
 }: {
   readonly preview: CanvasTransformPreview | null;
+  readonly overrideLabel?: string | null;
   readonly topOffset: number;
 }) {
-  if (!preview) return null;
-  const label = preview.kind === 'rotate'
-    ? `${Math.round(preview.degrees)}°`
-    : preview.kind === 'resize'
-      ? `${Math.round(preview.width)} × ${Math.round(preview.height)}`
-      : `X: ${Math.round(preview.x)}  Y: ${Math.round(preview.y)}`;
+  if (!preview && !overrideLabel) return null;
+  const label = overrideLabel
+    ? overrideLabel
+    : !preview
+      ? ''
+      : preview.kind === 'parametric'
+        ? preview.label
+        : preview.kind === 'rotate'
+          ? `${Math.round(preview.degrees)}°`
+          : preview.kind === 'resize'
+            ? `${Math.round(preview.width)} × ${Math.round(preview.height)}`
+            : `X: ${Math.round(preview.x)}  Y: ${Math.round(preview.y)}`;
   return (
     <View pointerEvents="none" style={[styles.hudAnchor, { top: topOffset }]}>
       <View style={styles.hudPill} testID="transform-hud-pill">

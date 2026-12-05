@@ -2,20 +2,22 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   isJsonObject,
-  type BuiltinConnectorRoute, type CanvasEngine, type ElementRecord, type JsonObject,
-  type SelectionArrangement,
+  type BooleanPathOperation, type BuiltinConnectorRoute, type CanvasEngine, type ElementRecord,
+  type JsonObject, type SelectionArrangement,
 } from '@canvexa/core';
 import type { CanvasFlipAxis, CanvasReorderOperation } from '@canvexa/react-native';
 import {
-  applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, changeShapeKindProps,
-  getPhotoStyle, getSharedSelectionStyle, isBoardShapeKind, isPhotoElement,
+  applyBatchStylePatch, applyPhotoStylePatch, BOARD_ELEMENT_TYPES, canBreakApartElement,
+  changeShapeKindProps, getPhotoMaskShape, getPhotoStyle, getSharedSelectionStyle,
+  hasCustomParametricProps, isBoardShapeKind, isBooleanEligibleElement, isPhotoElement,
   type BatchStylePatch, type BoardShapeGradient, type BoardShapeKind, type BoardStrokeStyle,
-  type BoardTextAlign, type BoardTextVerticalAlign, type PhotoStylePatch,
+  type BoardTextAlign, type BoardTextVerticalAlign, type PhotoMaskShapeKind, type PhotoStylePatch,
 } from '../elements';
 import {
   BatchColorPopover, BatchTextPopover, ChangeShapePopover, ImageStylePopover,
 } from './BatchAndMediaPopovers';
 import { getElementRotationDegrees, resetSelectionRotation } from './BoardHelpers';
+import { ColorPickerSheet } from './ColorPickerSheet';
 import {
   ArrangePopover, ConnectorEndsPopover, ConnectorStrokePopover, ConnectorStylePopover,
   type BoardConnectorMarker,
@@ -31,7 +33,7 @@ import {
   type CopiedElementStyle,
 } from './StyleClipboard';
 import { AnimatedPillButton } from './ui/MotionPrimitives';
-import { ChevronIcon, DuplicateIcon, MoreDotsIcon, TrashIcon } from './ui/icons';
+import { ChevronIcon, DuplicateIcon, EyeIcon, MoreDotsIcon, TrashIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
 
 export interface ContextActionBarProps {
@@ -47,6 +49,13 @@ export interface ContextActionBarProps {
   readonly onToggleConstrainProportions: (constrain: boolean) => void;
   readonly onToggleCrop?: (elementId: string | null) => void;
   readonly onReplaceImage?: (record: ElementRecord) => void;
+  readonly onReplaceFile?: (record: ElementRecord) => void;
+  readonly onResetOriginalSize?: (record: ElementRecord) => void;
+  readonly onSelectPhotoMask?: (record: ElementRecord, maskKind: PhotoMaskShapeKind) => void;
+  readonly onMakeEditable?: (record: ElementRecord) => void;
+  readonly onBreakApart?: (record: ElementRecord) => void;
+  readonly onResetShapeHandles?: (record: ElementRecord) => void;
+  readonly onBooleanCombine?: (op: BooleanPathOperation) => void;
   readonly onSelectIds?: (ids: readonly string[]) => void;
   readonly onOpenMedia?: (record: ElementRecord) => void;
   readonly onEditText: (record: ElementRecord) => void;
@@ -127,6 +136,13 @@ export function ContextActionBar({
   onToggleConstrainProportions,
   onToggleCrop,
   onReplaceImage,
+  onReplaceFile,
+  onResetOriginalSize,
+  onSelectPhotoMask,
+  onMakeEditable,
+  onBreakApart,
+  onResetShapeHandles,
+  onBooleanCombine,
   onSelectIds,
   onOpenMedia,
   onEditText,
@@ -142,12 +158,22 @@ export function ContextActionBar({
   onStatusMessage,
 }: ContextActionBarProps) {
   const selectionKey = selectedIds.join(',');
+  type CustomColorTarget = 'shape-fill' | 'shape-border' | 'text-color' | 'connector-stroke' | null;
   const [popoverState, setPopoverState] = useState<{
     readonly key: string;
     readonly kind: FormatPopoverKind;
   }>({ key: '', kind: null });
+  const [customColorState, setCustomColorState] = useState<{
+    readonly key: string;
+    readonly target: CustomColorTarget;
+  }>({ key: '', target: null });
   const popover: FormatPopoverKind = popoverState.key === selectionKey ? popoverState.kind : null;
   const setPopover = (kind: FormatPopoverKind) => setPopoverState({ key: selectionKey, kind });
+  const customColorTarget: CustomColorTarget = customColorState.key === selectionKey ? customColorState.target : null;
+  const openCustomColor = (target: CustomColorTarget) => {
+    setPopover(null);
+    setCustomColorState({ key: selectionKey, target });
+  };
 
   const count = selectedIds.length;
   const selectedRecords: ElementRecord[] = [];
@@ -321,20 +347,32 @@ export function ContextActionBar({
 
   const shadowEnabled = isPhoto
     ? Boolean(photoStyle?.shadow)
-    : isSticky
+    : (isSticky || primary?.type === BOARD_ELEMENT_TYPES.linkCard || primary?.type === BOARD_ELEMENT_TYPES.fileCard)
       ? props.shadow !== false
       : props.shadow === true;
   const primaryRotationDeg = getElementRotationDegrees(primary);
   const anyRotated = selectedRecords.some((rec) => !rec.locked && Math.abs(getElementRotationDegrees(rec)) >= 0.5);
   const canCopyStyle = Boolean(primary && (isSticky || isShape || isTextBox || isConnector));
-  const showShadowToggle = Boolean(isSticky || isShape || isPhoto);
+  const showShadowToggle = Boolean(
+    isSticky || isShape || isPhoto
+    || primary?.type === BOARD_ELEMENT_TYPES.linkCard
+    || primary?.type === BOARD_ELEMENT_TYPES.fileCard,
+  );
   const editActionLabel = isConnector
     ? 'Edit Connector Label'
     : (isSticky || isShape || isTextBox)
       ? 'Edit Text Content'
       : undefined;
 
-  if (!visible || count === 0) return null;
+  const isLinkCard = primary?.type === BOARD_ELEMENT_TYPES.linkCard;
+  const isFileCard = primary?.type === BOARD_ELEMENT_TYPES.fileCard;
+  const primaryDescription = primary
+    ? (isLinkCard
+      ? (typeof props.altText === 'string' ? props.altText : '')
+      : (typeof props.description === 'string' ? props.description : ''))
+    : '';
+
+  if (!visible || count === 0 || anyLocked) return null;
 
   const batchColorMode: 'fill' | 'sticky' | 'ink' = shared.allPen || isPen
     ? 'ink'
@@ -486,6 +524,16 @@ export function ContextActionBar({
       const hasCrop = Boolean(photoStyle?.crop);
       return (
         <>
+          {onOpenMedia ? (
+            <AnimatedPillButton
+              onPress={() => onOpenMedia(primary)}
+              accessibilityLabel="Quick Look photo"
+              testID="context-quick-look"
+              style={styles.iconBtn}
+            >
+              <EyeIcon size={16} color={theme.accent} />
+            </AnimatedPillButton>
+          ) : null}
           {onReplaceImage ? (
             <AnimatedPillButton onPress={() => onReplaceImage(primary)} testID="context-image-replace" style={styles.chipBtn}>
               <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Replace</Text>
@@ -523,11 +571,29 @@ export function ContextActionBar({
     }
 
     if (isMedia && primary) {
-      const actionLabel = primary.type === 'video' || primary.type === 'audio' ? 'Play' : 'Open';
+      const actionLabel = primary.type === 'video' || primary.type === 'audio' ? 'Play' : 'Quick Look';
+      const isFileCard = primary.type === BOARD_ELEMENT_TYPES.fileCard;
       return (
-        <AnimatedPillButton onPress={() => onOpenMedia?.(primary)} testID="context-open-media" style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}>
-          <Text style={[styles.chipLabel, { color: theme.accent }]}>{actionLabel}</Text>
-        </AnimatedPillButton>
+        <>
+          <AnimatedPillButton
+            onPress={() => onOpenMedia?.(primary)}
+            accessibilityLabel={actionLabel}
+            testID="context-quick-look"
+            style={[styles.chipBtn, { backgroundColor: theme.accentSoft }]}
+          >
+            <EyeIcon size={14} color={theme.accent} />
+            <Text style={[styles.chipLabel, { color: theme.accent }]}>{actionLabel}</Text>
+          </AnimatedPillButton>
+          {isFileCard && onReplaceFile ? (
+            <AnimatedPillButton
+              onPress={() => onReplaceFile(primary)}
+              testID="context-file-replace"
+              style={styles.chipBtn}
+            >
+              <Text style={[styles.chipLabel, { color: theme.textPrimary }]}>Replace</Text>
+            </AnimatedPillButton>
+          ) : null}
+        </>
       );
     }
 
@@ -583,6 +649,7 @@ export function ContextActionBar({
             : patchSingleProps('Remove shape gradient', {}, ['gradientFill'])
         )}
         onChangeOpacity={(opacity) => patchSingleProps('Shape opacity', { opacity })}
+        onOpenCustomColor={() => openCustomColor('shape-fill')}
       />
       <ShapeBorderPopover
         visible={popover === 'shape-border'}
@@ -603,6 +670,7 @@ export function ContextActionBar({
         onChangeStrokeColor={(strokeColor) => patchSingleProps('Shape border color', { strokeColor })}
         onChangeCornerRadius={(cornerRadius) => patchSingleProps('Shape corner radius', { cornerRadius })}
         onToggleShadow={(shadow) => patchSingleProps('Shape shadow', { shadow })}
+        onOpenCustomColor={() => openCustomColor('shape-border')}
       />
       <ChangeShapePopover
         visible={popover === 'change-shape'}
@@ -642,6 +710,7 @@ export function ContextActionBar({
         theme={theme}
         currentColor={textColor}
         onSelectColor={(col) => patchSingleProps('Text color', { textColor: col })}
+        onOpenCustomColor={() => openCustomColor('text-color')}
       />
       <TextSizePopover
         visible={popover === 'text-size'}
@@ -662,6 +731,7 @@ export function ContextActionBar({
         )}
         onChangeWidth={(width) => patchConnectorStyle('Connector width', { width })}
         onChangeColor={(color) => patchConnectorStyle('Connector color', { color })}
+        onOpenCustomColor={() => openCustomColor('connector-stroke')}
       />
       <ConnectorEndsPopover
         visible={popover === 'connector-ends'}
@@ -687,6 +757,8 @@ export function ContextActionBar({
         cornerRadius={photoStyle?.cornerRadius ?? 0}
         shadow={photoStyle?.shadow ?? false}
         opacity={photoStyle?.opacity ?? 1}
+        currentMask={primary ? getPhotoMaskShape(primary) : 'none'}
+        onSelectMask={primary && onSelectPhotoMask ? (maskKind) => onSelectPhotoMask(primary, maskKind) : undefined}
         onChangeCornerRadius={(cornerRadius) => applyPhotoPatch('Image corner radius', { cornerRadius })}
         onToggleShadow={(shadow) => applyPhotoPatch('Image shadow', { shadow })}
         onChangeOpacity={(opacity) => applyPhotoPatch('Image opacity', { opacity })}
@@ -721,10 +793,12 @@ export function ContextActionBar({
         theme={theme}
         count={count}
         isSingleGroup={Boolean(isGroup)}
+        canBooleanCombine={count >= 2 && selectedRecords.filter((rec) => !rec.locked && isBooleanEligibleElement(rec)).length >= 2}
         onArrange={onArrange}
         onGroup={onGroup}
         onUngroup={isGroup && primary ? () => onUngroup(primary.id) : undefined}
         onAddConnectionLine={onAddConnectionLine}
+        onBooleanCombine={onBooleanCombine}
       />
       <MoreActionsPopover
         visible={popover === 'more'}
@@ -739,18 +813,27 @@ export function ContextActionBar({
         anyLocked={anyLocked}
         editActionLabel={editActionLabel}
         showChangeShape={Boolean(isShape)}
+        showMakeEditable={Boolean(primary && !primary.locked && isBooleanEligibleElement(primary))}
+        showBreakApart={Boolean(primary && !primary.locked && canBreakApartElement(primary))}
+        showResetShapeHandles={Boolean(primary && !primary.locked && hasCustomParametricProps(primary))}
+        showOriginalSize={Boolean(isPhoto && primary && onResetOriginalSize)}
         showResetRotation={anyRotated}
         rotationDegrees={primaryRotationDeg}
+        description={primary ? primaryDescription : undefined}
         onCopyStyle={handleCopyStyle}
         onPasteStyle={handlePasteStyle}
         onSaveInsertStyle={handleSaveInsertStyle}
         onReorder={onReorder}
         onToggleShadow={(nextShadow) => {
           if (isPhoto) applyPhotoPatch('Image shadow', { shadow: nextShadow });
-          else if (isSticky || isShape) patchSingleProps('Toggle shadow', { shadow: nextShadow });
+          else if (isSticky || isShape || isLinkCard || isFileCard) patchSingleProps('Toggle shadow', { shadow: nextShadow });
         }}
         onToggleConstrainProportions={onToggleConstrainProportions}
         onFlip={onFlip}
+        onResetOriginalSize={primary && onResetOriginalSize ? () => onResetOriginalSize(primary) : undefined}
+        onResetShapeHandles={primary && onResetShapeHandles ? () => onResetShapeHandles(primary) : undefined}
+        onMakeEditable={primary && onMakeEditable ? () => onMakeEditable(primary) : undefined}
+        onBreakApart={primary && onBreakApart ? () => onBreakApart(primary) : undefined}
         onResetRotation={() => {
           if (resetSelectionRotation(engine, selectedIds)) {
             onStatusMessage?.('Reset rotation to 0°');
@@ -759,6 +842,44 @@ export function ContextActionBar({
         onToggleLock={onToggleLock}
         onEditAction={primary ? () => onEditText(primary) : undefined}
         onChangeShape={isShape ? () => setPopover('change-shape') : undefined}
+        onChangeDescription={primary ? (nextDesc) => (
+          isLinkCard
+            ? patchSingleProps('Update description', { altText: nextDesc })
+            : isPhoto
+              ? applyPhotoPatch('Update description', { description: nextDesc })
+              : patchSingleProps('Update description', { description: nextDesc })
+        ) : undefined}
+      />
+      <ColorPickerSheet
+        visible={customColorTarget !== null}
+        onClose={() => openCustomColor(null)}
+        theme={theme}
+        title={
+          customColorTarget === 'shape-border' ? 'Border Color'
+            : customColorTarget === 'text-color' ? 'Text Color'
+              : customColorTarget === 'connector-stroke' ? 'Line Color'
+                : 'Fill Color'
+        }
+        color={
+          customColorTarget === 'shape-border' ? shapeStrokeColor
+            : customColorTarget === 'text-color' ? textColor
+              : customColorTarget === 'connector-stroke' ? connectorColor
+                : currentFill
+        }
+        showOpacity={customColorTarget === 'shape-fill'}
+        opacity={currentOpacity}
+        onChangeOpacity={(opacity) => patchSingleProps('Shape opacity', { opacity })}
+        onChangeColor={(hex) => {
+          if (customColorTarget === 'shape-fill') {
+            patchSingleProps('Shape fill color', { fill: hex }, ['gradientFill']);
+          } else if (customColorTarget === 'shape-border') {
+            patchSingleProps('Shape border color', { strokeColor: hex });
+          } else if (customColorTarget === 'text-color') {
+            patchSingleProps('Text color', { textColor: hex });
+          } else if (customColorTarget === 'connector-stroke') {
+            patchConnectorStyle('Connector color', { color: hex });
+          }
+        }}
       />
     </>
   );

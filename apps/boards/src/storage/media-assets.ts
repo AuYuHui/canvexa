@@ -2,7 +2,15 @@ import type { AssetRecord } from '@canvexa/core';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 
+import type { BoardRepository } from './repository';
 import { assertValidBoardId } from './types';
+
+export interface DownloadedRemoteImageAsset {
+  readonly assetId: string;
+  readonly uri: string;
+  readonly asset: AssetRecord;
+  readonly mimeType: string;
+}
 
 export interface ImportLocalMediaAssetOptions {
   readonly mimeType?: string;
@@ -28,9 +36,12 @@ export interface LinkMetadata {
 
 const DEFAULT_ROOT_FOLDER = 'canvexa-boards';
 const DEFAULT_FETCH_TIMEOUT_MS = 5_000;
+const DEFAULT_IMAGE_TIMEOUT_MS = 4_500;
+const MAX_REMOTE_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_HTML_CHARS = 256_000;
 const MAX_TITLE_LENGTH = 200;
 const MAX_DESCRIPTION_LENGTH = 400;
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 const MIME_TO_EXTENSION: Readonly<Record<string, string>> = {
   'image/png': '.png',
@@ -293,6 +304,128 @@ export async function fetchLinkMetadata(
     return parseLinkMetadataHtml(html, url, domain);
   } catch {
     return fallback;
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  const length = bytes.length;
+  for (let i = 0; i < length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < length;
+    const hasB2 = i + 2 < length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    chunks.push(
+      BASE64_ALPHABET[(triplet >> 18) & 0x3f]
+        + BASE64_ALPHABET[(triplet >> 12) & 0x3f]
+        + (hasB1 ? BASE64_ALPHABET[(triplet >> 6) & 0x3f] : '=')
+        + (hasB2 ? BASE64_ALPHABET[triplet & 0x3f] : '='),
+    );
+  }
+  return chunks.join('');
+}
+
+function sniffRasterImageMime(bytes: Uint8Array): string | null {
+  if (bytes.length >= 8
+    && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+    && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) {
+    return 'image/png';
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 6
+    && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38
+    && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61) {
+    return 'image/gif';
+  }
+  if (bytes.length >= 12
+    && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
+    && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function resolveRasterImageMimeType(contentTypeHeader: string | null, bytes: Uint8Array): string | null {
+  const raw = contentTypeHeader?.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (raw === 'image/svg+xml') return null;
+  if (raw.startsWith('image/')) return raw;
+  if (!raw || raw === 'application/octet-stream') {
+    return sniffRasterImageMime(bytes);
+  }
+  return null;
+}
+
+export async function downloadRemoteImageAsset(
+  repository: Pick<BoardRepository, 'saveBoardAsset'>,
+  boardId: string,
+  imageUrl: string,
+  timeoutMs = DEFAULT_IMAGE_TIMEOUT_MS,
+): Promise<DownloadedRemoteImageAsset | null> {
+  let normalizedUrl: string;
+  try {
+    assertValidBoardId(boardId);
+    normalizedUrl = normalizeWebUrl(imageUrl).url;
+  } catch {
+    return null;
+  }
+
+  if (typeof fetch !== 'function') {
+    return null;
+  }
+
+  const clampedTimeout = Number.isFinite(timeoutMs)
+    ? Math.max(100, Math.min(30_000, Number(timeoutMs)))
+    : DEFAULT_IMAGE_TIMEOUT_MS;
+  const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+  const timer = controller
+    ? setTimeout(() => {
+      controller.abort();
+    }, clampedTimeout)
+    : undefined;
+
+  try {
+    const response = await fetch(normalizedUrl, {
+      method: 'GET',
+      headers: { Accept: 'image/*,*/*;q=0.1' },
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!response.ok) return null;
+
+    const lengthHeader = response.headers.get('content-length');
+    if (lengthHeader) {
+      const declaredBytes = Number.parseInt(lengthHeader, 10);
+      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_REMOTE_IMAGE_BYTES) {
+        return null;
+      }
+    }
+
+    const buffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_REMOTE_IMAGE_BYTES) {
+      return null;
+    }
+
+    const mimeType = resolveRasterImageMimeType(response.headers.get('content-type'), bytes);
+    if (!mimeType) return null;
+
+    const base64 = bytesToBase64(bytes);
+    const saved = await repository.saveBoardAsset(boardId, base64, { mimeType });
+    return Object.freeze({
+      assetId: saved.assetId,
+      uri: saved.uri,
+      asset: saved.asset,
+      mimeType,
+    });
+  } catch {
+    return null;
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);

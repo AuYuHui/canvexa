@@ -10,13 +10,40 @@ export {
   type BoardTextVerticalAlign,
 } from './shared';
 export {
+  BOARD_SHAPE_CATEGORIES,
   BOARD_SHAPE_KINDS,
+  SHAPE_PRESETS,
+  isBoardShapeKind,
+  searchShapePresets,
+  type BoardShapeCategory,
+  type BoardShapeKind,
+  type BoardShapePreset,
+} from './shape-catalog';
+export {
   buildCylinderRimPath,
+  buildShapeContour,
   buildShapeContours,
   getShapeTextBox,
-  isBoardShapeKind,
-  type BoardShapeKind,
+  type ShapeGeometryParams,
 } from './shape-geometry';
+export {
+  getShapeParametricHandles,
+  hasCustomParametricProps,
+  resetShapeParametricProps,
+  solveShapeParametricKnobPatch,
+  type BoardParametricHandleDescriptor,
+  type ParametricHandleAxis,
+  type ParametricKnobSolveResult,
+  type ParametricPropsPatch,
+} from './parametric-knobs';
+export {
+  breakApartElementPaths,
+  canBreakApartElement,
+  combineElementsWithBoolean,
+  convertShapeToEditablePathProps,
+  isBooleanEligibleElement,
+  type EditablePathSpec,
+} from './shape-boolean';
 export {
   STICKY_COLORS,
   createStickyProps,
@@ -26,11 +53,8 @@ export {
 } from './sticky-note';
 export {
   SHAPE_FILL_SWATCHES,
-  SHAPE_PRESETS,
   boardShapeElement,
   createShapeProps,
-  type BoardShapeCategory,
-  type BoardShapePreset,
   type BoardShapeProps,
   type ShapeFillSwatch,
 } from './board-shape';
@@ -60,16 +84,32 @@ export {
   type SharedSelectionStyle,
 } from './batch-ops';
 export {
+  DEFAULT_PHOTO_CORNER_RADIUS,
+  DEFAULT_PHOTO_SHADOW,
+  PHOTO_MASK_SHAPES,
+  applyPhotoShapeMaskProps,
   applyPhotoStylePatch,
+  clearPhotoShapeMaskProps,
   createPhotoRectProps,
+  getPhotoMaskShape,
   getPhotoStyle,
   isPhotoElement,
+  isPhotoMaskShapeKind,
+  resetPhotoOriginalSizeProps,
   type CreatePhotoRectOptions,
   type PhotoFit,
+  type PhotoMaskShapeKind,
+  type PhotoMaskShapeOption,
   type PhotoStyleInfo,
   type PhotoStylePatch,
   type PhotoStylePatchResult,
 } from './image-style';
+export {
+  classifyClipboardPayload,
+  type ClassifiedClipboardPayload,
+  type ClipboardPayloadInput,
+  type ClipboardPayloadKind,
+} from './clipboard-payload';
 export {
   recognizeDrawnShape,
   type RecognizedDrawnShape,

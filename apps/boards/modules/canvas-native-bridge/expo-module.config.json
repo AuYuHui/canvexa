@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["CanvasNativeBridgeModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.canvasnativebridge.CanvasNativeBridgeModule"]
+  }
+}

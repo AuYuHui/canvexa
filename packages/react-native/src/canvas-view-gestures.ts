@@ -1,35 +1,46 @@
 import {
-  appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, cameraPinch,
-  type CameraPose, type ConnectorControlCommand, type ConnectorControlPreview, type ImageCropCommand,
-  type ImageCropPreview, type Matrix2D, type PenDraft, type Point, type Rect,
-  type SnapGuideSegment,
+  appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, solveSmartSnap,
+  type CameraConstraints, type CameraPose, type ConnectorControlCommand, type ConnectorControlPreview,
+  type ImageCropCommand, type ImageCropPreview, type Matrix2D, type PenDraft, type Point, type Rect,
+  type ShapeContour, type SnapGuideSegment, type SnapOptions,
 } from '@canvexa/core';
 import * as RNGH from 'react-native-gesture-handler';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
+  constrainAxisDelta,
+  type CanvasContextMenuEvent, type CanvasGestureModifiers,
+} from './canvas-gesture-helpers.js';
+import {
   cursorForDragMode, isCustomSkiaCursor, resolveCanvasHoverFeedback, resolveStoredHoverFeedback,
   type CanvasCursorKind, type CanvasHoverFeedback,
 } from './canvas-hover-cursor.js';
 import {
-  buildSceneSnap, collectMarqueeHits, isDoubleTapHit, sampleCanvasConnectorControl,
-  sampleCanvasImageCrop, stepConnectPreview, stepReconnectPreview, tryBeginConnect,
-  tryBeginConnectorControl, tryBeginImageCrop, tryBeginReconnect,
+  buildSceneSnap, collectMarqueeHits, sampleCanvasConnectorControl, sampleCanvasImageCrop,
+  stepConnectPreview, stepReconnectPreview, tryBeginConnect, tryBeginConnectorControl,
+  tryBeginImageCrop, tryBeginReconnect,
   type CanvasDragMode, type ConnectionPreviewUpdate, type LastTapState,
 } from './canvas-view-edit-tools.js';
 import {
-  appendLassoPoint, collectLassoHits, LONG_PRESS_MARQUEE_MS, PEN_HOLD_MAX_DRIFT_DP,
-  PEN_HOLD_SNAP_MS, resolveGroupSelectionTarget, rotationDegreesFromGesture, snapRotationRadians,
+  useCanvasSecondaryGestures, type TwistState,
+} from './canvas-view-secondary-gestures.js';
+import {
+  appendLassoPoint, collectLassoHits, hitParametricHandle, LONG_PRESS_MARQUEE_MS,
+  PEN_HOLD_MAX_DRIFT_DP, PEN_HOLD_SNAP_MS, resolveGroupSelectionTarget, rotationDegreesFromGesture,
   stepCornerRadiusDrag, stepTextBoxScale, tryBeginCornerRadiusDrag, tryBeginTextBoxScale,
   type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasMarqueeMode,
-  type CanvasTransformPreview,
+  type CanvasParametricHandleDescriptor, type CanvasTransformPreview,
 } from './canvas-view-special-handles.js';
+import {
+  collectPathEditVertices, hitPathEditTangent, hitPathEditVertex, movePathEditTangent,
+  movePathEditVertex, worldToNodeLocal, type PathVertexAddress,
+} from './sdk-path-edit.js';
 import { resolvePenPressure, type CanvasPenStyle } from './canvas-view-tools.js';
 import type { CanvasGraphiteFrame } from './graphite-canvas.js';
 import { canvasNodeTransformGuard } from './scene-delta.js';
-import { finishDrag, startDrag, updateDrag, type DragQueue } from './sdk-drag.js';
+import { dragOffset, finishDrag, startDrag, updateDrag, type DragQueue } from './sdk-drag.js';
 import {
-  enterCanvasGroupScope, resolveCanvasGroupScope, type CanvasGroupPath,
+  resolveCanvasGroupScope, type CanvasGroupPath,
 } from './sdk-group-editing.js';
 import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
 import {
@@ -49,23 +60,6 @@ function readRngExport<K extends keyof typeof RNGH>(key: K): (typeof RNGH)[K] | 
 }
 
 const STYLUS_POINTER_TYPE = readRngExport('PointerType')?.STYLUS ?? 1;
-const resolvedRotationGesture = readRngExport('useRotationGesture');
-const useOptionalRotationGesture: typeof RNGH.useRotationGesture =
-  typeof resolvedRotationGesture === 'function'
-    ? resolvedRotationGesture
-    : (() => null as never);
-const resolvedHoverGesture = readRngExport('useHoverGesture');
-const useOptionalHoverGesture: typeof RNGH.useHoverGesture =
-  typeof resolvedHoverGesture === 'function'
-    ? resolvedHoverGesture
-    : (() => null as never);
-
-interface TwistState {
-  readonly ids: readonly string[];
-  readonly bounds: Rect;
-  readonly pivot: Point;
-  readonly started: boolean;
-}
 
 export interface CanvasViewGesturesInput {
   readonly enableSnap: boolean;
@@ -73,6 +67,9 @@ export interface CanvasViewGesturesInput {
   readonly frame: Pick<SharedValue<CanvasGraphiteFrame>, 'get'>;
   readonly viewport: SharedValue<Point>;
   readonly camera: SharedValue<CameraPose>;
+  readonly cameraConstraintsRef: SharedValue<Partial<CameraConstraints> | undefined>;
+  readonly snapOptionsRef: SharedValue<SnapOptions | undefined>;
+  readonly gestureModifiersRef: SharedValue<CanvasGestureModifiers>;
   readonly selectedIds: SharedValue<readonly string[]>;
   readonly activeTool: SharedValue<string>;
   readonly editingActive: SharedValue<boolean>;
@@ -91,6 +88,9 @@ export interface CanvasViewGesturesInput {
   readonly elementHandleModesRef: SharedValue<Readonly<Record<string, CanvasElementHandleMode>>>;
   readonly cornerRadiusInfoRef: SharedValue<CanvasCornerRadiusInfo | null>;
   readonly cornerRadiusPreview: SharedValue<number | null>;
+  readonly parametricHandlesRef: SharedValue<readonly CanvasParametricHandleDescriptor[]>;
+  readonly selectedPathVertex: SharedValue<PathVertexAddress | null>;
+  readonly pathEditPreview: SharedValue<readonly ShapeContour[] | null>;
   readonly lassoPoints: SharedValue<readonly Point[] | undefined>;
   readonly hoverFeedback: SharedValue<CanvasHoverFeedback | undefined>;
   readonly renderCustomHoverCursorRef: SharedValue<boolean>;
@@ -138,8 +138,16 @@ export interface CanvasViewGesturesInput {
   ) => void;
   readonly syncConnectionPreview: (next: ConnectionPreviewUpdate) => void;
   readonly notifyConnectorDoubleTapFromUi: (connectorId: string) => void;
+  readonly notifyElementDoubleTapFromUi: (elementId: string) => void;
+  readonly notifyPortTapFromUi: (source: CanvasConnectBlankSource) => void;
+  readonly notifyContextMenuFromUi: (event: CanvasContextMenuEvent) => void;
+  readonly notifyOptionDragDuplicateFromUi: (ids: readonly string[], deltaWorld: Point) => void;
   readonly notifyTransformPreviewFromUi: (preview: CanvasTransformPreview | null) => void;
   readonly notifyCornerRadiusChangeFromUi: (elementId: string, nextRadius: number) => void;
+  readonly notifyParametricHandlePreviewFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
+  readonly notifyParametricHandleCommitFromUi: (id: string, worldPoint: Point, localPoint: Point) => void;
+  readonly notifyPathEditExitFromUi: () => void;
+  readonly notifyPathVertexChangeFromUi: (elementId: string, contours: readonly ShapeContour[], commit: boolean) => void;
   readonly notifyTextBoxScaleCommitFromUi: (elementId: string, scale: number) => void;
   readonly notifyConnectToBlankFromUi: (
     source: CanvasConnectBlankSource,
@@ -151,11 +159,13 @@ export interface CanvasViewGesturesInput {
 
 export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
   const {
-    enableSnap, scene, frame, viewport, camera, selectedIds, activeTool, editingActive,
+    enableSnap, scene, frame, viewport, camera, cameraConstraintsRef, snapOptionsRef,
+    gestureModifiersRef, selectedIds, activeTool, editingActive,
     gridSpacingRef, multiSelectRef, inertiaRef, reducedMotionRef, penStyleRef, penIdsRef,
     cropElementIdRef, enableConnectorControlsRef, selectionStyleRef, showRotationHandleRef,
     constrainProportionsRef, marqueeModeRef, elementHandleModesRef, cornerRadiusInfoRef,
-    cornerRadiusPreview, lassoPoints, hoverFeedback, renderCustomHoverCursorRef, groupPath,
+    cornerRadiusPreview, parametricHandlesRef, selectedPathVertex, pathEditPreview,
+    lassoPoints, hoverFeedback, renderCustomHoverCursorRef, groupPath,
     activePointerScreen, dragAutoPanOffset, lastDragTranslation, dragQueue, dragMode, marquee,
     penDraft, erasedIds,
     cropPreview, connectorControlPreview, cameraMotion, affine, snapGuides, snapGuideSegments,
@@ -164,13 +174,17 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
-    notifyTransformPreviewFromUi, notifyCornerRadiusChangeFromUi, notifyTextBoxScaleCommitFromUi,
-    notifyConnectToBlankFromUi, notifyCursorChangeFromUi,
+    notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
+    notifyOptionDragDuplicateFromUi, notifyTransformPreviewFromUi, notifyCornerRadiusChangeFromUi,
+    notifyParametricHandlePreviewFromUi, notifyParametricHandleCommitFromUi,
+    notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,
+    notifyTextBoxScaleCommitFromUi, notifyConnectToBlankFromUi, notifyCursorChangeFromUi,
   } = input;
 
   const panBeginAt = useSharedValue<{ readonly at: number; readonly x: number; readonly y: number } | null>(null);
   const penHoldState = useSharedValue<{ readonly anchor: Point; readonly since: number } | null>(null);
   const twistState = useSharedValue<TwistState | null>(null);
+  const longPressMenuAt = useSharedValue(0);
   const lastCursor = useSharedValue<CanvasCursorKind>('default');
 
   const emitCursor = (next: CanvasCursorKind) => {
@@ -208,8 +222,10 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       elementHandleModes: elementHandleModesRef.get(),
       cornerRadiusInfo: cornerRadiusInfoRef.get(),
       cornerRadiusPreview: cornerRadiusPreview.get(),
+      parametricHandles: parametricHandlesRef.get(),
       penWidth: penStyleRef.get().width,
       twisting: twistState.get()?.started === true,
+      modifiers: gestureModifiersRef.get(),
     });
     const { stored, redraw } = resolveStoredHoverFeedback(hoverFeedback.get(), next, renderCustomHoverCursorRef.get());
     hoverFeedback.set(stored);
@@ -227,6 +243,8 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     onActivate: ({ x, y, translationX, translationY, velocityX, velocityY, pointerType, stylusData }) => {
       'worklet';
       if (pinch.get() || twistState.get()?.started) return;
+      const sinceMenu = Date.now() - longPressMenuAt.get();
+      if (sinceMenu >= 0 && sinceMenu < 500) return;
       const begin = panBeginAt.get();
       panBeginAt.set(null);
       lastTap.set(null);
@@ -239,6 +257,13 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       if (ready === false) {
         dragMode.set({ kind: 'pan' });
         scheduleOnRN(notifyInteractionFromUi, true);
+        return;
+      }
+      const mods = gestureModifiersRef.get();
+      if (mods.space) {
+        scheduleOnRN(notifyInteractionFromUi, true);
+        dragMode.set({ kind: 'pan' });
+        emitCursor('grabbing');
         return;
       }
       const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
@@ -296,8 +321,36 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         return;
       }
 
+      const selectionLocked = content.selectionLocked === true;
+
+      // 0. Freeform Make Editable Bezier vertex & tangent dragging.
+      if (content.freeformPathEdit) {
+        const pe = content.freeformPathEdit;
+        const peNode = content.scene.nodes[pe.index];
+        if (peNode) {
+          const verts = collectPathEditVertices(pe.contours, peNode.matrix);
+          const tangentTarget = hitPathEditTangent(verts, selectedPathVertex.get(), startWorld, pose.zoom);
+          const vertexHit = tangentTarget ? null : hitPathEditVertex(verts, startWorld, pose.zoom);
+          const dragTarget = tangentTarget ?? (vertexHit
+            ? { kind: 'vertex' as const, address: { contour: vertexHit.contour, vertex: vertexHit.vertex } }
+            : null);
+          if (dragTarget) {
+            if (dragTarget.kind === 'vertex') selectedPathVertex.set(dragTarget.address);
+            const localPt = worldToNodeLocal(content.scene, pe.elementId, world);
+            const nextContours = dragTarget.kind === 'vertex'
+              ? movePathEditVertex(pe.contours, dragTarget.address, localPt)
+              : movePathEditTangent(pe.contours, dragTarget, localPt);
+            pathEditPreview.set(nextContours);
+            dragMode.set({ kind: 'path-edit', elementId: pe.elementId, target: dragTarget, baseContours: pe.contours });
+            scheduleOnRN(notifyPathVertexChangeFromUi, pe.elementId, nextContours, false);
+            revision.set(revision.get() + 1);
+            return;
+          }
+        }
+      }
+
       // 0a. Active image crop handles / source window drag.
-      const cropDrag = tryBeginImageCrop(content.scene, cropElementIdRef.get(), startWorld, pose.zoom);
+      const cropDrag = selectionLocked ? null : tryBeginImageCrop(content.scene, cropElementIdRef.get(), startWorld, pose.zoom);
       if (cropDrag) {
         const preview = sampleCanvasImageCrop(content.scene, cropDrag, world);
         cropPreview.set(preview?.offset ? preview : undefined);
@@ -306,10 +359,27 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         return;
       }
 
+      // 0a2. Generalized Freeform green parametric handles (20dp priority BEFORE corners/edges/ports/body).
+      if (!selectionLocked && !content.freeformPathEdit) {
+        const paramHit = hitParametricHandle(parametricHandlesRef.get(), startWorld, pose.zoom);
+        if (paramHit) {
+          const localPt = worldToNodeLocal(content.scene, paramHit.elementId, world);
+          dragMode.set({ kind: 'parametric-handle', handle: paramHit });
+          scheduleOnRN(notifyParametricHandlePreviewFromUi, paramHit.id, world, localPt);
+          if (paramHit.label) {
+            scheduleOnRN(notifyTransformPreviewFromUi, { kind: 'parametric', label: paramHit.label });
+          }
+          revision.set(revision.get() + 1);
+          return;
+        }
+      }
+
       // 0b. Selected connector midpoint control handles.
-      const routeDrag = tryBeginConnectorControl(
-        content.scene, content.selectedConnection, enableConnectorControlsRef.get(), startWorld, pose.zoom,
-      );
+      const routeDrag = selectionLocked
+        ? null
+        : tryBeginConnectorControl(
+          content.scene, content.selectedConnection, enableConnectorControlsRef.get(), startWorld, pose.zoom,
+        );
       if (routeDrag) {
         const preview = sampleCanvasConnectorControl(content.scene, routeDrag, world);
         connectorControlPreview.set(preview?.offset ? preview : undefined);
@@ -322,7 +392,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       const currentSelected = selectedIds.get();
       const singleId = currentSelected.length === 1 ? currentSelected[0] : null;
       const singleMode = singleId ? elementHandleModesRef.get()[singleId] : undefined;
-      if (content.transformBox && singleId && selectionStyleRef.get() === 'freeform') {
+      if (!selectionLocked && content.transformBox && singleId && selectionStyleRef.get() === 'freeform') {
         const radiusDrag = tryBeginCornerRadiusDrag(
           content.transformBox, cornerRadiusInfoRef.get(), singleId, singleMode, startWorld, pose.zoom,
         );
@@ -347,7 +417,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       }
 
       // 1. Selected connector handle reconnect.
-      const reconnectStart = tryBeginReconnect(content, startWorld, pose.zoom);
+      const reconnectStart = selectionLocked ? null : tryBeginReconnect(content, startWorld, pose.zoom);
       if (reconnectStart) {
         const stepped = world[0] !== startWorld[0] || world[1] !== startWorld[1]
           ? stepReconnectPreview(content.scene, reconnectStart.preview, reconnectStart.connectorIndex, world, pose.zoom)
@@ -360,7 +430,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       }
 
       // 2. Port drag to start a new connection.
-      const connectStart = tryBeginConnect(content, startWorld, pose.zoom);
+      const connectStart = selectionLocked ? null : tryBeginConnect(content, startWorld, pose.zoom);
       if (connectStart) {
         const stepped = world[0] !== startWorld[0] || world[1] !== startWorld[1]
           ? stepConnectPreview(content.scene, connectStart.preview.source, world, pose.zoom)
@@ -373,14 +443,18 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       }
 
       // 3. Resize / rotate handles on current selection box (hit-tested at true touch-down startWorld).
-      if (content.transformBox && currentSelected.length > 0) {
+      if (!selectionLocked && content.transformBox && currentSelected.length > 0) {
         const isFreeform = selectionStyleRef.get() === 'freeform';
+        const isFourCorner = isFreeform && singleMode === 'four-corner';
         const gesture = beginSelectionTransform(content.transformBox, startWorld, pose.zoom, undefined, 'transform', {
           showRotationHandle: showRotationHandleRef.get(),
-          edgeHandles: isFreeform && currentSelected.length === 1,
+          edgeHandles: isFreeform && currentSelected.length === 1 && !isFourCorner,
           outerCornerRotate: isFreeform,
-          constrainProportions: constrainProportionsRef.get(),
+          constrainProportions: constrainProportionsRef.get() || isFourCorner || mods.shift === true,
           horizontalEdgesOnly: isFreeform && singleMode === 'textbox',
+          fourCornerOnly: isFourCorner,
+          centerAnchored: mods.alt === true,
+          cornerRotate: mods.meta === true,
           handleHitRadiusDp: isFreeform ? 20 : undefined,
         });
         if (gesture && (gesture.kind === 'resize' || gesture.kind === 'rotate')) {
@@ -389,7 +463,9 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
             const excluded: Record<string, true> = {};
             for (let i = 0; i < currentSelected.length; i += 1) excluded[currentSelected[i]] = true;
             const snap = enableSnap ? buildSceneSnap(content.scene, excluded, gridSpacingRef.get()) : undefined;
-            const solved = resolveSelectionTransform(gesture, world, content.transformBox, pose.zoom, snap);
+            const solved = resolveSelectionTransform(
+              gesture, world, content.transformBox, pose.zoom, snap, undefined, snapOptionsRef.get(),
+            );
             affine.set(previewAffine(solved.matrix, solved.pivot));
             snapGuides.set(solved.guides);
             snapGuideSegments.set(solved.guideSegments);
@@ -410,15 +486,23 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       const rawHit = hitSdkScene(content, startWorld, undefined, activeScope);
       const hit = resolveGroupSelectionTarget(content.scene, rawHit, activeScope);
       if (hit && !hit.locked && !hit.connection) {
+        const optionDuplicate = mods.alt === true;
         if (currentSelected.length > 1 && content.selectedElements?.[hit.id] && content.transformBox) {
           const tb = content.transformBox;
           const moveGesture = { kind: 'move' as const, start: startWorld, pivot: [tb[0] + tb[2] / 2, tb[1] + tb[3] / 2] as Point };
-          dragMode.set({ kind: 'transform', gesture: moveGesture, bounds: tb, ids: currentSelected });
+          dragMode.set({ kind: 'transform', gesture: moveGesture, bounds: tb, ids: currentSelected, optionDuplicate });
           if (world[0] !== startWorld[0] || world[1] !== startWorld[1]) {
             const excluded: Record<string, true> = {};
             for (let i = 0; i < currentSelected.length; i += 1) excluded[currentSelected[i]] = true;
             const snap = enableSnap ? buildSceneSnap(content.scene, excluded, gridSpacingRef.get()) : undefined;
-            const solved = resolveSelectionTransform(moveGesture, world, tb, pose.zoom, snap);
+            let moveTarget: Point = world;
+            if (mods.shift) {
+              const clamped = constrainAxisDelta(world[0] - startWorld[0], world[1] - startWorld[1]);
+              moveTarget = [startWorld[0] + clamped[0], startWorld[1] + clamped[1]];
+            }
+            const solved = resolveSelectionTransform(
+              moveGesture, moveTarget, tb, pose.zoom, snap, undefined, snapOptionsRef.get(),
+            );
             affine.set(previewAffine(solved.matrix, solved.pivot));
             snapGuides.set(solved.guides);
             snapGuideSegments.set(solved.guideSegments);
@@ -438,15 +522,26 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
             scheduleOnRN(applySelectionFromUi, [hit.id]);
           }
           let nextQueue = startDrag(dragQueue.get(), guard);
-          const dxWorld = Number.isFinite(translationX) ? translationX / pose.zoom : 0;
-          const dyWorld = Number.isFinite(translationY) ? translationY / pose.zoom : 0;
+          let dxWorld = Number.isFinite(translationX) ? translationX / pose.zoom : 0;
+          let dyWorld = Number.isFinite(translationY) ? translationY / pose.zoom : 0;
+          if (mods.shift && (dxWorld !== 0 || dyWorld !== 0)) {
+            const clamped = constrainAxisDelta(dxWorld, dyWorld);
+            dxWorld = clamped[0];
+            dyWorld = clamped[1];
+          }
           if (dxWorld !== 0 || dyWorld !== 0) {
             nextQueue = updateDrag(nextQueue, [dxWorld, dyWorld]);
             lastDragTranslation.set([dxWorld, dyWorld]);
           }
           const origin: Point | undefined = hit.worldBounds ? [hit.worldBounds[0], hit.worldBounds[1]] : undefined;
           dragQueue.set(nextQueue);
-          dragMode.set({ kind: 'drag', elementId: hit.id, ...(origin ? { origin } : {}) });
+          dragMode.set({
+            kind: 'drag',
+            elementId: hit.id,
+            ...(origin ? { origin } : {}),
+            ...(hit.worldBounds ? { bounds: hit.worldBounds } : {}),
+            optionDuplicate,
+          });
           if (origin && (dxWorld !== 0 || dyWorld !== 0)) {
             scheduleOnRN(notifyTransformPreviewFromUi, {
               kind: 'drag', x: Math.round(origin[0] + dxWorld), y: Math.round(origin[1] + dyWorld),
@@ -481,7 +576,9 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         }
       }
       if (mode.kind === 'pan') {
-        const next = boundCamera({ ...pose, x: pose.x + changeX, y: pose.y + changeY }, viewport.get());
+        const next = boundCamera(
+          { ...pose, x: pose.x + changeX, y: pose.y + changeY }, viewport.get(), cameraConstraintsRef.get(),
+        );
         camera.set(next);
         scheduleOnRN(syncCameraToRuntime, next);
         return;
@@ -531,6 +628,30 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
           revision.set(revision.get() + 1);
           scheduleOnRN(notifyCornerRadiusChangeFromUi, nextDrag.elementId, nextDrag.currentRadius);
         }
+      } else if (mode.kind === 'parametric-handle') {
+        const current = scene.get();
+        const localPt = current ? worldToNodeLocal(current, mode.handle.elementId, world) : world;
+        scheduleOnRN(notifyParametricHandlePreviewFromUi, mode.handle.id, world, localPt);
+        const liveHandles = parametricHandlesRef.get();
+        let liveLabel = mode.handle.label;
+        for (let i = 0; i < liveHandles.length; i += 1) {
+          if (liveHandles[i].id === mode.handle.id) { liveLabel = liveHandles[i].label; break; }
+        }
+        if (liveLabel) {
+          scheduleOnRN(notifyTransformPreviewFromUi, { kind: 'parametric', label: liveLabel });
+        }
+        revision.set(revision.get() + 1);
+      } else if (mode.kind === 'path-edit') {
+        const current = scene.get();
+        if (current) {
+          const localPt = worldToNodeLocal(current, mode.elementId, world);
+          const nextContours = mode.target.kind === 'vertex'
+            ? movePathEditVertex(mode.baseContours, mode.target.address, localPt)
+            : movePathEditTangent(mode.baseContours, mode.target, localPt);
+          pathEditPreview.set(nextContours);
+          scheduleOnRN(notifyPathVertexChangeFromUi, mode.elementId, nextContours, false);
+          revision.set(revision.get() + 1);
+        }
       } else if (mode.kind === 'textbox-scale') {
         const stepped = stepTextBoxScale(mode.drag, world);
         dragMode.set({ kind: 'textbox-scale', drag: stepped.state });
@@ -563,8 +684,26 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         const tx = translationX / pose.zoom;
         const ty = translationY / pose.zoom;
         lastDragTranslation.set([tx, ty]);
-        const dx = tx + autoOff[0];
-        const dy = ty + autoOff[1];
+        let dx = tx + autoOff[0];
+        let dy = ty + autoOff[1];
+        if (gestureModifiersRef.get().shift) {
+          const clamped = constrainAxisDelta(dx, dy);
+          dx = clamped[0];
+          dy = clamped[1];
+        }
+        const current = scene.get();
+        if (enableSnap && mode.bounds && current) {
+          const excluded: Record<string, true> = { [mode.elementId]: true };
+          const snap = buildSceneSnap(current, excluded, gridSpacingRef.get());
+          const snapped = solveSmartSnap(
+            [mode.bounds[0] + dx, mode.bounds[1] + dy, mode.bounds[2], mode.bounds[3]],
+            pose.zoom, snap, snapOptionsRef.get(),
+          );
+          dx += snapped.correction[0];
+          dy += snapped.correction[1];
+          snapGuides.set(snapped.guides);
+          snapGuideSegments.set(snapped.guideSegments);
+        }
         dragQueue.set(updateDrag(dragQueue.get(), [dx, dy]));
         if (mode.origin) {
           scheduleOnRN(notifyTransformPreviewFromUi, {
@@ -577,7 +716,14 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         const excluded: Record<string, true> = {};
         for (let i = 0; i < mode.ids.length; i += 1) excluded[mode.ids[i]] = true;
         const snap = enableSnap && current ? buildSceneSnap(current, excluded, gridSpacingRef.get()) : undefined;
-        const solved = resolveSelectionTransform(mode.gesture, world, mode.bounds, pose.zoom, snap);
+        let pointerWorld: Point = world;
+        if (mode.gesture.kind === 'move' && gestureModifiersRef.get().shift) {
+          const clamped = constrainAxisDelta(world[0] - mode.gesture.start[0], world[1] - mode.gesture.start[1]);
+          pointerWorld = [mode.gesture.start[0] + clamped[0], mode.gesture.start[1] + clamped[1]];
+        }
+        const solved = resolveSelectionTransform(
+          mode.gesture, pointerWorld, mode.bounds, pose.zoom, snap, undefined, snapOptionsRef.get(),
+        );
         affine.set(previewAffine(solved.matrix, solved.pivot));
         snapGuides.set(solved.guides);
         snapGuideSegments.set(solved.guideSegments);
@@ -666,6 +812,21 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         if (success && mode.drag.currentRadius !== mode.drag.startRadius) {
           scheduleOnRN(notifyCornerRadiusChangeFromUi, mode.drag.elementId, mode.drag.currentRadius);
         }
+      } else if (mode.kind === 'parametric-handle') {
+        scheduleOnRN(notifyTransformPreviewFromUi, null);
+        if (success) {
+          const pose = camera.get();
+          const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
+          const current = scene.get();
+          const localPt = current ? worldToNodeLocal(current, mode.handle.elementId, world) : world;
+          scheduleOnRN(notifyParametricHandleCommitFromUi, mode.handle.id, world, localPt);
+        }
+      } else if (mode.kind === 'path-edit') {
+        const finalContours = pathEditPreview.get();
+        pathEditPreview.set(null);
+        if (success && finalContours) {
+          scheduleOnRN(notifyPathVertexChangeFromUi, mode.elementId, finalContours, true);
+        }
       } else if (mode.kind === 'textbox-scale') {
         affine.set(undefined);
         scheduleOnRN(notifyTransformPreviewFromUi, null);
@@ -708,14 +869,28 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
           scheduleOnRN(applySelectionFromUi, collectMarqueeHits(current, box, marqueeModeRef.get()));
         }
       } else if (mode.kind === 'drag') {
-        dragQueue.set(finishDrag(dragQueue.get(), !success));
+        const deltaWorld = dragOffset(dragQueue.get());
+        snapGuides.set(undefined);
+        snapGuideSegments.set(undefined);
         scheduleOnRN(notifyTransformPreviewFromUi, null);
+        const optionDup = success && (mode.optionDuplicate === true || gestureModifiersRef.get().alt === true);
+        if (optionDup && (Math.abs(deltaWorld[0]) > 0.5 || Math.abs(deltaWorld[1]) > 0.5)) {
+          dragQueue.set(finishDrag(dragQueue.get(), true));
+          scheduleOnRN(notifyOptionDragDuplicateFromUi, [mode.elementId], deltaWorld);
+        } else {
+          dragQueue.set(finishDrag(dragQueue.get(), !success));
+        }
       } else if (mode.kind === 'transform') {
         const preview = affine.get();
         snapGuides.set(undefined);
         snapGuideSegments.set(undefined);
         scheduleOnRN(notifyTransformPreviewFromUi, null);
-        if (success && preview) {
+        const optionDup = success && mode.gesture.kind === 'move'
+          && (mode.optionDuplicate === true || gestureModifiersRef.get().alt === true);
+        if (optionDup && preview && (Math.abs(preview.matrix[4]) > 0.5 || Math.abs(preview.matrix[5]) > 0.5)) {
+          affine.set(undefined);
+          scheduleOnRN(notifyOptionDragDuplicateFromUi, mode.ids, [preview.matrix[4], preview.matrix[5]]);
+        } else if (success && preview) {
           scheduleOnRN(commitTransformFromUi, mode.ids, preview.matrix, [0, 0]);
         } else {
           affine.set(undefined);
@@ -733,6 +908,8 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
             const dragDp = Math.hypot(world[0] - srcPos[0], world[1] - srcPos[1]) * pose.zoom;
             if (dragDp > 16) {
               scheduleOnRN(notifyConnectToBlankFromUi, mode.preview.source.endpoint, world, [x, y]);
+            } else {
+              scheduleOnRN(notifyPortTapFromUi, mode.preview.source.endpoint);
             }
           }
         }
@@ -763,11 +940,18 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       else if (mode.kind === 'eraser') erasedIds.set([]);
       else if (mode.kind === 'lasso') lassoPoints.set(undefined);
       else if (mode.kind === 'corner-radius') cornerRadiusPreview.set(null);
+      else if (mode.kind === 'parametric-handle') scheduleOnRN(notifyTransformPreviewFromUi, null);
+      else if (mode.kind === 'path-edit') pathEditPreview.set(null);
       else if (mode.kind === 'textbox-scale') { affine.set(undefined); scheduleOnRN(notifyTransformPreviewFromUi, null); }
       else if (mode.kind === 'crop') cropPreview.set(undefined);
       else if (mode.kind === 'connector-control') connectorControlPreview.set(undefined);
       else if (mode.kind === 'marquee') marquee.set(undefined);
-      else if (mode.kind === 'drag') { dragQueue.set(finishDrag(dragQueue.get(), true)); scheduleOnRN(notifyTransformPreviewFromUi, null); }
+      else if (mode.kind === 'drag') {
+        dragQueue.set(finishDrag(dragQueue.get(), true));
+        snapGuides.set(undefined);
+        snapGuideSegments.set(undefined);
+        scheduleOnRN(notifyTransformPreviewFromUi, null);
+      }
       else if (mode.kind === 'transform') {
         scheduleOnRN(notifyTransformPreviewFromUi, null);
         affine.set(undefined);
@@ -784,185 +968,20 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     },
   });
 
-  const zoom = RNGH.usePinchGesture({
-    onActivate: ({ focalX, focalY }) => {
-      'worklet';
-      if (twistState.get()?.started) return;
-      lastTap.set(null);
-      if (editingActive.get()) {
-        scheduleOnRN(requestCameraNavWhileEditing, 'pinch');
-        return;
-      }
-      stopCameraMotion();
-      pinch.set({ focus: [focalX, focalY], scale: 1 });
-      scheduleOnRN(notifyInteractionFromUi, true);
-    },
-    onUpdate: ({ focalX, focalY, scale }) => {
-      'worklet';
-      if (twistState.get()?.started) return;
-      if (editingActive.get()) {
-        scheduleOnRN(requestCameraNavWhileEditing, 'pinch');
-        return;
-      }
-      if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(focalX) || !Number.isFinite(focalY)) return;
-      const focus: Point = [focalX, focalY];
-      const previous = pinch.get();
-      if (!previous) {
-        stopCameraMotion();
-        scheduleOnRN(notifyInteractionFromUi, true);
-      }
-      const next = cameraPinch(camera.get(), previous?.focus ?? focus, focus, scale / (previous?.scale ?? 1), viewport.get());
-      camera.set(next);
-      pinch.set({ focus, scale });
-      scheduleOnRN(syncCameraToRuntime, next);
-    },
-    onFinalize: () => {
-      'worklet';
-      if (!pinch.get()) return;
-      pinch.set(null);
-      scheduleOnRN(notifyInteractionFromUi, false);
-    },
+  const { zoom, rotate, longPress, tap, hover } = useCanvasSecondaryGestures({
+    frame, viewport, camera, cameraConstraintsRef, selectedIds, activeTool, editingActive,
+    multiSelectRef, penIdsRef, gestureModifiersRef, groupPath, dragMode, selectedPathVertex,
+    hoverFeedback, affine,
+    pinch, twistState, lastTap, longPressMenuAt, revision, emitCursor, applyHoverAt,
+    stopCameraMotion, syncCameraToRuntime, notifyInteractionFromUi, requestCameraNavWhileEditing,
+    applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, beginEditFromUi,
+    commitEditFromUi, commitTransformFromUi, notifyConnectorDoubleTapFromUi,
+    notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
+    notifyTransformPreviewFromUi, notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,
   });
 
-  const rotate = useOptionalRotationGesture({
-    onActivate: () => {
-      'worklet';
-      if (editingActive.get() || activeTool.get() !== 'select' || dragMode.get()) return;
-      const ids = selectedIds.get();
-      const { content, ready } = frame.get();
-      if (ready === false || ids.length === 0 || !content.transformBox) return;
-      const tb = content.transformBox;
-      twistState.set({ ids, bounds: tb, pivot: [tb[0] + tb[2] * 0.5, tb[1] + tb[3] * 0.5], started: false });
-    },
-    onUpdate: ({ rotation }) => {
-      'worklet';
-      const twist = twistState.get();
-      if (!twist || !Number.isFinite(rotation)) return;
-      if (!twist.started) {
-        if (Math.abs(rotation) < 0.1) return;
-        twistState.set({ ...twist, started: true });
-        if (pinch.get()) pinch.set(null);
-        else scheduleOnRN(notifyInteractionFromUi, true);
-        stopCameraMotion();
-      }
-      const snapped = snapRotationRadians(rotation);
-      const sin = Math.sin(snapped.radians);
-      const cos = Math.cos(snapped.radians);
-      affine.set(previewAffine([cos, sin, -sin, cos, 0, 0], twist.pivot));
-      emitCursor('rotate');
-      scheduleOnRN(notifyTransformPreviewFromUi, { kind: 'rotate', degrees: snapped.degrees });
-      revision.set(revision.get() + 1);
-    },
-    onDeactivate: ({ canceled }) => {
-      'worklet';
-      const twist = twistState.get();
-      if (!twist) return;
-      twistState.set(null);
-      if (!twist.started) return;
-      emitCursor('default');
-      scheduleOnRN(notifyInteractionFromUi, false);
-      scheduleOnRN(notifyTransformPreviewFromUi, null);
-      const preview = affine.get();
-      if (!canceled && preview) {
-        scheduleOnRN(commitTransformFromUi, twist.ids, preview.matrix, [0, 0]);
-      } else {
-        affine.set(undefined);
-      }
-      revision.set(revision.get() + 1);
-    },
-    onFinalize: () => {
-      'worklet';
-      const twist = twistState.get();
-      if (!twist) return;
-      twistState.set(null);
-      if (!twist.started) return;
-      emitCursor('default');
-      scheduleOnRN(notifyInteractionFromUi, false);
-      scheduleOnRN(notifyTransformPreviewFromUi, null);
-      affine.set(undefined);
-      revision.set(revision.get() + 1);
-    },
-  });
-
-  const tap = RNGH.useTapGesture({
-    maxDeltaX: 28,
-    maxDeltaY: 28,
-    onDeactivate: ({ x, y, canceled }) => {
-      'worklet';
-      if (canceled || pinch.get() || twistState.get()?.started) return;
-      const { camera: pose, content, ready } = frame.get();
-      if (ready === false) return;
-      const world: Point = [(x - pose.x) / pose.zoom, (y - pose.y) / pose.zoom];
-      let activeScope = resolveCanvasGroupScope(content.scene, groupPath.get());
-      let rawNode = hitSdkScene(content, world, undefined, activeScope);
-      if (activeScope && !rawNode) {
-        groupPath.set(null);
-        activeScope = null;
-        rawNode = hitSdkScene(content, world);
-      }
-      const node = resolveGroupSelectionTarget(content.scene, rawNode, activeScope);
-      if (editingActive.get()) {
-        lastTap.set(null);
-        scheduleOnRN(commitEditFromUi);
-        scheduleOnRN(applySelectionFromUi, node ? [node.id] : []);
-        return;
-      }
-      const tool = activeTool.get();
-      if (tool === 'pen' || tool === 'lasso') { lastTap.set(null); return; }
-      if (tool === 'eraser') {
-        lastTap.set(null);
-        if (node && penIdsRef.get()[node.id]) scheduleOnRN(commitEraseFromUi, [node.id]);
-        return;
-      }
-      if (node && multiSelectRef.get()) {
-        lastTap.set(null);
-        scheduleOnRN(toggleSelectionFromUi, node.id);
-        return;
-      }
-      if (node && !node.locked && (node.textEditable || node.connection || node.group)) {
-        const now = Date.now();
-        if (isDoubleTapHit(lastTap.get(), node.id, x, y, now)) {
-          lastTap.set(null);
-          if (node.group) {
-            const entered = enterCanvasGroupScope(content.scene, activeScope, node);
-            if (entered) {
-              groupPath.set({ documentGeneration: entered.documentGeneration, groups: entered.groups });
-              const childHit = resolveGroupSelectionTarget(
-                content.scene, hitSdkScene(content, world, undefined, entered), entered,
-              );
-              scheduleOnRN(applySelectionFromUi, childHit ? [childHit.id] : []);
-              return;
-            }
-          }
-          scheduleOnRN(applySelectionFromUi, [node.id]);
-          if (node.connection) scheduleOnRN(notifyConnectorDoubleTapFromUi, node.id);
-          else if (node.textEditable) scheduleOnRN(beginEditFromUi, node.id);
-          return;
-        }
-        lastTap.set({ id: node.id, x, y, at: now });
-      } else {
-        lastTap.set(null);
-      }
-      scheduleOnRN(applySelectionFromUi, node ? [node.id] : []);
-    },
-  });
-
-  const clearHover = () => {
-    'worklet';
-    if (hoverFeedback.get() !== undefined) { hoverFeedback.set(undefined); revision.set(revision.get() + 1); }
-    if (!dragMode.get()) emitCursor('default');
-  };
-  const hover = useOptionalHoverGesture({
-    onBegin: ({ x, y }) => { 'worklet'; applyHoverAt(x, y); },
-    onActivate: ({ x, y }) => { 'worklet'; applyHoverAt(x, y); },
-    onUpdate: ({ x, y }) => { 'worklet'; applyHoverAt(x, y); },
-    onDeactivate: clearHover,
-    onFinalize: clearHover,
-  });
-
-  const navigation = rotate
-    ? RNGH.useSimultaneousGestures(pan, zoom, rotate)
-    : RNGH.useSimultaneousGestures(pan, zoom);
+  const baseNav = rotate ? RNGH.useSimultaneousGestures(pan, zoom, rotate) : RNGH.useSimultaneousGestures(pan, zoom);
+  const navigation = longPress ? RNGH.useSimultaneousGestures(baseNav, longPress) : baseNav;
   const main = RNGH.useCompetingGestures(navigation, tap);
   return hover ? RNGH.useSimultaneousGestures(main, hover) : main;
 }

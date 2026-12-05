@@ -196,6 +196,7 @@ import {
 import {
   BOARD_TEMPLATES,
   BoardRepository,
+  DEFAULT_BOARD_GUIDE_SETTINGS,
   TBOARD_PACKAGE_FORMAT,
   TBOARD_PACKAGE_VERSION,
   buildScenesPdfHtml,
@@ -203,9 +204,11 @@ import {
   createExpoBoardFileAdapter,
   createMemoryBoardFileAdapter,
   createTemplateDocument,
+  downloadRemoteImageAsset,
   exportBoardPdf,
   fetchLinkMetadata,
   importLocalMediaAsset,
+  normalizeBoardMeta,
   normalizeWebUrl,
   parseLinkMetadataHtml,
   shareExportedFile,
@@ -896,5 +899,97 @@ describe('Board & Scene PNG thumbnail persistence', () => {
     await expect(repo.saveBoardThumbnail('missing-board', sample)).rejects.toThrow(/Board not found/);
     await expect(repo.saveSceneThumbnail(board.id, 'missing-scene', sample)).rejects.toThrow(/Scene not found/);
     await expect(repo.saveBoardThumbnail(board.id, '   ')).rejects.toThrow(/non-empty base64/);
+  });
+});
+
+describe('Wave 1 templates multi-color, granular guide settings & remote image caching', () => {
+  it('renders multi-color Freeform stickies in brainstorm and kanban templates', () => {
+    const brainstorm = createTemplateDocument('brainstorm', 'tpl-multi-bs');
+    const bsEngine = new CanvasEngine({ id: 'tpl-multi-bs', plugins: [boardsPlugin], document: brainstorm.serialized });
+    const bsFills = Object.values(bsEngine.document.elements)
+      .filter((el) => el.type === BOARD_ELEMENT_TYPES.sticky)
+      .map((el) => (el.props as { fill: string }).fill);
+    expect(new Set(bsFills).size).toBe(6);
+    expect(bsFills).toEqual(['#FEDC60', '#A3E887', '#93D5FF', '#FFADD2', '#D4B8FF', '#FFC078']);
+
+    const kanban = createTemplateDocument('kanban', 'tpl-multi-kb');
+    const kbEngine = new CanvasEngine({ id: 'tpl-multi-kb', plugins: [boardsPlugin], document: kanban.serialized });
+    const kbFills = Object.values(kbEngine.document.elements)
+      .filter((el) => el.type === BOARD_ELEMENT_TYPES.sticky)
+      .map((el) => (el.props as { fill: string }).fill);
+    expect(new Set(kbFills).size).toBe(5);
+  });
+
+  it('persists granular guide settings with Freeform defaults and legacy compatibility', async () => {
+    const adapter = createMemoryBoardFileAdapter();
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('guide') });
+    const created = await repo.createBoard({ title: 'Guides Board', templateId: 'blank' });
+    expect({
+      snapToGrid: created.snapToGrid,
+      centerGuides: created.centerGuides,
+      edgeGuides: created.edgeGuides,
+      spacingGuides: created.spacingGuides,
+    }).toEqual(DEFAULT_BOARD_GUIDE_SETTINGS);
+
+    const legacy = normalizeBoardMeta({
+      id: 'legacy-1',
+      title: 'Old Board',
+      createdAt: 1,
+      updatedAt: 2,
+      starred: false,
+      backgroundPreset: 'paper',
+      gridVariant: 'dots',
+      snapEnabled: true,
+      scenes: [],
+      elementCount: 0,
+    });
+    expect(legacy.snapToGrid).toBe(false);
+    expect(legacy.centerGuides).toBe(true);
+    expect(legacy.edgeGuides).toBe(false);
+    expect(legacy.spacingGuides).toBe(true);
+
+    const patched = await repo.updateBoardMeta(created.id, {
+      snapToGrid: true,
+      centerGuides: false,
+      edgeGuides: true,
+      spacingGuides: false,
+    });
+    expect(patched.snapToGrid).toBe(true);
+    expect(patched.centerGuides).toBe(false);
+    expect(patched.edgeGuides).toBe(true);
+    expect(patched.spacingGuides).toBe(false);
+
+    const dup = await repo.duplicateBoard(created.id);
+    expect(dup.snapToGrid).toBe(true);
+    expect(dup.edgeGuides).toBe(true);
+    expect(dup.centerGuides).toBe(false);
+  });
+
+  it('downloads and caches remote og:image via saveBoardAsset and returns null safely on errors', async () => {
+    const adapter = createMemoryBoardFileAdapter();
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('og') });
+    const board = await repo.createBoard({ title: 'Link Cover', templateId: 'blank' });
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn(async () => new Response(pngBytes, { status: 200, headers: { 'content-type': 'image/png' } })) as typeof fetch;
+      const saved = await downloadRemoteImageAsset(repo, board.id, 'https://canvexa.dev/og.png', 2000);
+      expect(saved).not.toBeNull();
+      expect(saved?.assetId).toMatch(/^asset-[a-f0-9]{16}$/);
+      expect(saved?.uri).toContain(`boards/${board.id}/assets/`);
+
+      globalThis.fetch = vi.fn(async () => new Response('<svg/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } })) as typeof fetch;
+      expect(await downloadRemoteImageAsset(repo, board.id, 'https://canvexa.dev/icon.svg')).toBeNull();
+
+      globalThis.fetch = vi.fn(async () => new Response(pngBytes, { status: 200, headers: { 'content-type': 'image/png', 'content-length': String(5 * 1024 * 1024) } })) as typeof fetch;
+      expect(await downloadRemoteImageAsset(repo, board.id, 'https://canvexa.dev/huge.png')).toBeNull();
+
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); }) as typeof fetch;
+      expect(await downloadRemoteImageAsset(repo, board.id, 'https://canvexa.dev/offline.png')).toBeNull();
+      expect(await downloadRemoteImageAsset(repo, board.id, 'javascript:alert(1)')).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

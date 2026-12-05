@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SHAPE_PRESETS, type BoardShapeKind } from '../elements';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  buildShapeContour, searchShapePresets,
+  type BoardShapeCategory, type BoardShapeKind,
+} from '../elements';
+import { ShapeContourIcon } from './ShapeContourIcon';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { ShapeGlyphIcon } from './ui/icons';
 import type { BoardsTheme } from './ui/theme';
 
 export type QuickLineKind = 'line' | 'arrow' | 'connection';
 
-type ShapeCategory = 'all' | 'basic' | 'flow' | 'arrow' | 'callout';
+type ShapeFilterCategory = 'all' | BoardShapeCategory;
 
 const QUICK_LINES: readonly {
   readonly id: QuickLineKind;
@@ -19,12 +22,16 @@ const QUICK_LINES: readonly {
   { id: 'connection', label: 'Connector', glyph: '⤴' },
 ]);
 
-const CATEGORIES: readonly { readonly id: ShapeCategory; readonly label: string }[] = Object.freeze([
+const CATEGORIES: readonly { readonly id: ShapeFilterCategory; readonly label: string }[] = Object.freeze([
   { id: 'all', label: 'All' },
   { id: 'basic', label: 'Basic' },
-  { id: 'flow', label: 'Flowchart' },
-  { id: 'arrow', label: 'Arrows' },
-  { id: 'callout', label: 'Callout' },
+  { id: 'arrows', label: 'Arrows' },
+  { id: 'flowchart', label: 'Flowchart' },
+  { id: 'callout', label: 'Callouts' },
+  { id: 'stars', label: 'Stars' },
+  { id: 'geometry', label: 'Geometry' },
+  { id: 'wireframe', label: 'UI' },
+  { id: 'symbols', label: 'Symbols' },
 ]);
 
 export interface ShapePickerSheetProps {
@@ -32,6 +39,7 @@ export interface ShapePickerSheetProps {
   readonly onClose: () => void;
   readonly onSelectShape: (kind: BoardShapeKind) => void;
   readonly onSelectLine?: (kind: QuickLineKind) => void;
+  readonly onStartPenPath?: () => void;
   readonly theme: BoardsTheme;
 }
 
@@ -40,18 +48,32 @@ export function ShapePickerSheet({
   onClose,
   onSelectShape,
   onSelectLine,
+  onStartPenPath,
   theme,
 }: ShapePickerSheetProps) {
-  const [category, setCategory] = useState<ShapeCategory>('all');
+  const [category, setCategory] = useState<ShapeFilterCategory>('all');
+  const [query, setQuery] = useState('');
 
   const items = useMemo(
-    () => (category === 'all' ? SHAPE_PRESETS : SHAPE_PRESETS.filter((preset) => preset.category === category)),
-    [category],
+    () => searchShapePresets(query, category === 'all' ? undefined : category),
+    [category, query],
   );
 
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Insert Shape" maxWidth={440}>
-      {onSelectLine ? (
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Insert Shape" maxWidth={460}>
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search 64+ shapes (star, arrow, callout...)"
+        placeholderTextColor={theme.textMuted}
+        testID="shape-search-input"
+        style={[
+          styles.searchInput,
+          { color: theme.textPrimary, backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder },
+        ]}
+      />
+
+      {onSelectLine && query.trim().length === 0 ? (
         <View style={styles.linesSection}>
           <Text style={[styles.sectionLabel, { color: theme.textMuted }]}>LINES & CONNECTORS</Text>
           <View style={styles.linesRow}>
@@ -92,6 +114,7 @@ export function ShapePickerSheet({
               active={active}
               theme={theme}
               onPress={() => setCategory(item.id)}
+              testID={`shape-category-${item.id}`}
               style={[
                 styles.categoryChip,
                 { backgroundColor: active ? theme.accentSoft : theme.surfaceMuted },
@@ -111,98 +134,145 @@ export function ShapePickerSheet({
       </ScrollView>
 
       <ScrollView showsVerticalScrollIndicator={false} style={styles.gridScroll} contentContainerStyle={styles.grid}>
-        {items.map((preset) => (
-          <AnimatedPillButton
-            key={preset.kind}
-            theme={theme}
-            onPress={() => {
-              onSelectShape(preset.kind);
-              onClose();
-            }}
-            accessibilityLabel={`Add ${preset.label} shape`}
-            style={[
-              styles.tile,
-              {
-                backgroundColor: theme.surfaceMuted,
-                borderColor: theme.cardBorder,
-              },
-            ]}
-          >
-            <ShapeGlyphIcon kind={preset.kind} size={28} color={theme.accent} />
-            <Text style={[styles.tileLabel, { color: theme.textPrimary }]} numberOfLines={1}>
-              {preset.label}
-            </Text>
-          </AnimatedPillButton>
-        ))}
+        {items.length === 0 ? (
+          <Text style={[styles.emptyText, { color: theme.textMuted }]}>No matching shapes</Text>
+        ) : (
+          items.map((preset) => (
+            <AnimatedPillButton
+              key={preset.kind}
+              theme={theme}
+              onPress={() => {
+                onSelectShape(preset.kind);
+                onClose();
+              }}
+              accessibilityLabel={`Add ${preset.label} shape`}
+              testID={`shape-picker-${preset.kind}`}
+              style={[
+                styles.tile,
+                {
+                  backgroundColor: theme.surfaceMuted,
+                  borderColor: theme.cardBorder,
+                },
+              ]}
+            >
+              <ShapeContourIcon
+                contours={[buildShapeContour(preset.kind, 100, 100)]}
+                size={26}
+                color={theme.accent}
+              />
+              <Text style={[styles.tileLabel, { color: theme.textPrimary }]} numberOfLines={1}>
+                {preset.label}
+              </Text>
+            </AnimatedPillButton>
+          ))
+        )}
       </ScrollView>
+
+      {onStartPenPath ? (
+        <AnimatedPillButton
+          onPress={() => {
+            onClose();
+            onStartPenPath();
+          }}
+          testID="shape-draw-with-pen"
+          style={[styles.penPathBtn, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}
+        >
+          <Text style={[styles.penPathText, { color: theme.accent }]}>Draw with Pen</Text>
+        </AnimatedPillButton>
+      ) : null}
     </AdaptiveSheet>
   );
 }
 
 const styles = StyleSheet.create({
+  searchInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    marginBottom: 10,
+  },
   linesSection: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     letterSpacing: 0.6,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   linesRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   lineTile: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    paddingVertical: 10,
+    paddingVertical: 8,
     paddingHorizontal: 8,
-    gap: 4,
+    gap: 3,
   },
   lineGlyph: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '700',
-    lineHeight: 26,
+    lineHeight: 24,
   },
   categoryScroll: {
     flexGrow: 0,
   },
   categoryRow: {
     flexDirection: 'row',
-    gap: 8,
-    paddingBottom: 12,
+    gap: 6,
+    paddingBottom: 10,
   },
   categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
   categoryLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   gridScroll: {
-    maxHeight: 340,
+    maxHeight: 290,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
     paddingBottom: 8,
   },
   tile: {
-    width: '30.5%',
+    width: '31%',
     minWidth: 92,
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 6,
+    gap: 6,
   },
   tileLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  emptyText: {
+    width: '100%',
+    textAlign: 'center',
+    fontSize: 13,
+    paddingVertical: 20,
+  },
+  penPathBtn: {
+    marginTop: 8,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  penPathText: {
+    fontSize: 13.5,
+    fontWeight: '700',
     textAlign: 'center',
   },
 });

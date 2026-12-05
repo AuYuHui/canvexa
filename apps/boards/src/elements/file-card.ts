@@ -31,6 +31,9 @@ export type FileCardProps = JsonObject & {
   readonly previewAssetId?: string;
   readonly accentColor?: string;
   readonly cornerRadius?: number;
+  readonly roundedCorners?: boolean;
+  readonly shadow?: boolean;
+  readonly description?: string;
 };
 
 const FILE_CARD_DEFAULTS: FileCardProps = {
@@ -41,6 +44,8 @@ const FILE_CARD_DEFAULTS: FileCardProps = {
   uri: 'file:///document.pdf',
   accentColor: '#DC2626',
   cornerRadius: 14,
+  roundedCorners: true,
+  shadow: true,
 };
 
 function inferFileDescriptor(fileName: string, mimeType?: string): { readonly mime: string; readonly accent: string; readonly badge: string } {
@@ -94,7 +99,7 @@ export function createFileCardProps(fileName: string, uri: string, overrides?: P
   const hasPreview = Boolean(overrides?.previewAssetId);
   const base: FileCardProps = {
     ...FILE_CARD_DEFAULTS,
-    height: hasPreview ? 196 : FILE_CARD_DEFAULTS.height,
+    height: hasPreview ? 228 : FILE_CARD_DEFAULTS.height,
     fileName: cleanName,
     mimeType: info.mime,
     uri: cleanUri,
@@ -125,7 +130,10 @@ function isFileCardProps(value: JsonValue): value is FileCardProps {
     && value.uri.length > 0
     && (value.previewAssetId === undefined || value.previewAssetId === '' || isValidAssetId(value.previewAssetId))
     && (value.accentColor === undefined || isHexColor(value.accentColor))
-    && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius));
+    && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius))
+    && (value.roundedCorners === undefined || typeof value.roundedCorners === 'boolean')
+    && (value.shadow === undefined || typeof value.shadow === 'boolean')
+    && (value.description === undefined || isValidTextString(value.description));
 }
 
 export const fileCardElement = defineElement<FileCardProps>({
@@ -145,11 +153,15 @@ export const fileCardElement = defineElement<FileCardProps>({
   exportPolicy: 'skia-fallback',
   schema: isFileCardProps,
   ports: ({ width, height }) => createCardinalPorts(width, height),
-  semantics: ({ fileName, mimeType }) => ({
-    label: fileName.trim().length > 0 ? `${fileName.trim()} (${mimeType})` : 'File attachment',
-    role: 'button',
-    actions: ['select'],
-  }),
+  semantics: ({ fileName, mimeType, description }) => {
+    const customDesc = description?.trim();
+    const baseLabel = fileName.trim().length > 0 ? `${fileName.trim()} (${mimeType})` : 'File attachment';
+    return {
+      label: customDesc ? `${baseLabel} — ${customDesc}` : baseLabel,
+      role: 'button',
+      actions: ['select'],
+    };
+  },
   prepare: (props) => {
     const {
       width,
@@ -161,17 +173,20 @@ export const fileCardElement = defineElement<FileCardProps>({
       previewAssetId,
       accentColor,
       cornerRadius = 14,
+      roundedCorners = true,
+      shadow = true,
     } = props;
 
     const info = inferFileDescriptor(fileName, mimeType);
     const resolvedAccent = accentColor ?? info.accent;
 
-    const shadowDrop = Math.min(6, Math.max(0, height * 0.08));
+    const effectiveRadius = roundedCorners ? cornerRadius : 0;
+    const shadowDrop = shadow ? Math.min(6, Math.max(0, height * 0.08)) : 0;
     const cardHeight = Math.max(1, height - shadowDrop);
-    const cardContour = buildRoundedRectContour(width, cardHeight, cornerRadius);
+    const cardContour = buildRoundedRectContour(width, cardHeight, effectiveRadius);
     const draw: DrawInstruction[] = [];
 
-    if (shadowDrop > 0) {
+    if (shadow && shadowDrop > 0) {
       draw.push(...buildSoftShadowDraws([cardContour], shadowDrop));
     }
 
@@ -183,35 +198,94 @@ export const fileCardElement = defineElement<FileCardProps>({
       stroke: { color: '#CBD5E1', width: 1, alignment: 'inside', join: 'round', cap: 'round' },
     });
 
-    const padX = Math.min(16, Math.max(4, Math.floor(width * 0.06)));
-    const padY = Math.min(14, Math.max(4, Math.floor(cardHeight * 0.09)));
+    const padX = Math.min(14, Math.max(4, Math.floor(width * 0.05)));
+    const padY = Math.min(12, Math.max(4, Math.floor(cardHeight * 0.08)));
     const innerW = Math.max(1, width - padX * 2);
     const maxBottom = Math.max(padY + 1, cardHeight - padY);
     let cursorY = padY;
+    let renderedPreview = false;
 
-    if (previewAssetId && previewAssetId.length > 0 && maxBottom - cursorY >= 64) {
-      const previewH = Math.min(Math.floor(cardHeight * 0.48), maxBottom - cursorY - 48);
-      if (previewH >= 24) {
+    if (previewAssetId && previewAssetId.length > 0 && maxBottom - cursorY >= 72) {
+      const previewInset = Math.min(6, Math.max(2, Math.floor(width * 0.02)));
+      const previewW = Math.max(1, width - previewInset * 2);
+      const footerReserve = 66;
+      const previewH = Math.min(Math.floor(cardHeight * 0.56), Math.max(24, cardHeight - previewInset - footerReserve));
+      if (previewH >= 24 && previewInset + previewH < cardHeight - 24) {
         draw.push({
           kind: 'image',
-          rect: [padX, cursorY, innerW, previewH],
+          rect: [previewInset, previewInset, previewW, previewH],
           assetId: previewAssetId,
           fit: 'cover',
           placeholder: '#F1F5F9',
         });
-        cursorY += previewH + 10;
+
+        // Page-count pill (`1 / N`) overlaid in bottom-right of PDF preview when multi-page.
+        if (pageCount !== undefined && pageCount > 1 && previewW >= 72 && previewH >= 32) {
+          const pillText = `1 / ${pageCount}`;
+          const pillW = Math.min(previewW - 12, Math.max(42, pillText.length * 7 + 16));
+          const pillH = 20;
+          const pillX = previewInset + previewW - pillW - 8;
+          const pillY = previewInset + previewH - pillH - 8;
+          draw.push({
+            kind: 'shape',
+            contours: [translateContour(buildRoundedRectContour(pillW, pillH, 10), pillX, pillY)],
+            fillRule: 'nonzero',
+            fill: '#0F172ACC',
+          });
+          draw.push({
+            kind: 'text',
+            at: [pillX, pillY + 3],
+            text: pillText,
+            color: '#FFFFFF',
+            size: 11,
+            paragraph: {
+              width: pillW,
+              height: 14,
+              align: 'center',
+              lineHeight: 14,
+              fontWeight: 600,
+              maxLines: 1,
+            },
+          });
+        }
+
+        const footerTop = previewInset + previewH + 4;
+        const footerH = Math.max(1, cardHeight - footerTop - previewInset);
+        if (footerH >= 20) {
+          draw.push({
+            kind: 'shape',
+            contours: [
+              translateContour(
+                buildRoundedRectContour(previewW, footerH, Math.max(0, Math.min(effectiveRadius * 0.65, 8))),
+                previewInset,
+                footerTop,
+              ),
+            ],
+            fillRule: 'nonzero',
+            fill: '#F8FAFC',
+          });
+        }
+        draw.push({
+          kind: 'line',
+          from: [previewInset, previewInset + previewH + 2],
+          to: [width - previewInset, previewInset + previewH + 2],
+          color: '#E2E8F0',
+          width: 1,
+        });
+        cursorY = footerTop + 6;
+        renderedPreview = true;
       }
     }
 
     const remainingH = maxBottom - cursorY;
-    const badgeW = 46;
-    const badgeH = Math.min(48, Math.max(24, remainingH));
-    const showBadge = innerW >= 96 && remainingH >= 24;
+    const badgeW = renderedPreview ? 38 : 46;
+    const badgeH = Math.min(renderedPreview ? 38 : 48, Math.max(22, remainingH));
+    const showBadge = innerW >= 96 && remainingH >= 22;
 
     if (showBadge) {
       draw.push({
         kind: 'shape',
-        contours: [translateContour(buildRoundedRectContour(badgeW, badgeH, 10), padX, cursorY)],
+        contours: [translateContour(buildRoundedRectContour(badgeW, badgeH, 9), padX, cursorY)],
         fillRule: 'nonzero',
         fill: withAlphaHex(resolvedAccent, '1A'),
         stroke: { color: withAlphaHex(resolvedAccent, '44'), width: 1, alignment: 'inside', join: 'round', cap: 'round' },
@@ -222,7 +296,7 @@ export const fileCardElement = defineElement<FileCardProps>({
         at: [padX, badgeTextTop],
         text: info.badge,
         color: resolvedAccent,
-        size: 12,
+        size: 11,
         paragraph: {
           width: badgeW,
           height: Math.max(1, Math.min(18, cursorY + badgeH - badgeTextTop)),
@@ -234,11 +308,12 @@ export const fileCardElement = defineElement<FileCardProps>({
       });
     }
 
-    const textX = showBadge ? padX + badgeW + 12 : padX;
-    const textW = Math.max(1, innerW - (showBadge ? badgeW + 12 : 0));
+    const textX = showBadge ? padX + badgeW + 10 : padX;
+    const textW = Math.max(1, innerW - (showBadge ? badgeW + 10 : 0));
 
     if (remainingH >= 18) {
-      const nameH = Math.min(40, remainingH);
+      const nameMaxLines = renderedPreview ? 1 : 2;
+      const nameH = Math.min(renderedPreview ? 22 : 40, remainingH);
       draw.push({
         kind: 'text',
         at: [textX, cursorY],
@@ -251,11 +326,11 @@ export const fileCardElement = defineElement<FileCardProps>({
           align: 'left',
           lineHeight: 19,
           fontWeight: 700,
-          maxLines: 2,
+          maxLines: nameMaxLines,
         },
       });
 
-      const metaY = cursorY + Math.min(nameH, fileName.length > 22 ? 40 : 22) + 2;
+      const metaY = cursorY + Math.min(nameH, !renderedPreview && fileName.length > 22 ? 40 : 21) + 2;
       if (maxBottom - metaY >= 15) {
         draw.push({
           kind: 'text',

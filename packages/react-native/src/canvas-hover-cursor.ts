@@ -1,12 +1,17 @@
 import type { Point, Rect } from '@canvexa/core';
+import type { CanvasGestureModifiers } from './canvas-gesture-helpers.js';
 import {
   tryBeginConnect, tryBeginConnectorControl, tryBeginImageCrop, tryBeginReconnect,
   type CanvasDragMode,
 } from './canvas-view-edit-tools.js';
 import {
-  cornerRadiusKnobPosition, textBoxScaleKnobPosition, tryBeginCornerRadiusDrag,
-  tryBeginTextBoxScale, type CanvasCornerRadiusInfo,
+  cornerRadiusKnobPosition, cursorForParametricAxis, hitParametricHandle, textBoxScaleKnobPosition,
+  tryBeginCornerRadiusDrag, tryBeginTextBoxScale,
+  type CanvasCornerRadiusInfo, type CanvasParametricHandleDescriptor,
 } from './canvas-view-special-handles.js';
+import {
+  collectPathEditVertices, hitPathEditEdge, hitPathEditTangent, hitPathEditVertex,
+} from './sdk-path-edit.js';
 import {
   hitCanvasConnectorControl, hitSdkScene, selectedPortBadgeCenter,
   type CanvasElementHandleMode, type CanvasSelectionStyle, type SdkRenderFrame,
@@ -67,8 +72,10 @@ export interface ResolveHoverInput {
   readonly elementHandleModes: Readonly<Record<string, CanvasElementHandleMode>>;
   readonly cornerRadiusInfo: CanvasCornerRadiusInfo | null;
   readonly cornerRadiusPreview: number | null;
+  readonly parametricHandles?: readonly CanvasParametricHandleDescriptor[];
   readonly penWidth?: number;
   readonly twisting?: boolean;
+  readonly modifiers?: CanvasGestureModifiers;
 }
 
 export function isCustomSkiaCursor(cursor: CanvasCursorKind): boolean {
@@ -169,6 +176,14 @@ export function cursorForDragMode(
       return { cursor: 'ew-resize', worldPoint: world, targetKind: 'corner-radius' };
     case 'textbox-scale':
       return { cursor: 'nwse-resize', worldPoint: world, targetKind: 'textbox-scale' };
+    case 'parametric-handle':
+      return {
+        cursor: cursorForParametricAxis(mode.handle.axis),
+        worldPoint: world,
+        targetKind: 'corner-radius',
+      };
+    case 'path-edit':
+      return { cursor: 'move', worldPoint: world, targetKind: 'element' };
     case 'crop':
       return { cursor: 'nwse-resize', worldPoint: world, targetKind: 'crop' };
     case 'connector-control':
@@ -222,10 +237,10 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   const {
     content, world, zoom, activeTool, selectedIds, cropElementId, enableConnectorControls,
     selectionStyle, showRotationHandle, elementHandleModes, cornerRadiusInfo, cornerRadiusPreview,
-    penWidth,
+    penWidth, modifiers,
   } = input;
 
-  if (activeTool === 'pan') {
+  if (modifiers?.space || activeTool === 'pan') {
     return { cursor: 'grab', worldPoint: world, targetKind: 'none' };
   }
   if (activeTool === 'pen') {
@@ -238,13 +253,42 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
     return { cursor: 'crosshair', worldPoint: world, targetKind: 'none' };
   }
 
+  // 0. Freeform Make Editable Bezier path editing hover.
+  if (content.freeformPathEdit) {
+    const pe = content.freeformPathEdit;
+    const node = content.scene.nodes[pe.index];
+    if (node) {
+      const verts = collectPathEditVertices(pe.contours, node.matrix);
+      if (hitPathEditTangent(verts, pe.selectedVertex, world, zoom) || hitPathEditVertex(verts, world, zoom)) {
+        return { cursor: 'move', worldPoint: world, targetKind: 'element' };
+      }
+      if (hitPathEditEdge(pe.contours, node.matrix, world, zoom)) {
+        return { cursor: 'crosshair', worldPoint: world, targetKind: 'none' };
+      }
+    }
+    return { cursor: 'default', worldPoint: world, targetKind: 'none' };
+  }
+
   // 0a. Active image crop handles.
-  if (tryBeginImageCrop(content.scene, cropElementId, world, zoom)) {
+  if (!content.selectionLocked && tryBeginImageCrop(content.scene, cropElementId, world, zoom)) {
     return { cursor: 'nwse-resize', worldPoint: world, targetKind: 'crop' };
   }
 
+  // 0a2. Generalized parametric green knobs (20dp priority BEFORE corners/edges/ports/body).
+  if (!content.selectionLocked && input.parametricHandles?.length) {
+    const hitParam = hitParametricHandle(input.parametricHandles, world, zoom);
+    if (hitParam) {
+      return {
+        cursor: cursorForParametricAxis(hitParam.axis),
+        worldPoint: world,
+        targetKind: 'corner-radius',
+        targetPoint: hitParam.point,
+      };
+    }
+  }
+
   // 0b. Selected connector green midpoint bend handle.
-  if (enableConnectorControls && content.selectedConnection) {
+  if (!content.selectionLocked && enableConnectorControls && content.selectedConnection) {
     const routeDrag = tryBeginConnectorControl(
       content.scene, content.selectedConnection, enableConnectorControls, world, zoom,
     );
@@ -264,7 +308,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   const singleId = selectedIds.length === 1 ? selectedIds[0] : null;
   const singleMode = singleId ? elementHandleModes[singleId] : undefined;
   const isFreeform = selectionStyle === 'freeform';
-  if (content.transformBox && singleId && isFreeform) {
+  if (!content.selectionLocked && content.transformBox && singleId && isFreeform) {
     const effectiveRadiusInfo = cornerRadiusInfo && cornerRadiusPreview !== null
       ? { ...cornerRadiusInfo, radius: cornerRadiusPreview }
       : cornerRadiusInfo;
@@ -288,7 +332,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   }
 
   // 1. Selected connector blue endpoint handles.
-  const reconnectStart = tryBeginReconnect(content, world, zoom);
+  const reconnectStart = content.selectionLocked ? null : tryBeginReconnect(content, world, zoom);
   if (reconnectStart) {
     const connNode = content.scene.nodes[reconnectStart.connectorIndex];
     const sideIndex = reconnectStart.preview.side === 'source' ? 0 : 1;
@@ -302,7 +346,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   }
 
   // 2. Offset 4-way connector arrow badges / ports.
-  const connectStart = tryBeginConnect(content, world, zoom);
+  const connectStart = content.selectionLocked ? null : tryBeginConnect(content, world, zoom);
   if (connectStart) {
     const src = connectStart.preview.source;
     const badge = content.showPorts === 'selected'
@@ -317,7 +361,7 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
   }
 
   // 3. Selection box resize / rotate handles (matching beginSelectionTransform radii & closest-handle logic).
-  if (content.transformBox && selectedIds.length > 0) {
+  if (!content.selectionLocked && content.transformBox && selectedIds.length > 0) {
     const bounds = content.transformBox;
     const radius = (isFreeform ? 20 : 12) / zoom;
     const theta = selectedElementRotation(content, selectedIds);
@@ -346,17 +390,27 @@ export function resolveCanvasHoverFeedback(input: ResolveHoverInput): CanvasHove
           const dist = Math.hypot(world[0] - corner[0], world[1] - corner[1]);
           if (dist <= bestDist) {
             bestDist = dist;
-            const baseAngle = i === 0 || i === 2 ? Math.PI * 0.25 : -Math.PI * 0.25;
-            bestFeedback = {
-              cursor: quantizeResizeCursor(baseAngle + theta),
-              worldPoint: world,
-              targetKind: 'corner',
-              targetPoint: corner,
-              cornerIndex: i,
-            };
+            if (modifiers?.meta) {
+              bestFeedback = {
+                cursor: 'rotate',
+                worldPoint: world,
+                targetKind: 'rotate-halo',
+                targetPoint: corner,
+                cornerIndex: i,
+              };
+            } else {
+              const baseAngle = i === 0 || i === 2 ? Math.PI * 0.25 : -Math.PI * 0.25;
+              bestFeedback = {
+                cursor: quantizeResizeCursor(baseAngle + theta),
+                worldPoint: world,
+                targetKind: 'corner',
+                targetPoint: corner,
+                cornerIndex: i,
+              };
+            }
           }
         }
-        if (isFreeform && selectedIds.length === 1) {
+        if (isFreeform && selectedIds.length === 1 && singleMode !== 'four-corner') {
           for (const grip of selectionEdgeHandles(bounds)) {
             const dist = Math.hypot(world[0] - grip.handle[0], world[1] - grip.handle[1]);
             if (dist < bestDist) {

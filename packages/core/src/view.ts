@@ -2,7 +2,7 @@ import { hitConnector, hitPath } from './connector.js';
 import { identity, localPoint, multiply, point, rectangle, transform, transformBounds, transformPoint } from './math.js';
 import { connectedIds, connectorGroupRoute, projectConnector } from './scene.js';
 import { hitShape, hitShapeMask } from './shape.js';
-import type { CameraPose, CompositeHitRegion, DrawInstruction, Endpoint, Matrix2D, Point, Rect, SceneSnapshot, ShapeDraw, ShapeMask, StrokePath } from './types.js';
+import type { CameraConstraints, CameraPose, CompositeHitRegion, DrawInstruction, Endpoint, Matrix2D, Point, Rect, SceneSnapshot, ShapeDraw, ShapeMask, StrokePath } from './types.js';
 import { check, dictionary } from './validation.js';
 
 export const CAMERA_MIN_ZOOM = 1 / 64;
@@ -23,22 +23,39 @@ export function panCamera(pose: CameraPose, [dx, dy]: Point): CameraPose {
   return camera(pose.x + dx, pose.y + dy, pose.zoom);
 }
 
-export function zoomCameraAt(pose: CameraPose, anchor: Point, factor: number): CameraPose {
+function resolveZoomBounds(constraints?: Partial<CameraConstraints>): readonly [min: number, max: number] {
+  const rawMin = constraints?.minZoom;
+  const rawMax = constraints?.maxZoom;
+  const min = rawMin !== undefined && Number.isFinite(rawMin)
+    ? Math.max(CAMERA_MIN_ZOOM, Math.min(CAMERA_MAX_ZOOM, rawMin))
+    : CAMERA_MIN_ZOOM;
+  const max = rawMax !== undefined && Number.isFinite(rawMax)
+    ? Math.max(min, Math.min(CAMERA_MAX_ZOOM, rawMax))
+    : CAMERA_MAX_ZOOM;
+  return [min, max];
+}
+
+export function zoomCameraAt(
+  pose: CameraPose, anchor: Point, factor: number, constraints?: Partial<CameraConstraints>,
+): CameraPose {
   check(Number.isFinite(factor) && factor > 0, 'INVALID_CAMERA', 'Invalid zoom factor');
   const [x, y] = screenToWorld(pose, anchor);
-  const zoom = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, pose.zoom * factor));
+  const [minZoom, maxZoom] = resolveZoomBounds(constraints);
+  const zoom = Math.min(maxZoom, Math.max(minZoom, pose.zoom * factor));
   return camera(anchor[0] - x * zoom, anchor[1] - y * zoom, zoom);
 }
 
 /** Fits projected world bounds in a viewport measured in canvas dp. */
 export function fitCameraToBounds(
   [x, y, width, height]: Rect, [viewportWidth, viewportHeight]: Point, padding = 0,
+  constraints?: Partial<CameraConstraints>,
 ): CameraPose {
   check([x, y, width, height, x + width, y + height, viewportWidth, viewportHeight, padding].every(Number.isFinite)
     && width >= 0 && height >= 0 && padding >= 0
     && viewportWidth > 2 * padding && viewportHeight > 2 * padding,
   'INVALID_CAMERA', 'Invalid camera bounds, viewport or padding');
-  const zoom = Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM,
+  const [minZoom, maxZoom] = resolveZoomBounds(constraints);
+  const zoom = Math.min(maxZoom, Math.max(minZoom,
     Math.min((viewportWidth - 2 * padding) / width, (viewportHeight - 2 * padding) / height)));
   return camera(viewportWidth / 2 - (x + width / 2) * zoom, viewportHeight / 2 - (y + height / 2) * zoom, zoom);
 }

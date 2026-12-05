@@ -77,7 +77,7 @@ describe('boardsPlugin installation & exports', () => {
     expect(engine.scene.elements.f1.status).toBe('unknown');
   });
 
-  test('exports 7 sticky presets, 12+1 shape fill swatches, and 18 shape presets covering all 4 categories', () => {
+  test('exports 7 sticky presets, 12+1 shape fill swatches, and 64 shape presets covering all 8 categories', () => {
     expect(STICKY_COLORS).toHaveLength(7);
     expect(new Set(STICKY_COLORS.map((preset) => preset.id)).size).toBe(7);
     expect(STICKY_COLORS.map((preset) => preset.fill)).toEqual([
@@ -92,16 +92,16 @@ describe('boardsPlugin installation & exports', () => {
     expect(SHAPE_FILL_SWATCHES.filter((swatch) => swatch.fill !== 'transparent')).toHaveLength(12);
     expect(SHAPE_FILL_SWATCHES.some((swatch) => swatch.fill === 'transparent')).toBe(true);
 
-    expect(SHAPE_PRESETS).toHaveLength(18);
-    expect(BOARD_SHAPE_KINDS).toHaveLength(18);
+    expect(SHAPE_PRESETS).toHaveLength(64);
+    expect(BOARD_SHAPE_KINDS).toHaveLength(64);
     expect(new Set(SHAPE_PRESETS.map((preset) => preset.kind))).toEqual(new Set(BOARD_SHAPE_KINDS));
     expect(new Set(SHAPE_PRESETS.map((preset) => preset.category))).toEqual(
-      new Set(['basic', 'flow', 'arrow', 'callout']),
+      new Set(['basic', 'arrows', 'flowchart', 'callout', 'stars', 'geometry', 'wireframe', 'symbols']),
     );
   });
 });
 
-describe('boards.shape — all 18 independent vector contours', () => {
+describe('boards.shape — all 64 independent vector contours', () => {
   test.each(BOARD_SHAPE_KINDS)('prepares valid closed contour, bounds, and 4 ports for %s', (kind: BoardShapeKind) => {
     const engine = createBoardsEngine(`shape-${kind}`);
     const props = createShapeProps(kind, {

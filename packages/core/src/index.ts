@@ -51,6 +51,10 @@ export { commitCanvasImageCrop, getEditableCanvasImageCrop, imageCropGripWorld, 
   type CanvasImageCrop, type ImageCropCommand, type ImageCropGesture, type ImageCropGrip, type ImageCropPreview } from './image-crop.js';
 export { commitCanvasPathControl, getEditableCanvasPath, pathControlHandles, solvePathControl,
   type PathControlAddress, type PathControlCommand, type PathControlDefinition, type PathControlHandle, type PathControlPreview } from './path-edit.js';
+export {
+  booleanCombineContourSets, booleanPathOp, breakApartPathContours, flattenContourToPolygons,
+  type BooleanPathOperation, type BooleanPathOptions,
+} from './path-boolean.js';
 export { appendPenSample, beginPenDraft, MAX_PEN_POINTS, penPressureShape, penStroke, type PenDraft } from './pen.js';
 export { aroundPoint, canProjectAffine, multiply as multiplyMatrix2D } from './math.js';
 export { CAMERA_TRANSITION_MS, beginCameraInertia, boundCamera, cameraPinch, interpolateCamera, sampleCameraInertia,
@@ -79,7 +83,7 @@ export { CANVAS_APPEARANCE_LIMITS, sampleCanvasAppearance, type CanvasAppearance
 export { getCanvasSemanticNode, getCanvasSemanticRelations, isCanvasDescendant, locateCanvasSemanticCursor, navigateCanvasSemanticCursor,
   projectCanvasSemantics, type CanvasSemanticCursor, type CanvasSemanticIdentity, type CanvasSemanticNavigation, type CanvasSemanticNode } from './semantics.js';
 export { createSnapEdges, createSmartSnap, snapAxis, solveSmartSnap, SNAP_TOLERANCE_DP,
-  type CanvasSnap, type SnapEdges, type SnapGuideSegment, type SnapMatch } from './snap.js';
+  type CanvasSnap, type SnapEdges, type SnapGuideSegment, type SnapMatch, type SnapOptions } from './snap.js';
 export {
   CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM, affinePreview, fitCameraToBounds, getElementDrawBounds, getSceneBounds,
   hitAffineClip, hitAffineRect, hitAffineShape, hitCompositeRegion, hitTest, isScenePointVisible, localPoint, panCamera, screenToWorld, singleShape, zoomCameraAt,

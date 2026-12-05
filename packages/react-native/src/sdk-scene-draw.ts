@@ -1,5 +1,6 @@
 import {
   connectorControlHandles, imageCropHandles, imageCropRect, multiplyMatrix2D, pathControlHandles,
+  shapeBounds,
   type CameraPose, type ConnectorControlHandle, type Matrix2D, type Point, type Rect, type ShapeDraw,
   type StrokePath, type VectorShapeMask,
 } from '@canvexa/core';
@@ -22,8 +23,10 @@ import {
 } from './sdk-scene-query.js';
 import {
   computePortOutwardNormal, drawConnectorControlHandles, drawConnectorMarkers,
-  drawFreeformSelectionControls, drawHoverFeedback, drawLassoPath, drawSelectedPortBadge,
+  drawFreeformCropControls, drawFreeformSelectionControls, drawHoverFeedback, drawLassoPath,
+  drawParametricHandles, drawSelectedPortBadge,
 } from './sdk-scene-draw-chrome.js';
+import { drawFreeformPathEditChrome } from './sdk-path-edit.js';
 
 export const FLOATING_ORIGIN_THRESHOLD = 1024;
 
@@ -98,6 +101,8 @@ export function relocateStrokePath(stroke: StrokePath, ox: number, oy: number): 
 const selectedLineColor = Skia.Color('#8db7ff');
 const validReconnectColor = Skia.Color('#59dfa2');
 const spacingGuideColor = Skia.Color('#f2a9ff');
+const freeformGuideColor = Skia.Color('#E5C138');
+const parentGroupOutlineColor = Skia.Color('rgba(148, 163, 184, 0.65)');
 const invalidReconnectColor = Skia.Color('#ff856e');
 
 const interactionPaints = createSdkPaints(Skia);
@@ -322,11 +327,11 @@ function applyVectorShapeMask(canvas: SkCanvas, mask: VectorShapeMask) {
 
 function drawSelectionControls(canvas: SkCanvas, rect: Rect, zoom: number, handlePaint: SkPaint, affine?: SelectionAffine, skew = false,
   ox = 0, oy = 0, selectionStyle: SdkRenderFrame['selectionStyle'] = 'classic', edgeHandles = false, showRotationHandle = true,
-  handleMode: SdkRenderFrame['selectionHandleMode'] = 'default', cornerRadiusKnob?: Point) {
+  handleMode: SdkRenderFrame['selectionHandleMode'] = 'default', cornerRadiusKnob?: Point, locked = false) {
   'worklet';
   if (selectionStyle === 'freeform') {
     drawFreeformSelectionControls(
-      canvas, rect, zoom, handlePaint, affine, skew, edgeHandles, showRotationHandle, ox, oy, handleMode, cornerRadiusKnob,
+      canvas, rect, zoom, handlePaint, affine, skew, edgeHandles, showRotationHandle, ox, oy, handleMode, cornerRadiusKnob, locked,
     );
     return;
   }
@@ -383,23 +388,27 @@ function drawPathControls(canvas: SkCanvas, scene: SdkScene, index: number, shap
 }
 
 function drawCropControls(canvas: SkCanvas, scene: SdkScene, index: number, crop: Rect, zoom: number, paint: SkPaint,
-  ox = 0, oy = 0) {
+  ox = 0, oy = 0, isFreeform = false) {
   'worklet';
   const node = scene.nodes[index];
   if (!node.imageCrop) return;
   for (const owner of node.clipChain) pushNodeClip(canvas, scene.nodes[owner], false, [0, 0], undefined, ox, oy);
   const handles = imageCropHandles(imageCropRect(node.imageCrop.rect, crop), node.matrix);
-  paint.setColor(selectedLineColor);
-  paint.setStrokeWidth(1.5 / zoom);
-  const size = 7 / zoom;
-  for (let index = 0; index < handles.length; index += 1) {
-    const x = handles[index].world[0] - ox;
-    const y = handles[index].world[1] - oy;
-    if (index % 2 === 0) {
-      const next = handles[(index + 2) % handles.length].world;
-      canvas.drawLine(x, y, next[0] - ox, next[1] - oy, paint);
+  if (isFreeform) {
+    drawFreeformCropControls(canvas, handles, zoom, paint, ox, oy);
+  } else {
+    paint.setColor(selectedLineColor);
+    paint.setStrokeWidth(1.5 / zoom);
+    const size = 7 / zoom;
+    for (let i = 0; i < handles.length; i += 1) {
+      const x = handles[i].world[0] - ox;
+      const y = handles[i].world[1] - oy;
+      if (i % 2 === 0) {
+        const next = handles[(i + 2) % handles.length].world;
+        canvas.drawLine(x, y, next[0] - ox, next[1] - oy, paint);
+      }
+      canvas.drawRect(Skia.XYWHRect(x - size / 2, y - size / 2, size, size), paint);
     }
-    canvas.drawRect(Skia.XYWHRect(x - size / 2, y - size / 2, size, size), paint);
   }
   for (let exit = node.clipChain.length; exit > 0; exit -= 1) canvas.restore();
 }
@@ -469,10 +478,11 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       canvas, handles, routeHandles, zoom, handlePaint, endpointColor, frame.selectionStyle === 'freeform', ox, oy,
     );
   }
+  const isFreeformStyle = frame.selectionStyle === 'freeform';
   if (snapGuides && viewport) {
     const [x, y] = snapGuides;
     const [left, top, width, height] = viewport;
-    handlePaint.setColor(validReconnectColor);
+    handlePaint.setColor(isFreeformStyle ? freeformGuideColor : validReconnectColor);
     handlePaint.setStrokeWidth(1 / zoom);
     if (x !== null) canvas.drawLine(x - ox, top - oy, x - ox, top - oy + height, handlePaint);
     if (y !== null) canvas.drawLine(left - ox, y - oy, left - ox + width, y - oy, handlePaint);
@@ -481,7 +491,7 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
     const tick = 4 / zoom;
     handlePaint.setStrokeWidth(1 / zoom);
     for (const { start, end, kind } of snapGuideSegments) {
-      handlePaint.setColor(kind === 'spacing' ? spacingGuideColor : validReconnectColor);
+      handlePaint.setColor(isFreeformStyle ? freeformGuideColor : (kind === 'spacing' ? spacingGuideColor : validReconnectColor));
       const sx = start[0] - ox, sy = start[1] - oy;
       const ex = end[0] - ox, ey = end[1] - oy;
       canvas.drawLine(sx, sy, ex, ey, handlePaint);
@@ -492,13 +502,25 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
       }
     }
   }
+  if (!contentOnly && frame.parentGroupBounds) {
+    const [gx, gy, gw, gh] = frame.parentGroupBounds;
+    handlePaint.setColor(parentGroupOutlineColor);
+    handlePaint.setStrokeWidth(1 / zoom);
+    canvas.drawRect(Skia.XYWHRect(gx - ox, gy - oy, gw, gh), handlePaint);
+  }
   if (transformBox) {
     const showRotation = frame.showRotationHandle ?? (frame.selectionStyle !== 'freeform');
     drawSelectionControls(
       canvas, transformBox, zoom, handlePaint, affine, skewHandles, ox, oy,
       frame.selectionStyle ?? 'classic', frame.selectionEdgeHandles === true, showRotation,
-      frame.selectionHandleMode ?? 'default', frame.cornerRadiusKnob,
+      frame.selectionHandleMode ?? 'default', frame.cornerRadiusKnob, frame.selectionLocked === true,
     );
+  }
+  if (!contentOnly && !frame.selectionLocked && !cropping && !frame.freeformPathEdit && frame.parametricHandles?.length) {
+    drawParametricHandles(canvas, frame.parametricHandles, zoom, handlePaint, ox, oy);
+  }
+  if (!contentOnly && frame.freeformPathEdit) {
+    drawFreeformPathEditChrome(canvas, scene, frame.freeformPathEdit, zoom, handlePaint, ox, oy);
   }
   if (!contentOnly && frame.lassoPoints && frame.lassoPoints.length >= 2) {
     drawLassoPath(canvas, frame.lassoPoints, zoom, handlePaint, ox, oy);
@@ -512,7 +534,7 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
   }
   if (cropping) {
     const crop = cropping.preview?.crop ?? scene.nodes[cropping.index].imageCrop?.crop;
-    if (crop) drawCropControls(canvas, scene, cropping.index, crop, zoom, handlePaint, ox, oy);
+    if (crop) drawCropControls(canvas, scene, cropping.index, crop, zoom, handlePaint, ox, oy, isFreeformStyle);
   }
   if (marquee) {
     const rect = Skia.XYWHRect(marquee[0] - ox, marquee[1] - oy, marquee[2], marquee[3]);
@@ -613,7 +635,15 @@ export function drawSdkScene(
     const index = candidates ? candidates[offset] : offset;
     const node = scene.nodes[index];
     const paintNode = node as PreparedPaintNode;
-    const preview = editing?.index === index ? editing.preview : undefined;
+    const liveFreeformShape = frame.freeformPathEdit?.index === index && node.shape
+      && frame.freeformPathEdit.contours !== node.shape.contours
+      ? { ...node.shape, contours: frame.freeformPathEdit.contours }
+      : undefined;
+    const preview = editing?.index === index
+      ? editing.preview
+      : liveFreeformShape
+        ? { shape: liveFreeformShape, bounds: shapeBounds(liveFreeformShape) }
+        : undefined;
     if (!node.opacity) continue;
     const isMoved = moved[index] === true;
     if (viewport && node.cullBounds && !preview && !(affine && isMoved)) {
@@ -622,7 +652,8 @@ export function drawSdkScene(
       const ny = cb[1] + (isMoved ? dyGlobal : 0);
       if (nx + cb[2] < vLeft || nx > vRight || ny + cb[3] < vTop || ny > vBottom) continue;
     }
-    if (!transformBox && editing?.index !== index && cropping?.index !== index && selectingText?.layout.nodeIndex !== index
+    if (!transformBox && editing?.index !== index && cropping?.index !== index
+      && frame.freeformPathEdit?.index !== index && selectingText?.layout.nodeIndex !== index
       && selectedElements?.[node.id] === true
       && !node.connection && node.opacity > 0 && node.worldBounds) selectedIndices.push(index);
     if (countRoutes && (node.connection || node.picture || node.imageParts || node.ports.length)) paintedNodes += 1;

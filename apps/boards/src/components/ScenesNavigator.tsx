@@ -5,7 +5,7 @@ import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { ChevronIcon, PlusIcon, ScenesIcon, StarIcon, TrashIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
 
-const ZOOM_PRESETS: readonly number[] = Object.freeze([25, 50, 75, 100, 125, 150, 200, 300]);
+const ZOOM_PRESETS: readonly number[] = Object.freeze([10, 25, 50, 75, 100, 125, 150, 200, 300, 400]);
 
 export interface ScenesNavigatorProps {
   readonly theme: BoardsTheme;

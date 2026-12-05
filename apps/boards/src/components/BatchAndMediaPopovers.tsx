@@ -1,7 +1,12 @@
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { SHAPE_PRESETS, STICKY_COLORS, type BoardShapeKind, type BoardTextAlign } from '../elements';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import {
+  buildShapeContour, PHOTO_MASK_SHAPES, searchShapePresets, STICKY_COLORS,
+  type BoardShapeKind, type BoardTextAlign, type PhotoMaskShapeKind,
+} from '../elements';
+import { ShapeContourIcon } from './ShapeContourIcon';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { CheckIcon, ShapeGlyphIcon } from './ui/icons';
+import { CheckIcon } from './ui/icons';
 import { INK_SWATCHES, SHAPE_FILL_SWATCHES, TEXT_COLOR_SWATCHES, type BoardsTheme } from './ui/theme';
 
 const OPACITY_PRESETS: readonly number[] = Object.freeze([0.25, 0.5, 0.75, 1]);
@@ -21,10 +26,24 @@ export function ChangeShapePopover({
   currentKind,
   onSelectKind,
 }: ChangeShapePopoverProps) {
+  const [query, setQuery] = useState('');
+  const filtered = useMemo(() => searchShapePresets(query), [query]);
+
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Change Shape" maxWidth={380}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Change Shape" maxWidth={380} anchored>
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search shapes..."
+        placeholderTextColor={theme.textMuted}
+        testID="change-shape-search-input"
+        style={[
+          styles.searchInput,
+          { color: theme.textPrimary, backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder },
+        ]}
+      />
       <ScrollView showsVerticalScrollIndicator={false} style={styles.shapeScroll} contentContainerStyle={styles.shapeGrid}>
-        {SHAPE_PRESETS.map((preset) => {
+        {filtered.map((preset) => {
           const active = preset.kind === currentKind;
           return (
             <AnimatedPillButton
@@ -45,7 +64,11 @@ export function ChangeShapePopover({
                 },
               ]}
             >
-              <ShapeGlyphIcon kind={preset.kind} size={24} color={theme.accent} />
+              <ShapeContourIcon
+                contours={[buildShapeContour(preset.kind, 100, 100)]}
+                size={24}
+                color={theme.accent}
+              />
               <Text style={[styles.shapeLabel, { color: active ? theme.accent : theme.textPrimary }]} numberOfLines={1}>
                 {preset.label}
               </Text>
@@ -64,6 +87,8 @@ export interface ImageStylePopoverProps {
   readonly cornerRadius: number;
   readonly shadow: boolean;
   readonly opacity: number;
+  readonly currentMask?: PhotoMaskShapeKind;
+  readonly onSelectMask?: (maskKind: PhotoMaskShapeKind) => void;
   readonly onChangeCornerRadius: (radius: number) => void;
   readonly onToggleShadow: (shadow: boolean) => void;
   readonly onChangeOpacity: (opacity: number) => void;
@@ -76,13 +101,52 @@ export function ImageStylePopover({
   cornerRadius,
   shadow,
   opacity,
+  currentMask = 'none',
+  onSelectMask,
   onChangeCornerRadius,
   onToggleShadow,
   onChangeOpacity,
 }: ImageStylePopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Image Style" maxWidth={320}>
-      <View style={styles.section}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Image Style" maxWidth={340} anchored>
+      <ScrollView showsVerticalScrollIndicator={false} style={styles.imageScroll}>
+        {onSelectMask ? (
+          <View style={styles.section}>
+            <Text style={[styles.label, { color: theme.textMuted }]}>MASK WITH SHAPE</Text>
+            <View style={styles.maskGrid}>
+              {PHOTO_MASK_SHAPES.map((opt) => {
+                const active = currentMask === opt.kind;
+                return (
+                  <AnimatedPillButton
+                    key={opt.kind}
+                    active={active}
+                    theme={theme}
+                    onPress={() => onSelectMask(opt.kind)}
+                    testID={`image-style-mask-${opt.kind}`}
+                    style={[
+                      styles.maskChip,
+                      {
+                        backgroundColor: active ? theme.accentSoft : theme.surfaceMuted,
+                        borderColor: active ? theme.accent : theme.cardBorder,
+                      },
+                    ]}
+                  >
+                    <ShapeContourIcon
+                      contours={[buildShapeContour(opt.kind === 'none' ? 'rect' : opt.kind, 100, 100)]}
+                      size={18}
+                      color={active ? theme.accent : theme.textPrimary}
+                    />
+                    <Text style={[styles.shapeLabel, { color: active ? theme.accent : theme.textSecondary }]} numberOfLines={1}>
+                      {opt.label}
+                    </Text>
+                  </AnimatedPillButton>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
         <View style={styles.rowBetween}>
           <Text style={[styles.label, { color: theme.textMuted }]}>CORNER RADIUS</Text>
           <Text style={[styles.valueLabel, { color: theme.textPrimary }]}>{cornerRadius}px</Text>
@@ -149,6 +213,7 @@ export function ImageStylePopover({
           trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
         />
       </View>
+      </ScrollView>
     </AdaptiveSheet>
   );
 }
@@ -178,7 +243,7 @@ export function BatchColorPopover({
       : SHAPE_FILL_SWATCHES.map((s) => ({ id: s.id, name: s.id, color: s.color, text: undefined }));
 
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title={title} maxWidth={310}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title={title} maxWidth={310} anchored>
       <View style={styles.swatchGrid}>
         {swatches.map((swatch) => {
           const active = currentColor.length > 0 && currentColor.toLowerCase() === swatch.color.toLowerCase();
@@ -233,7 +298,7 @@ export function BatchTextPopover({
   onSelectTextColor,
 }: BatchTextPopoverProps) {
   return (
-    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Batch Text Format" maxWidth={330}>
+    <AdaptiveSheet visible={visible} onClose={onClose} theme={theme} title="Batch Text Format" maxWidth={330} anchored>
       <View style={styles.section}>
         <Text style={[styles.label, { color: theme.textMuted }]}>STYLE & SIZE</Text>
         <View style={styles.rowGap}>
@@ -314,6 +379,31 @@ export function BatchTextPopover({
 }
 
 const styles = StyleSheet.create({
+  searchInput: {
+    borderWidth: 1,
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    fontSize: 13.5,
+    marginBottom: 10,
+  },
+  imageScroll: {
+    maxHeight: 420,
+  },
+  maskGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  maskChip: {
+    width: '31%',
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    gap: 3,
+    alignItems: 'center',
+  },
   shapeScroll: {
     maxHeight: 340,
   },

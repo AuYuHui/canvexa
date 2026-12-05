@@ -4,18 +4,38 @@ export {
   type ResolveHoverInput,
 } from './canvas-hover-cursor.js';
 export {
-  CanvasView, type CanvasConnectBlankSource, type CanvasCornerRadiusInfo, type CanvasCursorKind as CanvasViewCursorKind,
-  type CanvasElementHandleMode, type CanvasMarqueeMode, type CanvasPenStrokeMeta,
-  type CanvasPortsVisibility, type CanvasSelectionStyle, type CanvasTransformPreview,
-  type CanvasViewProps, type CanvasViewEngineProps,
+  CanvasView, type CanvasConnectBlankSource, type CanvasContextMenuEvent, type CanvasCornerRadiusInfo,
+  type CanvasCursorKind as CanvasViewCursorKind, type CanvasElementHandleMode,
+  type CanvasExternalDropEvent, type CanvasGestureModifiers, type CanvasMarqueeMode,
+  type CanvasParametricHandleDescriptor, type CanvasPenStrokeMeta, type CanvasPortsVisibility,
+  type CanvasSelectionStyle, type CanvasTransformPreview, type CanvasViewProps,
+  type CanvasViewEngineProps,
 } from './canvas-view.js';
 export {
+  constrainAxisDelta, EMPTY_GESTURE_MODIFIERS, hitSelectedPortForTap, isSelectionLocked,
+  resolveContextMenuEvent, resolveParentGroupBounds,
+  type CanvasContextMenuTarget, type CanvasContextMenuTrigger,
+} from './canvas-gesture-helpers.js';
+export {
+  layoutMultiDropRects, resolveCascadedInsertPosition, resolveNearbySpawnRect,
+  type CanvasCascadeResult, type CanvasCascadeState, type MultiDropLayoutOptions,
+} from './canvas-placement.js';
+export {
   appendLassoPoint, collectLassoHits, computeEdgeAutoPanDelta, cornerRadiusKnobPosition,
-  EDGE_AUTOPAN_MARGIN_DP, EDGE_AUTOPAN_MAX_SPEED_DP_S, LONG_PRESS_MARQUEE_MS,
-  PEN_HOLD_MAX_DRIFT_DP, PEN_HOLD_SNAP_MS, pointInPolygon, resolveGroupSelectionTarget,
-  ROTATION_SNAP_STEP_DEG, ROTATION_SNAP_THRESHOLD_DEG, rotationDegreesFromGesture,
-  snapRotationRadians, textBoxScaleKnobPosition,
+  cursorForParametricAxis, EDGE_AUTOPAN_MARGIN_DP, EDGE_AUTOPAN_MAX_SPEED_DP_S,
+  hitParametricHandle, LONG_PRESS_MARQUEE_MS, PEN_HOLD_MAX_DRIFT_DP, PEN_HOLD_SNAP_MS,
+  pointInPolygon, resolveGroupSelectionTarget, ROTATION_SNAP_STEP_DEG,
+  ROTATION_SNAP_THRESHOLD_DEG, rotationDegreesFromGesture, snapRotationRadians,
+  textBoxScaleKnobPosition,
 } from './canvas-view-special-handles.js';
+export {
+  collectPathEditVertices, commitPathContoursToEngine, hitPathEditEdge, hitPathEditTangent,
+  hitPathEditVertex, insertPathEditVertex, movePathEditTangent, movePathEditVertex,
+  togglePathEditVertexSmooth, worldToNodeLocal,
+  type PathEditDragTarget, type PathEditEdgeHit, type PathEditFrameState,
+  type PathEditTangentHandle, type PathEditVertexInfo, type PathTangentAddress,
+  type PathVertexAddress,
+} from './sdk-path-edit.js';
 export { rectsIntersect } from './sdk-selection-transform.js';
 export {
   ANCHORED_OVERLAY_HIDE_MS, ANCHORED_OVERLAY_REAPPEAR_DELAY_MS, ANCHORED_OVERLAY_SHOW_MS,

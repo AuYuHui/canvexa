@@ -4,6 +4,7 @@ import {
 } from '@canvexa/core';
 import { PaintStyle, Skia, type SkCanvas, type SkColor, type SkPaint } from 'react-native-skia';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
+import type { CanvasParametricHandleDescriptor } from './canvas-view-special-handles.js';
 import type { CanvasElementHandleMode } from './sdk-scene-types.js';
 import {
   mapSelectionPoint, selectionControls, selectionEdgeHandles, selectionSkewHandles,
@@ -20,6 +21,8 @@ const cursorShadow = Skia.Color('rgba(15, 23, 42, 0.24)');
 const hoverPenDot = Skia.Color('rgba(15, 23, 42, 0.55)');
 const freeformGreen = Skia.Color('#34C759');
 const handleWhite = Skia.Color('#FFFFFF');
+const lockedGray = Skia.Color('#9CA3AF');
+const lockedBorder = Skia.Color('rgba(156, 163, 175, 0.55)');
 const handleShadow = Skia.Color('rgba(15, 23, 42, 0.16)');
 const badgeShadow = Skia.Color('rgba(15, 23, 42, 0.14)');
 const badgeRing = Skia.Color('rgba(15, 23, 42, 0.10)');
@@ -45,6 +48,31 @@ export function drawCircularHandle(
   paint.setStyle(PaintStyle.Stroke);
 }
 
+export function drawLockedHandle(
+  canvas: SkCanvas,
+  paint: SkPaint,
+  x: number,
+  y: number,
+  radiusDp: number,
+  zoom: number,
+): void {
+  'worklet';
+  const invZoom = 1 / Math.max(1e-6, zoom);
+  paint.setStyle(PaintStyle.Fill);
+  paint.setColor(handleShadow);
+  canvas.drawCircle(x, y + invZoom, (radiusDp + 1.5) * invZoom, paint);
+  paint.setColor(handleWhite);
+  canvas.drawCircle(x, y, (radiusDp + 1.2) * invZoom, paint);
+  paint.setColor(lockedGray);
+  canvas.drawCircle(x, y, radiusDp * invZoom, paint);
+  const arm = radiusDp * 0.46 * invZoom;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(handleWhite);
+  paint.setStrokeWidth(1.35 * invZoom);
+  canvas.drawLine(x - arm, y - arm, x + arm, y + arm, paint);
+  canvas.drawLine(x + arm, y - arm, x - arm, y + arm, paint);
+}
+
 export function drawFreeformSelectionControls(
   canvas: SkCanvas,
   rect: Rect,
@@ -58,16 +86,29 @@ export function drawFreeformSelectionControls(
   oy = 0,
   handleMode: CanvasElementHandleMode = 'default',
   cornerRadiusKnob?: Point,
+  locked = false,
 ): void {
   'worklet';
   const controls = selectionControls(rect, zoom);
   const corners = (affine ? controls.corners.map((point) => mapSelectionPoint(affine.matrix, point)) : controls.corners)
     .map(([x, y]): Point => [x - ox, y - oy]);
   handlePaint.setStyle(PaintStyle.Stroke);
-  handlePaint.setColor(freeformBorder);
+  handlePaint.setColor(locked ? lockedBorder : freeformBorder);
   handlePaint.setStrokeWidth(1 / zoom);
   for (let i = 0; i < corners.length; i += 1) {
     canvas.drawLine(...corners[i], ...corners[(i + 1) % corners.length], handlePaint);
+  }
+  if (locked) {
+    if (rect[2] > 0 && rect[3] > 0) {
+      for (const [x, y] of corners) {
+        drawLockedHandle(canvas, handlePaint, x, y, 5, zoom);
+      }
+      for (const { handle } of selectionEdgeHandles(rect)) {
+        const [wx, wy] = affine ? mapSelectionPoint(affine.matrix, handle) : handle;
+        drawLockedHandle(canvas, handlePaint, wx - ox, wy - oy, 5, zoom);
+      }
+    }
+    return;
   }
   if (skew) {
     const radius = 5 / zoom;
@@ -92,6 +133,10 @@ export function drawFreeformSelectionControls(
       }
       const [brx, bry] = corners[2];
       drawCircularHandle(canvas, handlePaint, brx, bry, 5, freeformGreen, zoom);
+    } else if (handleMode === 'four-corner') {
+      for (const [x, y] of corners) {
+        drawCircularHandle(canvas, handlePaint, x, y, 4.5, freeformBlue, zoom);
+      }
     } else {
       for (const [x, y] of corners) {
         drawCircularHandle(canvas, handlePaint, x, y, 4.5, freeformBlue, zoom);
@@ -118,6 +163,56 @@ export function drawFreeformSelectionControls(
     handlePaint.setStrokeWidth(1 / zoom);
     canvas.drawLine(...stem, ...rotate, handlePaint);
     drawCircularHandle(canvas, handlePaint, rotate[0], rotate[1], 4.5, freeformBlue, zoom);
+  }
+}
+
+export function drawParametricHandles(
+  canvas: SkCanvas,
+  handles: readonly CanvasParametricHandleDescriptor[],
+  zoom: number,
+  paint: SkPaint,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  for (let i = 0; i < handles.length; i += 1) {
+    const [wx, wy] = handles[i].point;
+    drawCircularHandle(canvas, paint, wx - ox, wy - oy, 5, freeformGreen, zoom);
+  }
+}
+
+export function drawFreeformCropControls(
+  canvas: SkCanvas,
+  handles: readonly { readonly world: Point }[],
+  zoom: number,
+  paint: SkPaint,
+  ox = 0,
+  oy = 0,
+): void {
+  'worklet';
+  const invZoom = 1 / Math.max(1e-6, zoom);
+  const dash = typeof Skia.PathEffect?.MakeDash === 'function'
+    ? Skia.PathEffect.MakeDash([5 * invZoom, 4 * invZoom], 0)
+    : null;
+  paint.setStyle(PaintStyle.Stroke);
+  paint.setColor(cursorDark);
+  paint.setStrokeWidth(1.5 * invZoom);
+  if (dash) paint.setPathEffect(dash);
+  try {
+    for (let i = 0; i < handles.length; i += 2) {
+      const a = handles[i].world;
+      const b = handles[(i + 2) % handles.length].world;
+      canvas.drawLine(a[0] - ox, a[1] - oy, b[0] - ox, b[1] - oy, paint);
+    }
+  } finally {
+    if (dash) {
+      paint.setPathEffect(null);
+      dash.dispose();
+    }
+  }
+  for (let i = 0; i < handles.length; i += 1) {
+    const [wx, wy] = handles[i].world;
+    drawCircularHandle(canvas, paint, wx - ox, wy - oy, 4.5, cursorDark, zoom);
   }
 }
 

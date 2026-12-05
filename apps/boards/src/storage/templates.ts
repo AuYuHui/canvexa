@@ -60,12 +60,12 @@ function stickyPreset(presetId: string) {
 }
 
 function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardScene[] {
-  const butter = stickyPreset('butter');
-  const mint = stickyPreset('mint');
-  const sky = stickyPreset('sky');
-  const blush = stickyPreset('blush');
-  const lavender = stickyPreset('lavender');
-  const apricot = stickyPreset('apricot');
+  const yellow = stickyPreset('yellow');
+  const green = stickyPreset('green');
+  const blue = stickyPreset('blue');
+  const pink = stickyPreset('pink');
+  const purple = stickyPreset('purple');
+  const orange = stickyPreset('orange');
 
   engine.transaction('Populate brainstorm template', (tx) => {
     tx.create(BOARD_ELEMENT_TYPES.textbox, {
@@ -120,8 +120,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'One-tap board templates in gallery header',
-        fill: butter.fill,
-        textColor: butter.text,
+        fill: yellow.fill,
+        textColor: yellow.text,
       }),
     });
 
@@ -133,8 +133,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'Auto-fit camera when jumping between scenes',
-        fill: mint.fill,
-        textColor: mint.text,
+        fill: green.fill,
+        textColor: green.text,
       }),
     });
 
@@ -146,8 +146,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'Offline .tboard share sheet for instant handoff',
-        fill: sky.fill,
-        textColor: sky.text,
+        fill: blue.fill,
+        textColor: blue.text,
       }),
     });
 
@@ -175,8 +175,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'Pressure-sensitive highlighter and ink layer',
-        fill: blush.fill,
-        textColor: blush.text,
+        fill: pink.fill,
+        textColor: pink.text,
       }),
     });
 
@@ -188,8 +188,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'Smart snapping guides with magnetic alignment',
-        fill: lavender.fill,
-        textColor: lavender.text,
+        fill: purple.fill,
+        textColor: purple.text,
       }),
     });
 
@@ -201,8 +201,8 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
         width: 220,
         height: 200,
         text: 'Live presentation walkthrough across board scenes',
-        fill: apricot.fill,
-        textColor: apricot.text,
+        fill: orange.fill,
+        textColor: orange.text,
       }),
     });
   });
@@ -214,7 +214,7 @@ function populateBrainstorm(engine: CanvasEngine, now: number): readonly BoardSc
 }
 
 function populateFlowchart(engine: CanvasEngine, now: number): readonly BoardScene[] {
-  const butter = stickyPreset('butter');
+  const yellow = stickyPreset('yellow');
 
   engine.transaction('Populate flowchart template', (tx) => {
     tx.create(BOARD_ELEMENT_TYPES.textbox, {
@@ -334,8 +334,8 @@ function populateFlowchart(engine: CanvasEngine, now: number): readonly BoardSce
         width: 220,
         height: 150,
         text: 'If changes are requested, iterate on Proposal before Build.',
-        fill: butter.fill,
-        textColor: butter.text,
+        fill: yellow.fill,
+        textColor: yellow.text,
         fontSize: 15,
       }),
     });
@@ -357,11 +357,11 @@ function populateFlowchart(engine: CanvasEngine, now: number): readonly BoardSce
 }
 
 function populateKanban(engine: CanvasEngine, now: number): readonly BoardScene[] {
-  const butter = stickyPreset('butter');
-  const sky = stickyPreset('sky');
-  const apricot = stickyPreset('apricot');
-  const lavender = stickyPreset('lavender');
-  const mint = stickyPreset('mint');
+  const yellow = stickyPreset('yellow');
+  const blue = stickyPreset('blue');
+  const orange = stickyPreset('orange');
+  const purple = stickyPreset('purple');
+  const green = stickyPreset('green');
 
   const columns = [
     {
@@ -373,8 +373,8 @@ function populateKanban(engine: CanvasEngine, now: number): readonly BoardScene[
       badgeBg: '#E2E8F0',
       badgeText: '#1E293B',
       tasks: [
-        { id: 'kb-task-1', text: 'Define offline .tboard export UX', color: butter },
-        { id: 'kb-task-2', text: 'Add smart alignment snap guides', color: sky },
+        { id: 'kb-task-1', text: 'Define offline .tboard export UX', color: yellow },
+        { id: 'kb-task-2', text: 'Add smart alignment snap guides', color: blue },
       ],
     },
     {
@@ -386,8 +386,8 @@ function populateKanban(engine: CanvasEngine, now: number): readonly BoardScene[
       badgeBg: '#DBEAFE',
       badgeText: '#1E40AF',
       tasks: [
-        { id: 'kb-task-3', text: 'Build adaptive tablet & phone chrome', color: apricot },
-        { id: 'kb-task-4', text: 'Wire crash-safe autosave journal', color: lavender },
+        { id: 'kb-task-3', text: 'Build adaptive tablet & phone chrome', color: orange },
+        { id: 'kb-task-4', text: 'Wire crash-safe autosave journal', color: purple },
       ],
     },
     {
@@ -399,7 +399,7 @@ function populateKanban(engine: CanvasEngine, now: number): readonly BoardScene[
       badgeBg: '#D1FAE5',
       badgeText: '#065F46',
       tasks: [
-        { id: 'kb-task-5', text: 'Ship 12 pure-math vector board shapes', color: mint },
+        { id: 'kb-task-5', text: 'Ship 12 pure-math vector board shapes', color: green },
       ],
     },
   ] as const;

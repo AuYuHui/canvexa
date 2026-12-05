@@ -9,11 +9,17 @@ import {
 } from '@canvexa/core';
 
 import {
+  SHAPE_PRESETS,
+  isBoardShapeKind,
+  type BoardShapeCategory,
+  type BoardShapeKind,
+  type BoardShapePreset,
+} from './shape-catalog';
+import {
   buildCylinderRimPath,
   buildShapeContours,
   getShapeTextBox,
-  isBoardShapeKind,
-  type BoardShapeKind,
+  type ShapeGeometryParams,
 } from './shape-geometry';
 import {
   BOARD_ELEMENT_TYPES,
@@ -42,15 +48,7 @@ import {
   type BoardTextVerticalAlign,
 } from './shared';
 
-export type BoardShapeCategory = 'basic' | 'flow' | 'arrow' | 'callout';
-
-export interface BoardShapePreset {
-  readonly kind: BoardShapeKind;
-  readonly label: string;
-  readonly category: BoardShapeCategory;
-  readonly defaultWidth: number;
-  readonly defaultHeight: number;
-}
+export { SHAPE_PRESETS, type BoardShapeCategory, type BoardShapePreset };
 
 export interface ShapeFillSwatch {
   readonly id: string;
@@ -76,27 +74,6 @@ export const SHAPE_FILL_SWATCHES: readonly ShapeFillSwatch[] = Object.freeze([
   { id: 'none', name: 'No Fill', fill: 'transparent', text: '#0F172A' },
 ]);
 
-export const SHAPE_PRESETS: readonly BoardShapePreset[] = Object.freeze([
-  { kind: 'rect', label: 'Rectangle', category: 'basic', defaultWidth: 180, defaultHeight: 120 },
-  { kind: 'rounded-rect', label: 'Rounded Box', category: 'basic', defaultWidth: 180, defaultHeight: 120 },
-  { kind: 'ellipse', label: 'Ellipse', category: 'basic', defaultWidth: 160, defaultHeight: 120 },
-  { kind: 'triangle', label: 'Triangle', category: 'basic', defaultWidth: 152, defaultHeight: 136 },
-  { kind: 'pentagon', label: 'Pentagon', category: 'basic', defaultWidth: 156, defaultHeight: 148 },
-  { kind: 'hexagon', label: 'Hexagon', category: 'basic', defaultWidth: 168, defaultHeight: 140 },
-  { kind: 'octagon', label: 'Octagon', category: 'basic', defaultWidth: 152, defaultHeight: 152 },
-  { kind: 'star', label: 'Star', category: 'basic', defaultWidth: 148, defaultHeight: 148 },
-  { kind: 'cloud', label: 'Cloud', category: 'basic', defaultWidth: 204, defaultHeight: 132 },
-  { kind: 'diamond', label: 'Decision', category: 'flow', defaultWidth: 164, defaultHeight: 128 },
-  { kind: 'parallelogram', label: 'Data', category: 'flow', defaultWidth: 184, defaultHeight: 112 },
-  { kind: 'cylinder', label: 'Database', category: 'flow', defaultWidth: 140, defaultHeight: 156 },
-  { kind: 'document-wave', label: 'Document', category: 'flow', defaultWidth: 180, defaultHeight: 132 },
-  { kind: 'arrow-right', label: 'Right Arrow', category: 'arrow', defaultWidth: 180, defaultHeight: 88 },
-  { kind: 'arrow-left', label: 'Left Arrow', category: 'arrow', defaultWidth: 180, defaultHeight: 88 },
-  { kind: 'arrow-double', label: 'Double Arrow', category: 'arrow', defaultWidth: 204, defaultHeight: 88 },
-  { kind: 'callout', label: 'Callout', category: 'callout', defaultWidth: 200, defaultHeight: 140 },
-  { kind: 'speech-round', label: 'Speech Oval', category: 'callout', defaultWidth: 200, defaultHeight: 144 },
-]);
-
 export type BoardShapeProps = JsonObject & {
   readonly kind: BoardShapeKind;
   readonly width: number;
@@ -108,6 +85,15 @@ export type BoardShapeProps = JsonObject & {
   readonly strokeWidth?: number;
   readonly strokeDash?: readonly number[];
   readonly cornerRadius?: number;
+  readonly arrowHeadRatio?: number;
+  readonly arrowShaftRatio?: number;
+  readonly starPoints?: number;
+  readonly starInnerRatio?: number;
+  readonly polygonSides?: number;
+  readonly tailTipX?: number;
+  readonly tailTipY?: number;
+  readonly tailWidth?: number;
+  readonly bubbleRadius?: number;
   readonly shadow?: boolean;
   readonly opacity?: number;
   readonly text: string;
@@ -157,6 +143,14 @@ function isShapeFill(value: unknown): value is string {
   return value === '' || value === 'transparent' || isHexColor(value);
 }
 
+function isUnitRange(value: unknown, min: number, max: number): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isIntRange(value: unknown, min: number, max: number): boolean {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
+}
+
 function isBoardShapeProps(value: JsonValue): value is BoardShapeProps {
   if (!isJsonObject(value)) return false;
   return isBoardShapeKind(value.kind)
@@ -166,10 +160,18 @@ function isBoardShapeProps(value: JsonValue): value is BoardShapeProps {
     && (value.gradientFill === undefined || isValidShapeGradient(value.gradientFill))
     && (value.strokeStyle === undefined || isBoardStrokeStyle(value.strokeStyle))
     && (value.strokeColor === undefined || value.strokeColor === '' || isHexColor(value.strokeColor))
-    && (value.strokeWidth === undefined
-      || (typeof value.strokeWidth === 'number' && Number.isFinite(value.strokeWidth) && value.strokeWidth >= 0 && value.strokeWidth <= 64))
+    && (value.strokeWidth === undefined || isUnitRange(value.strokeWidth, 0, 64))
     && (value.strokeDash === undefined || isValidDashArray(value.strokeDash))
     && (value.cornerRadius === undefined || isValidCornerRadius(value.cornerRadius))
+    && (value.arrowHeadRatio === undefined || isUnitRange(value.arrowHeadRatio, 0.05, 0.95))
+    && (value.arrowShaftRatio === undefined || isUnitRange(value.arrowShaftRatio, 0.05, 0.98))
+    && (value.starPoints === undefined || isIntRange(value.starPoints, 3, 16))
+    && (value.starInnerRatio === undefined || isUnitRange(value.starInnerRatio, 0.1, 0.9))
+    && (value.polygonSides === undefined || isIntRange(value.polygonSides, 3, 12))
+    && (value.tailTipX === undefined || isUnitRange(value.tailTipX, 0, 1))
+    && (value.tailTipY === undefined || isUnitRange(value.tailTipY, 0.5, 1))
+    && (value.tailWidth === undefined || isUnitRange(value.tailWidth, 0.04, 0.6))
+    && (value.bubbleRadius === undefined || isUnitRange(value.bubbleRadius, 0.05, 0.6))
     && (value.shadow === undefined || typeof value.shadow === 'boolean')
     && (value.opacity === undefined || isValidOpacity(value.opacity))
     && isValidTextString(value.text)
@@ -202,6 +204,41 @@ function resolveStrokeDash(
     return strokeDash && strokeDash.length > 0 ? strokeDash : undefined;
   }
   return strokeDash && strokeDash.length > 0 ? strokeDash : undefined;
+}
+
+function appendShapeDetailLines(
+  draw: DrawInstruction[],
+  kind: BoardShapeKind,
+  width: number,
+  bodyHeight: number,
+  color: string,
+  lineWidth: number,
+): void {
+  if (kind === 'cylinder') {
+    draw.push({ kind: 'path', ...buildCylinderRimPath(width, bodyHeight), color, width: lineWidth });
+    return;
+  }
+  if (kind === 'predefined-process' && width > 36) {
+    const inset = Math.min(20, width * 0.12);
+    draw.push(
+      { kind: 'line', from: [inset, 0], to: [inset, bodyHeight], color, width: lineWidth },
+      { kind: 'line', from: [width - inset, 0], to: [width - inset, bodyHeight], color, width: lineWidth },
+    );
+    return;
+  }
+  if (kind === 'internal-storage' && width > 32 && bodyHeight > 32) {
+    const xInset = Math.min(22, width * 0.14);
+    const yInset = Math.min(22, bodyHeight * 0.18);
+    draw.push(
+      { kind: 'line', from: [xInset, 0], to: [xInset, bodyHeight], color, width: lineWidth },
+      { kind: 'line', from: [0, yInset], to: [width, yInset], color, width: lineWidth },
+    );
+    return;
+  }
+  if (kind === 'browser-window' && bodyHeight > 36) {
+    const barY = Math.min(28, bodyHeight * 0.2);
+    draw.push({ kind: 'line', from: [0, barY], to: [width, barY], color, width: lineWidth });
+  }
 }
 
 export const boardShapeElement = defineElement<BoardShapeProps>({
@@ -243,6 +280,15 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
       strokeWidth = 0,
       strokeDash,
       cornerRadius = 14,
+      arrowHeadRatio,
+      arrowShaftRatio,
+      starPoints,
+      starInnerRatio,
+      polygonSides,
+      tailTipX,
+      tailTipY,
+      tailWidth,
+      bubbleRadius,
       shadow = false,
       opacity,
       text,
@@ -260,7 +306,19 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
 
     const shadowDrop = shadow ? Math.min(6, Math.max(0, height * 0.12)) : 0;
     const bodyHeight = Math.max(1, height - shadowDrop);
-    const contours = buildShapeContours(kind, width, bodyHeight, cornerRadius);
+    const geomParams: ShapeGeometryParams = {
+      cornerRadius,
+      arrowHeadRatio,
+      arrowShaftRatio,
+      starPoints,
+      starInnerRatio,
+      polygonSides,
+      tailTipX,
+      tailTipY,
+      tailWidth,
+      bubbleRadius,
+    };
+    const contours = buildShapeContours(kind, width, bodyHeight, geomParams);
     const draw: DrawInstruction[] = [];
 
     const hasSolidFill = !gradientFill && fill !== '' && fill !== 'transparent';
@@ -299,15 +357,9 @@ export const boardShapeElement = defineElement<BoardShapeProps>({
       ...(stroke ? { stroke } : {}),
     });
 
-    if (kind === 'cylinder') {
-      const rim = buildCylinderRimPath(width, bodyHeight);
-      draw.push({
-        kind: 'path',
-        ...rim,
-        color: hasStroke && strokeColor ? strokeColor : '#0F172A33',
-        width: hasStroke ? Math.max(1, strokeWidth * 0.85) : 1.5,
-      });
-    }
+    const detailColor = hasStroke && strokeColor ? strokeColor : '#0F172A33';
+    const detailWidth = hasStroke ? Math.max(1, strokeWidth * 0.85) : 1.5;
+    appendShapeDetailLines(draw, kind, width, bodyHeight, detailColor, detailWidth);
 
     if (text.length > 0) {
       const [boxX, boxY, boxW, boxH] = getShapeTextBox(kind, width, bodyHeight);

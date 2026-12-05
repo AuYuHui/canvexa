@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { CanvasPenStyle } from '@canvexa/react-native';
+import { ColorPickerSheet } from './ColorPickerSheet';
 import { AnimatedPillButton, SpringPopView } from './ui/MotionPrimitives';
-import { CheckIcon, DrawIcon, EraserIcon, MarqueeIcon } from './ui/icons';
+import { CheckIcon, ColorWheelIcon, DrawIcon, EraserIcon, MarqueeIcon } from './ui/icons';
 import { glassPanelStyle, INK_SWATCHES, type BoardsTheme } from './ui/theme';
 
 export type DrawBrushKind = 'pen' | 'pressure' | 'highlighter' | 'lasso' | 'eraser';
@@ -63,10 +65,12 @@ const BRUSHES: readonly { readonly id: DrawBrushKind; readonly label: string }[]
 ]);
 
 export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToolbarProps) {
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const isEraser = state.brush === 'eraser';
   const isLasso = state.brush === 'lasso';
 
   return (
+    <>
     <View style={[glassPanelStyle(theme, 24), styles.tray, compact ? styles.trayCompact : styles.trayRegular]}>
       <View style={styles.topRow}>
         <ScrollView
@@ -197,10 +201,27 @@ export function DrawToolbar({ state, theme, compact, onChange, onDone }: DrawToo
                 </AnimatedPillButton>
               );
             })}
+            <AnimatedPillButton
+              onPress={() => setColorPickerOpen(true)}
+              accessibilityLabel="Custom ink color"
+              testID="draw-custom-color"
+              style={[styles.swatchOuter, { borderColor: theme.cardBorder, borderWidth: 1 }]}
+            >
+              <ColorWheelIcon size={20} />
+            </AnimatedPillButton>
           </ScrollView>
         </View>
       )}
     </View>
+    <ColorPickerSheet
+      visible={colorPickerOpen}
+      onClose={() => setColorPickerOpen(false)}
+      theme={theme}
+      title="Ink Color"
+      color={state.color}
+      onChangeColor={(color) => onChange({ ...state, color })}
+    />
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
-import type { CanvasEngine } from '@canvexa/core';
-import { useCallback, useSyncExternalStore, type ReactNode, type Ref } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import type { CanvasEngine, Point } from '@canvexa/core';
+import { useCallback, useMemo, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   GestureDetector, type useCompetingGestures, type useManualGesture, type useSimultaneousGestures,
 } from 'react-native-gesture-handler';
@@ -20,6 +20,12 @@ export interface CanvasViewSurfaceProps extends Omit<GraphiteCanvasProps, 'frame
   readonly onFault?: GraphiteCanvasProps['onFault'];
 }
 
+export interface CanvasSurfaceDropPayload {
+  readonly screenPoint: Point;
+  readonly uris: readonly string[];
+  readonly text?: string;
+}
+
 export interface CanvasViewFrameProps extends CanvasViewSurfaceProps {
   readonly frame: GraphiteCanvasProps['frame'];
   readonly gesture?: ReturnType<typeof useCompetingGestures> | ReturnType<typeof useManualGesture>
@@ -28,14 +34,92 @@ export interface CanvasViewFrameProps extends CanvasViewSurfaceProps {
 
 const ignoreFault: GraphiteCanvasProps['onFault'] = () => {};
 
+interface WebPointerEventLike {
+  readonly preventDefault?: () => void;
+  readonly clientX?: number;
+  readonly clientY?: number;
+  readonly currentTarget?: { readonly getBoundingClientRect?: () => { readonly left: number; readonly top: number } };
+  readonly nativeEvent?: {
+    readonly offsetX?: number;
+    readonly offsetY?: number;
+    readonly locationX?: number;
+    readonly locationY?: number;
+    readonly dataTransfer?: {
+      readonly files?: ArrayLike<{ readonly name?: string }>;
+      readonly getData?: (type: string) => string;
+    };
+  };
+  readonly dataTransfer?: {
+    readonly files?: ArrayLike<{ readonly name?: string }>;
+    readonly getData?: (type: string) => string;
+  };
+}
+
+function resolveSurfacePoint(event: WebPointerEventLike): Point {
+  const native = event.nativeEvent;
+  if (typeof native?.offsetX === 'number' && typeof native?.offsetY === 'number') {
+    return [native.offsetX, native.offsetY];
+  }
+  if (typeof native?.locationX === 'number' && typeof native?.locationY === 'number') {
+    return [native.locationX, native.locationY];
+  }
+  const rect = event.currentTarget?.getBoundingClientRect?.();
+  if (rect && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+  return [0, 0];
+}
+
 export function CanvasSurface({
-  style, children, testID, gesture, onLayout, onFault = ignoreFault, ...graphite
-}: CanvasViewFrameProps & { readonly onLayout?: (event: LayoutChangeEvent) => void }) {
+  style, children, testID, gesture, onLayout, onSurfaceContextMenu, onSurfaceExternalDrop, onFault = ignoreFault, ...graphite
+}: CanvasViewFrameProps & {
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
+  readonly onSurfaceContextMenu?: (screenPoint: Point) => void;
+  readonly onSurfaceExternalDrop?: (payload: CanvasSurfaceDropPayload) => void;
+}) {
   const surface = <GraphiteCanvas {...graphite} onFault={onFault} />;
   const gestureTarget = <View collapsable={false} style={StyleSheet.absoluteFill}>{surface}</View>;
   const canvas = !gesture ? surface : <GestureDetector gesture={gesture}>{gestureTarget}</GestureDetector>;
+  const webPointerProps = useMemo(() => {
+    if (Platform.OS !== 'web' && !onSurfaceContextMenu && !onSurfaceExternalDrop) return undefined;
+    const props: Record<string, unknown> = {};
+    if (onSurfaceContextMenu) {
+      props.onContextMenu = (event: WebPointerEventLike) => {
+        event.preventDefault?.();
+        onSurfaceContextMenu(resolveSurfacePoint(event));
+      };
+    }
+    if (onSurfaceExternalDrop) {
+      props.onDragOver = (event: WebPointerEventLike) => {
+        event.preventDefault?.();
+      };
+      props.onDrop = (event: WebPointerEventLike) => {
+        event.preventDefault?.();
+        const dt = event.dataTransfer ?? event.nativeEvent?.dataTransfer;
+        const uris: string[] = [];
+        const urlList = dt?.getData?.('text/uri-list') ?? '';
+        if (urlList) {
+          for (const line of urlList.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (trimmed && !trimmed.startsWith('#')) uris.push(trimmed);
+          }
+        }
+        const files = dt?.files;
+        const createObjectUrl = (globalThis as { readonly URL?: { readonly createObjectURL?: (f: unknown) => string } })
+          .URL?.createObjectURL;
+        if (files && files.length > 0 && typeof createObjectUrl === 'function') {
+          for (let i = 0; i < files.length; i += 1) {
+            try { uris.push(createObjectUrl(files[i])); } catch { /* ignore */ }
+          }
+        }
+        const text = dt?.getData?.('text/plain') || undefined;
+        onSurfaceExternalDrop({ screenPoint: resolveSurfacePoint(event), uris, ...(text ? { text } : {}) });
+      };
+    }
+    return props;
+  }, [onSurfaceContextMenu, onSurfaceExternalDrop]);
   return (
-    <View style={[styles.viewport, style]} testID={testID} onLayout={onLayout}>
+    <View style={[styles.viewport, style]} testID={testID} onLayout={onLayout} {...(webPointerProps as object)}>
       {canvas}
       {children}
     </View>

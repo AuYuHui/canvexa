@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { CanvasEngine } from '@canvexa/core';
+import type { CanvasEngine, Point } from '@canvexa/core';
+import { layoutMultiDropRects } from '@canvexa/react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { renderPdfPageAsync } from '../../modules/canvas-native-bridge';
 import {
   BOARD_ELEMENT_TYPES, createFileCardProps, createLinkCardProps, createPhotoRectProps,
 } from '../elements';
-import { fetchLinkMetadata, importLocalMediaAsset } from '../storage';
+import {
+  downloadRemoteImageAsset, fetchLinkMetadata, importLocalMediaAsset,
+  type BoardRepository,
+} from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
 import { ConnectIcon } from './ui/icons';
 import type { BoardsTheme } from './ui/theme';
@@ -16,11 +21,12 @@ export interface InsertMediaSheetProps {
   readonly onClose: () => void;
   readonly theme: BoardsTheme;
   readonly boardId: string;
+  readonly repository: BoardRepository;
   readonly engine: CanvasEngine;
   readonly nextOrder: () => string;
   readonly nextPosition: (width: number, height: number) => readonly [number, number];
   readonly onEnableConnectMode: () => void;
-  readonly onInserted: (elementId: string, label: string) => void;
+  readonly onInserted: (elementIds: readonly string[], label: string) => void;
 }
 
 function fitDimensions(width?: number | null, height?: number | null, maxSide = 320): readonly [number, number] {
@@ -34,6 +40,7 @@ export function InsertMediaSheet({
   onClose,
   theme,
   boardId,
+  repository,
   engine,
   nextOrder,
   nextPosition,
@@ -57,37 +64,87 @@ export function InsertMediaSheet({
     }
   };
 
-  const insertPickedImage = async (uri: string, mimeType?: string | null, rawWidth?: number, rawHeight?: number) => {
-    const { asset } = await importLocalMediaAsset(boardId, uri, { mimeType: mimeType ?? undefined });
-    const [width, height] = fitDimensions(rawWidth, rawHeight, 320);
-    const [x, y] = nextPosition(width, height);
-    const order = nextOrder();
-    let createdId = '';
-    engine.transaction('Insert photo', (tx) => {
-      tx.putAsset(asset);
-      createdId = tx.create('rect', {
-        x,
-        y,
-        order,
-        props: createPhotoRectProps(asset.id, { width, height, fit: 'cover' }),
+  const insertPickedImages = async (
+    items: readonly { readonly uri: string; readonly mimeType?: string | null; readonly width?: number; readonly height?: number }[],
+  ) => {
+    if (items.length === 0) return;
+    const prepared = await Promise.all(
+      items.map(async (item) => {
+        const { asset } = await importLocalMediaAsset(boardId, item.uri, { mimeType: item.mimeType ?? undefined });
+        const [width, height] = fitDimensions(item.width, item.height, 320);
+        return { asset, width, height, naturalWidth: item.width, naturalHeight: item.height };
+      }),
+    );
+
+    const baseOrder = nextOrder();
+    const createdIds: string[] = [];
+
+    if (prepared.length === 1) {
+      const single = prepared[0];
+      const [x, y] = nextPosition(single.width, single.height);
+      engine.transaction('Insert photo', (tx) => {
+        tx.putAsset(single.asset);
+        const id = tx.create('rect', {
+          x,
+          y,
+          order: baseOrder,
+          props: createPhotoRectProps(single.asset.id, {
+            width: single.width,
+            height: single.height,
+            fit: 'cover',
+            ...(single.naturalWidth && single.naturalWidth > 0 ? { naturalWidth: single.naturalWidth } : {}),
+            ...(single.naturalHeight && single.naturalHeight > 0 ? { naturalHeight: single.naturalHeight } : {}),
+          }),
+        });
+        if (id) createdIds.push(id);
       });
-    });
-    if (createdId) {
-      onInserted(createdId, 'Inserted photo');
+    } else {
+      const [anchorX, anchorY] = nextPosition(prepared[0].width, prepared[0].height);
+      const anchorCenter: Point = [anchorX + prepared[0].width * 0.5, anchorY + prepared[0].height * 0.5];
+      const rects = layoutMultiDropRects(
+        anchorCenter,
+        prepared.map((p): Point => [p.width, p.height]),
+        { gap: 24, maxColumns: 3 },
+      );
+      engine.transaction(`Insert ${prepared.length} photos`, (tx) => {
+        for (let i = 0; i < prepared.length; i += 1) {
+          const item = prepared[i];
+          const rect = rects[i];
+          tx.putAsset(item.asset);
+          const id = tx.create('rect', {
+            x: Math.round(rect[0]),
+            y: Math.round(rect[1]),
+            order: i === 0 ? baseOrder : `${baseOrder}${i}`,
+            props: createPhotoRectProps(item.asset.id, {
+              width: item.width,
+              height: item.height,
+              fit: 'cover',
+              ...(item.naturalWidth && item.naturalWidth > 0 ? { naturalWidth: item.naturalWidth } : {}),
+              ...(item.naturalHeight && item.naturalHeight > 0 ? { naturalHeight: item.naturalHeight } : {}),
+            }),
+          });
+          if (id) createdIds.push(id);
+        }
+      });
+    }
+
+    if (createdIds.length > 0) {
+      onInserted(createdIds, createdIds.length === 1 ? 'Inserted photo' : `Inserted ${createdIds.length} photos`);
       onClose();
     }
   };
 
-  const handlePhotoLibrary = () => runTask('Importing photo...', async () => {
+  const handlePhotoLibrary = () => runTask('Importing photos...', async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) throw new Error('Photo library permission was denied');
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.9,
     });
-    if (result.canceled || !result.assets[0]) return;
-    const item = result.assets[0];
-    await insertPickedImage(item.uri, item.mimeType, item.width, item.height);
+    if (result.canceled || result.assets.length === 0) return;
+    await insertPickedImages(result.assets);
   });
 
   const handleCamera = () => runTask('Opening camera...', async () => {
@@ -95,54 +152,106 @@ export function InsertMediaSheet({
     if (!perm.granted) throw new Error('Camera permission was denied');
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       quality: 0.9,
     });
     if (result.canceled || !result.assets[0]) return;
-    const item = result.assets[0];
-    await insertPickedImage(item.uri, item.mimeType, item.width, item.height);
+    await insertPickedImages([result.assets[0]]);
   });
 
   const handleInsertLink = () => runTask('Fetching link preview...', async () => {
     const raw = urlInput.trim();
     if (!raw) throw new Error('Enter a web URL first');
     const meta = await fetchLinkMetadata(raw, { timeoutMs: 4500 });
+    const downloaded = meta.imageUrl
+      ? await downloadRemoteImageAsset(repository, boardId, meta.imageUrl, 4500)
+      : null;
     const props = createLinkCardProps(meta.url, {
       title: meta.title,
       ...(meta.description ? { description: meta.description } : {}),
+      ...(downloaded ? { imageAssetId: downloaded.assetId } : {}),
       domain: meta.domain,
     });
     const [x, y] = nextPosition(props.width, props.height);
     const order = nextOrder();
     let createdId = '';
     engine.transaction('Insert web link', (tx) => {
+      if (downloaded) tx.putAsset(downloaded.asset);
       createdId = tx.create(BOARD_ELEMENT_TYPES.linkCard, { x, y, order, props });
     });
     if (createdId) {
       setUrlInput('');
-      onInserted(createdId, `Added link: ${meta.domain}`);
+      onInserted([createdId], `Added link: ${meta.domain}`);
       onClose();
     }
   });
 
   const handleInsertFile = () => runTask('Importing file...', async () => {
-    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
-    if (result.canceled || !result.assets[0]) return;
-    const file = result.assets[0];
-    const { localUri } = await importLocalMediaAsset(boardId, file.uri, {
-      mimeType: file.mimeType ?? undefined,
-    });
-    const props = createFileCardProps(file.name, localUri, {
-      ...(file.mimeType ? { mimeType: file.mimeType } : {}),
-      ...(typeof file.size === 'number' ? { fileSizeBytes: file.size } : {}),
-    });
-    const [x, y] = nextPosition(props.width, props.height);
-    const order = nextOrder();
-    let createdId = '';
-    engine.transaction('Insert file card', (tx) => {
-      createdId = tx.create(BOARD_ELEMENT_TYPES.fileCard, { x, y, order, props });
-    });
-    if (createdId) {
-      onInserted(createdId, `Added file: ${file.name}`);
+    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
+    if (result.canceled || result.assets.length === 0) return;
+
+    const prepared = await Promise.all(
+      result.assets.map(async (file) => {
+        const { localUri } = await importLocalMediaAsset(boardId, file.uri, {
+          mimeType: file.mimeType ?? undefined,
+        });
+        const isPdf = (file.mimeType ?? '').toLowerCase().includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
+        const rendered = isPdf ? await renderPdfPageAsync(localUri, 0, 560) : null;
+        const savedPreview = rendered
+          ? await repository.saveBoardAsset(boardId, rendered.base64Png, {
+            mimeType: 'image/png',
+          })
+          : null;
+        const props = createFileCardProps(file.name, localUri, {
+          ...(file.mimeType ? { mimeType: file.mimeType } : {}),
+          ...(typeof file.size === 'number' ? { fileSizeBytes: file.size } : {}),
+          ...(rendered ? { pageCount: rendered.pageCount } : {}),
+          ...(savedPreview ? { previewAssetId: savedPreview.assetId } : {}),
+        });
+        return { name: file.name, props, previewAsset: savedPreview?.asset };
+      }),
+    );
+
+    const baseOrder = nextOrder();
+    const createdIds: string[] = [];
+
+    if (prepared.length === 1) {
+      const single = prepared[0];
+      const [x, y] = nextPosition(single.props.width, single.props.height);
+      engine.transaction('Insert file card', (tx) => {
+        if (single.previewAsset) tx.putAsset(single.previewAsset);
+        const id = tx.create(BOARD_ELEMENT_TYPES.fileCard, { x, y, order: baseOrder, props: single.props });
+        if (id) createdIds.push(id);
+      });
+    } else {
+      const [anchorX, anchorY] = nextPosition(prepared[0].props.width, prepared[0].props.height);
+      const anchorCenter: Point = [anchorX + prepared[0].props.width * 0.5, anchorY + prepared[0].props.height * 0.5];
+      const rects = layoutMultiDropRects(
+        anchorCenter,
+        prepared.map((p): Point => [p.props.width, p.props.height]),
+        { gap: 24, maxColumns: 3 },
+      );
+      engine.transaction(`Insert ${prepared.length} files`, (tx) => {
+        for (let i = 0; i < prepared.length; i += 1) {
+          const item = prepared[i];
+          const rect = rects[i];
+          if (item.previewAsset) tx.putAsset(item.previewAsset);
+          const id = tx.create(BOARD_ELEMENT_TYPES.fileCard, {
+            x: Math.round(rect[0]),
+            y: Math.round(rect[1]),
+            order: i === 0 ? baseOrder : `${baseOrder}${i}`,
+            props: item.props,
+          });
+          if (id) createdIds.push(id);
+        }
+      });
+    }
+
+    if (createdIds.length > 0) {
+      onInserted(
+        createdIds,
+        createdIds.length === 1 ? `Added file: ${prepared[0].name}` : `Added ${createdIds.length} files`,
+      );
       onClose();
     }
   });
@@ -171,7 +280,7 @@ export function InsertMediaSheet({
       });
     });
     if (createdId) {
-      onInserted(createdId, 'Added video card');
+      onInserted([createdId], 'Added video card');
       onClose();
     }
   });
@@ -200,7 +309,7 @@ export function InsertMediaSheet({
       });
     });
     if (createdId) {
-      onInserted(createdId, 'Added audio card');
+      onInserted([createdId], 'Added audio card');
       onClose();
     }
   });

@@ -22,10 +22,21 @@ export interface BoardMeta {
   readonly backgroundPreset: BoardBackgroundPreset;
   readonly gridVariant: BoardGridVariant;
   readonly snapEnabled: boolean;
+  readonly snapToGrid?: boolean;
+  readonly centerGuides?: boolean;
+  readonly edgeGuides?: boolean;
+  readonly spacingGuides?: boolean;
   readonly scenes: readonly BoardScene[];
   readonly elementCount: number;
   readonly thumbnailUri?: string;
 }
+
+export const DEFAULT_BOARD_GUIDE_SETTINGS = Object.freeze({
+  snapToGrid: false,
+  centerGuides: true,
+  edgeGuides: false,
+  spacingGuides: true,
+});
 
 export type BoardTemplateId = 'blank' | 'brainstorm' | 'flowchart' | 'kanban';
 
@@ -186,6 +197,18 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
     ? value.gridVariant
     : 'dots';
   const snapEnabled = typeof value.snapEnabled === 'boolean' ? value.snapEnabled : true;
+  const snapToGrid = typeof value.snapToGrid === 'boolean'
+    ? value.snapToGrid
+    : DEFAULT_BOARD_GUIDE_SETTINGS.snapToGrid;
+  const centerGuides = typeof value.centerGuides === 'boolean'
+    ? value.centerGuides
+    : DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides;
+  const edgeGuides = typeof value.edgeGuides === 'boolean'
+    ? value.edgeGuides
+    : DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides;
+  const spacingGuides = typeof value.spacingGuides === 'boolean'
+    ? value.spacingGuides
+    : DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides;
   const scenes = Array.isArray(value.scenes) ? normalizeBoardScenes(value.scenes) : Object.freeze([]);
   const elementCount = typeof value.elementCount === 'number' && Number.isFinite(value.elementCount) && value.elementCount >= 0
     ? Math.floor(value.elementCount)
@@ -203,6 +226,10 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
     backgroundPreset,
     gridVariant,
     snapEnabled,
+    snapToGrid,
+    centerGuides,
+    edgeGuides,
+    spacingGuides,
     scenes,
     elementCount,
     ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),

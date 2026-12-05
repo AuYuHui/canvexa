@@ -4,7 +4,7 @@ import {
   type CameraPose, type CanvasEngine, type CanvasSnap, type ConnectorControlCommand,
   type ConnectorControlPreview, type ElementRecord, type ImageCropCommand, type ImageCropGesture,
   type ImageCropPreview, type PenDraft, type Point, type Rect, type SceneElement, type SceneStamp,
-  type SnapGuideSegment, type TransformCommand,
+  type ShapeContour, type SnapGuideSegment, type TransformCommand,
 } from '@canvexa/core';
 import type { SkImage } from 'react-native-skia';
 import type { CanvasHoverFeedback } from './canvas-hover-cursor.js';
@@ -20,8 +20,9 @@ import {
   previewCanvasConnection, type ConnectPreview, type ReconnectPreview,
 } from './sdk-reconnect.js';
 import type {
-  CanvasMarqueeMode, CornerRadiusDragState, TextBoxScaleDragState,
+  CanvasMarqueeMode, CanvasParametricHandleDescriptor, CornerRadiusDragState, TextBoxScaleDragState,
 } from './canvas-view-special-handles.js';
+import type { PathEditDragTarget, PathEditFrameState } from './sdk-path-edit.js';
 import {
   effectiveConnectorControlPlan, hitCanvasConnectorControl, hitCanvasImageCrop, movedNodes, noMovedNodes,
   selectedPortBadgeCenter, selectionLayout, type CanvasElementHandleMode, type CanvasSelectionStyle,
@@ -56,8 +57,10 @@ export type CanvasDragMode =
   | { readonly kind: 'connector-control'; readonly control: ConnectorControlDragState }
   | { readonly kind: 'corner-radius'; readonly drag: CornerRadiusDragState }
   | { readonly kind: 'textbox-scale'; readonly drag: TextBoxScaleDragState }
-  | { readonly kind: 'drag'; readonly elementId: string; readonly origin?: Point }
-  | { readonly kind: 'transform'; readonly gesture: SelectionGesture; readonly bounds: Rect; readonly ids: readonly string[] }
+  | { readonly kind: 'parametric-handle'; readonly handle: CanvasParametricHandleDescriptor }
+  | { readonly kind: 'path-edit'; readonly elementId: string; readonly target: PathEditDragTarget; readonly baseContours: readonly ShapeContour[] }
+  | { readonly kind: 'drag'; readonly elementId: string; readonly origin?: Point; readonly bounds?: Rect; readonly optionDuplicate?: boolean }
+  | { readonly kind: 'transform'; readonly gesture: SelectionGesture; readonly bounds: Rect; readonly ids: readonly string[]; readonly optionDuplicate?: boolean }
   | { readonly kind: 'connect'; readonly preview: ConnectPreview }
   | { readonly kind: 'reconnect'; readonly preview: ReconnectPreview; readonly connectorIndex: number };
 
@@ -74,7 +77,11 @@ export interface BuildEngineFrameInput {
   readonly selectionStyle?: CanvasSelectionStyle;
   readonly showRotationHandle?: boolean;
   readonly selectionHandleMode?: CanvasElementHandleMode;
+  readonly selectionLocked?: boolean;
+  readonly parentGroupBounds?: Rect;
   readonly cornerRadiusKnob?: Point;
+  readonly parametricHandles?: readonly CanvasParametricHandleDescriptor[];
+  readonly freeformPathEdit?: PathEditFrameState;
   readonly lassoPoints?: readonly Point[];
   readonly hoverFeedback?: CanvasHoverFeedback;
   readonly renderCustomHoverCursor?: boolean;
@@ -259,11 +266,36 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
   const connectorControls = resolveConnectorControls(
     activeScene, selectedConnection, input.enableConnectorControls, input.connectorControlPreview, !!input.reconnect,
   );
+  const isLocked = input.selectionLocked === true;
+  const isPathEditing = Boolean(input.freeformPathEdit);
   const hideFreeformDragChrome = input.selectionStyle === 'freeform'
     && (mode?.kind === 'drag' || (mode?.kind === 'transform' && mode.gesture.kind === 'move'));
-  let transformBox: Rect | undefined = !cropControls && !hideFreeformDragChrome && layout && !primary?.connection
+  let transformBox: Rect | undefined = !cropControls && !isPathEditing && !hideFreeformDragChrome && layout && !primary?.connection
     ? layout.bounds
     : undefined;
+  if (!transformBox && isLocked && !cropControls && !isPathEditing && !primary?.connection && ids.length > 0) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const inLockedSelection: boolean[] = [];
+    for (let i = 0; i < activeScene.nodes.length; i += 1) {
+      const node = activeScene.nodes[i];
+      const included = Boolean(selectedMap[node.id])
+        || (node.parentIndex >= 0 && inLockedSelection[node.parentIndex] === true);
+      inLockedSelection.push(included);
+      if (!included) continue;
+      const wb = node.selectionBounds ?? node.worldBounds;
+      if (!wb) continue;
+      if (wb[0] < minX) minX = wb[0];
+      if (wb[1] < minY) minY = wb[1];
+      if (wb[0] + wb[2] > maxX) maxX = wb[0] + wb[2];
+      if (wb[1] + wb[3] > maxY) maxY = wb[1] + wb[3];
+    }
+    if (Number.isFinite(minX)) {
+      transformBox = [minX, minY, maxX - minX, maxY - minY];
+    }
+  }
   if (transformBox && pendingDragId && (delta[0] !== 0 || delta[1] !== 0) && layout) {
     let allSelectedMoving = layout.moved.indices.length > 0;
     for (let i = 0; i < layout.moved.indices.length; i += 1) {
@@ -276,9 +308,11 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       transformBox = [transformBox[0] + delta[0], transformBox[1] + delta[1], transformBox[2], transformBox[3]];
     }
   }
-  const showPorts = resolveShowPorts(
-    input.showPorts, input.activeTool, ids.length, !!input.connecting, !!input.reconnect,
-  );
+  const showPorts = (isLocked || isPathEditing) && !input.connecting && !input.reconnect
+    ? false
+    : resolveShowPorts(
+      input.showPorts, input.activeTool, ids.length, !!input.connecting, !!input.reconnect,
+    );
 
   return {
     camera: pose,
@@ -292,10 +326,14 @@ export function buildEngineGraphiteFrame(input: BuildEngineFrameInput): CanvasGr
       selectedConnection,
       showPorts,
       selectionStyle: input.selectionStyle,
-      showRotationHandle: input.showRotationHandle,
-      selectionEdgeHandles: input.selectionStyle === 'freeform' && ids.length === 1 && !hideFreeformDragChrome,
+      showRotationHandle: isLocked || isPathEditing ? false : input.showRotationHandle,
+      selectionEdgeHandles: !isLocked && !isPathEditing && input.selectionStyle === 'freeform' && ids.length === 1 && !hideFreeformDragChrome,
       selectionHandleMode: input.selectionHandleMode,
-      cornerRadiusKnob: input.cornerRadiusKnob,
+      selectionLocked: isLocked ? true : undefined,
+      parentGroupBounds: input.parentGroupBounds,
+      cornerRadiusKnob: isLocked || isPathEditing ? undefined : input.cornerRadiusKnob,
+      parametricHandles: isLocked || isPathEditing || hideFreeformDragChrome || cropControls ? undefined : input.parametricHandles,
+      freeformPathEdit: input.freeformPathEdit,
       lassoPoints: input.lassoPoints,
       hoverFeedback: input.hoverFeedback,
       renderCustomHoverCursor: input.renderCustomHoverCursor,

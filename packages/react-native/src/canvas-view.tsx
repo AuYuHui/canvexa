@@ -1,9 +1,9 @@
 import {
-  boundCamera, centerCameraAt,
-  type CameraCenter, type CameraPose, type CanvasEngine, type ConnectorControlCommand,
+  boundCamera, centerCameraAt, screenToWorld,
+  type CameraCenter, type CameraConstraints, type CameraPose, type CanvasEngine, type ConnectorControlCommand,
   type ConnectorControlPreview, type ImageCropCommand, type ImageCropPreview, type Matrix2D,
-  type PenDraft, type Point, type Rect, type SceneStamp, type SnapGuideSegment,
-  type TransformCommand,
+  type PenDraft, type Point, type Rect, type SceneStamp, type ShapeContour, type SnapGuideSegment,
+  type SnapOptions, type TransformCommand,
 } from '@canvexa/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, type LayoutChangeEvent } from 'react-native';
@@ -13,6 +13,10 @@ import {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { projectGrid } from './canvas-background.js';
+import {
+  EMPTY_GESTURE_MODIFIERS, isSelectionLocked, resolveContextMenuEvent, resolveParentGroupBounds,
+  type CanvasContextMenuEvent, type CanvasExternalDropEvent, type CanvasGestureModifiers,
+} from './canvas-gesture-helpers.js';
 import type { CanvasCursorKind, CanvasHoverFeedback } from './canvas-hover-cursor.js';
 import { CanvasProvider, useCanvasContext, useOptionalCanvasContext } from './canvas-provider.js';
 import type { CanvasRuntimeTool } from './canvas-runtime.js';
@@ -26,12 +30,15 @@ import {
 import { useCanvasViewGestures } from './canvas-view-gestures.js';
 import {
   computeEdgeAutoPanDelta, cornerRadiusKnobPosition, type CanvasConnectBlankSource,
-  type CanvasCornerRadiusInfo, type CanvasMarqueeMode, type CanvasPenStrokeMeta,
-  type CanvasTransformPreview,
+  type CanvasCornerRadiusInfo, type CanvasMarqueeMode, type CanvasParametricHandleDescriptor,
+  type CanvasPenStrokeMeta, type CanvasTransformPreview,
 } from './canvas-view-special-handles.js';
 import {
+  commitPathContoursToEngine, type PathEditFrameState, type PathVertexAddress,
+} from './sdk-path-edit.js';
+import {
   CanvasSurface, CanvasViewOverlays, mergeCanvasImageDemand, useCanvasRuntimeSnapshots,
-  type CanvasViewFrameProps, type CanvasViewSurfaceProps,
+  type CanvasSurfaceDropPayload, type CanvasViewFrameProps, type CanvasViewSurfaceProps,
 } from './canvas-view-surface.js';
 import {
   collectPenElementIds, commitErasePenIds, commitPenDraft, createCameraTransitionMotion,
@@ -43,7 +50,7 @@ import { emptyCanvasScene } from './scene-delta.js';
 import {
   consumeDelivery, emptyDragQueue, nextDragCommand, updateDrag, type DragQueue,
 } from './sdk-drag.js';
-import type { CanvasGroupPath } from './sdk-group-editing.js';
+import { resolveCanvasGroupScope, type CanvasGroupPath } from './sdk-group-editing.js';
 import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
 import type {
   CanvasElementHandleMode, CanvasSceneOptions, CanvasSelectionStyle,
@@ -61,6 +68,8 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly enableInPlaceEditing?: boolean;
   readonly allowMultilineInPlace?: boolean;
   readonly enableSnap?: boolean;
+  readonly snapOptions?: SnapOptions;
+  readonly cameraConstraints?: Partial<CameraConstraints>;
   readonly enableInertia?: boolean;
   readonly animateCamera?: boolean;
   readonly multiSelectMode?: boolean;
@@ -74,13 +83,25 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly marqueeMode?: CanvasMarqueeMode;
   readonly elementHandleModes?: Readonly<Record<string, CanvasElementHandleMode>>;
   readonly cornerRadiusInfo?: CanvasCornerRadiusInfo | null;
+  readonly parametricHandles?: readonly CanvasParametricHandleDescriptor[];
+  readonly pathEditElementId?: string | null;
   readonly showSemantics?: boolean;
   readonly onSelectionChange?: (elementId: string | undefined) => void;
   readonly onConnectorDoubleTap?: (connectorId: string) => void;
   readonly onTransformPreview?: (preview: CanvasTransformPreview | null) => void;
   readonly onCornerRadiusChange?: (elementId: string, nextRadius: number) => void;
+  readonly onParametricHandlePreview?: (id: string, worldPoint: Point, elementLocalPoint: Point) => void;
+  readonly onParametricHandleCommit?: (id: string, worldPoint: Point, elementLocalPoint: Point) => void;
+  readonly onPathEditExit?: () => void;
+  readonly onPathVertexChange?: (elementId: string, contours: readonly ShapeContour[], commit: boolean) => void;
   readonly onTextBoxScaleCommit?: (elementId: string, scale: number) => void;
   readonly onConnectToBlank?: (source: CanvasConnectBlankSource, worldPoint: Point, screenPoint: Point) => void;
+  readonly onPortTap?: (source: CanvasConnectBlankSource) => void;
+  readonly onContextMenu?: (event: CanvasContextMenuEvent) => void;
+  readonly onElementDoubleTap?: (elementId: string) => void;
+  readonly onExternalDrop?: (event: CanvasExternalDropEvent) => void;
+  readonly gestureModifiers?: CanvasGestureModifiers;
+  readonly onOptionDragDuplicate?: (selectedIds: readonly string[], deltaWorld: Point) => void;
   readonly onPenStrokeCommitted?: (elementId: string, points: readonly Point[], meta: CanvasPenStrokeMeta) => void;
   readonly onCursorChange?: (cursor: CanvasCursorKind) => void;
   readonly renderCustomHoverCursor?: boolean;
@@ -91,8 +112,9 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
 }
 
 export type {
-  CanvasConnectBlankSource, CanvasCornerRadiusInfo, CanvasCursorKind, CanvasElementHandleMode,
-  CanvasHoverFeedback, CanvasMarqueeMode, CanvasPenStrokeMeta, CanvasPortsVisibility,
+  CanvasConnectBlankSource, CanvasContextMenuEvent, CanvasCornerRadiusInfo, CanvasCursorKind,
+  CanvasElementHandleMode, CanvasExternalDropEvent, CanvasGestureModifiers, CanvasHoverFeedback,
+  CanvasMarqueeMode, CanvasParametricHandleDescriptor, CanvasPenStrokeMeta, CanvasPortsVisibility,
   CanvasSelectionStyle, CanvasTransformPreview,
 };
 export type CanvasViewProps = CanvasViewEngineProps | CanvasViewFrameProps;
@@ -102,6 +124,7 @@ let nextEngineId = 0;
 
 const defaultCamera: CameraPose = { x: 0, y: 0, zoom: 1 };
 const emptyHandleModes: Readonly<Record<string, CanvasElementHandleMode>> = {};
+const emptyParametricHandles: readonly CanvasParametricHandleDescriptor[] = Object.freeze([]);
 
 export function CanvasView(props: CanvasViewProps) {
   if ('frame' in props) return <CanvasSurface {...props} />;
@@ -141,6 +164,8 @@ function EngineCanvas({
   enableInPlaceEditing = true,
   allowMultilineInPlace = true,
   enableSnap = true,
+  snapOptions,
+  cameraConstraints,
   enableInertia = true,
   animateCamera = true,
   multiSelectMode = false,
@@ -154,13 +179,25 @@ function EngineCanvas({
   marqueeMode,
   elementHandleModes = emptyHandleModes,
   cornerRadiusInfo = null,
+  parametricHandles = emptyParametricHandles,
+  pathEditElementId = null,
   showSemantics = false,
   onSelectionChange,
   onConnectorDoubleTap,
   onTransformPreview,
   onCornerRadiusChange,
+  onParametricHandlePreview,
+  onParametricHandleCommit,
+  onPathEditExit,
+  onPathVertexChange,
   onTextBoxScaleCommit,
   onConnectToBlank,
+  onPortTap,
+  onContextMenu,
+  onElementDoubleTap,
+  onExternalDrop,
+  gestureModifiers,
+  onOptionDragDuplicate,
   onPenStrokeCommitted,
   onCursorChange,
   renderCustomHoverCursor,
@@ -190,7 +227,10 @@ function EngineCanvas({
   const resolvedCustomHoverCursor = renderCustomHoverCursor ?? (Platform.OS === 'ios');
 
   const viewport = useSharedValue<Point>(runtime.getViewport().viewport);
-  const camera = useSharedValue<CameraPose>(boundCamera(runtime.getCamera() ?? initialCamera, viewport.get()));
+  const cameraConstraintsRef = useSharedValue<Partial<CameraConstraints> | undefined>(cameraConstraints);
+  const snapOptionsRef = useSharedValue<SnapOptions | undefined>(snapOptions);
+  const gestureModifiersRef = useSharedValue<CanvasGestureModifiers>(gestureModifiers ?? EMPTY_GESTURE_MODIFIERS);
+  const camera = useSharedValue<CameraPose>(boundCamera(runtime.getCamera() ?? initialCamera, viewport.get(), cameraConstraints));
   const selectedIds = useSharedValue<readonly string[]>(selectionSnap.ids);
   const activeTool = useSharedValue<string>(toolSnap.activeTool);
   const editingActive = useSharedValue(editingSnap.active);
@@ -210,6 +250,10 @@ function EngineCanvas({
   const elementHandleModesRef = useSharedValue<Readonly<Record<string, CanvasElementHandleMode>>>(elementHandleModes);
   const cornerRadiusInfoRef = useSharedValue<CanvasCornerRadiusInfo | null>(cornerRadiusInfo);
   const cornerRadiusPreview = useSharedValue<number | null>(null);
+  const parametricHandlesRef = useSharedValue<readonly CanvasParametricHandleDescriptor[]>(parametricHandles);
+  const pathEditElementIdRef = useSharedValue<string | null>(pathEditElementId);
+  const selectedPathVertex = useSharedValue<PathVertexAddress | null>(null);
+  const pathEditPreview = useSharedValue<readonly ShapeContour[] | null>(null);
   const lassoPoints = useSharedValue<readonly Point[] | undefined>(undefined);
   const hoverFeedback = useSharedValue<CanvasHoverFeedback | undefined>(undefined);
   const renderCustomHoverCursorRef = useSharedValue(resolvedCustomHoverCursor);
@@ -263,11 +307,62 @@ function EngineCanvas({
     penStyleRef.set(penStyle);
     constrainProportionsRef.set(constrainProportions);
     marqueeModeRef.set(resolvedMarqueeMode);
+    snapOptionsRef.set(snapOptions);
   }, [
     constrainProportions, constrainProportionsRef, enableInertia, inertiaRef, marqueeModeRef,
     multiSelectMode, multiSelectRef, penStyle, penStyleRef, prefersReducedMotion, reducedMotionRef,
-    resolvedMarqueeMode,
+    resolvedMarqueeMode, snapOptions, snapOptionsRef,
   ]);
+
+  useEffect(() => {
+    cameraConstraintsRef.set(cameraConstraints);
+    runtime.setCameraConstraints(cameraConstraints);
+    const bounded = boundCamera(camera.get(), viewport.get(), cameraConstraints);
+    const cur = camera.get();
+    if (bounded.x !== cur.x || bounded.y !== cur.y || bounded.zoom !== cur.zoom) {
+      camera.set(bounded);
+    }
+  }, [camera, cameraConstraints, cameraConstraintsRef, runtime, viewport]);
+
+  useEffect(() => {
+    if (gestureModifiers !== undefined) {
+      gestureModifiersRef.set(gestureModifiers);
+      return;
+    }
+    const target = globalThis as {
+      readonly addEventListener?: (type: string, fn: (e: unknown) => void) => void;
+      readonly removeEventListener?: (type: string, fn: (e: unknown) => void) => void;
+    };
+    if (typeof target.addEventListener !== 'function' || typeof target.removeEventListener !== 'function') return;
+    let spaceDown = false;
+    const syncEvent = (event: unknown, isDown: boolean) => {
+      const e = event as {
+        readonly key?: string; readonly code?: string; readonly shiftKey?: boolean;
+        readonly altKey?: boolean; readonly metaKey?: boolean;
+        readonly target?: { readonly tagName?: string; readonly isContentEditable?: boolean };
+      };
+      const tag = e.target?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+      if (e.code === 'Space' || e.key === ' ') spaceDown = isDown;
+      gestureModifiersRef.set({
+        shift: Boolean(e.shiftKey),
+        alt: Boolean(e.altKey),
+        meta: Boolean(e.metaKey),
+        space: spaceDown,
+      });
+    };
+    const onDown = (event: unknown) => syncEvent(event, true);
+    const onUp = (event: unknown) => syncEvent(event, false);
+    const onBlur = () => { spaceDown = false; gestureModifiersRef.set(EMPTY_GESTURE_MODIFIERS); };
+    target.addEventListener('keydown', onDown);
+    target.addEventListener('keyup', onUp);
+    target.addEventListener('blur', onBlur);
+    return () => {
+      target.removeEventListener?.('keydown', onDown);
+      target.removeEventListener?.('keyup', onUp);
+      target.removeEventListener?.('blur', onBlur);
+    };
+  }, [gestureModifiers, gestureModifiersRef]);
 
   useEffect(() => {
     showPortsRef.set(showPorts);
@@ -275,13 +370,22 @@ function EngineCanvas({
     showRotationHandleRef.set(resolvedShowRotationHandle);
     elementHandleModesRef.set(elementHandleModes);
     cornerRadiusInfoRef.set(cornerRadiusInfo ?? null);
+    parametricHandlesRef.set(parametricHandles);
     renderCustomHoverCursorRef.set(resolvedCustomHoverCursor);
     revision.set(revision.get() + 1);
   }, [
     cornerRadiusInfo, cornerRadiusInfoRef, elementHandleModes, elementHandleModesRef,
+    parametricHandles, parametricHandlesRef,
     renderCustomHoverCursorRef, resolvedCustomHoverCursor, resolvedShowRotationHandle, revision,
     selectionStyle, selectionStyleRef, showPorts, showPortsRef, showRotationHandleRef,
   ]);
+
+  useEffect(() => {
+    pathEditElementIdRef.set(pathEditElementId ?? null);
+    selectedPathVertex.set(null);
+    pathEditPreview.set(null);
+    revision.set(revision.get() + 1);
+  }, [pathEditElementId, pathEditElementIdRef, pathEditPreview, revision, selectedPathVertex]);
 
   useEffect(() => {
     cropElementIdRef.set(cropElementId ?? null);
@@ -338,20 +442,26 @@ function EngineCanvas({
   }, [runtime]);
 
   const callbackRefs = useRef({
-    onInteractionChange, onImageStatusChange, onConnectorDoubleTap,
-    onTransformPreview, onCornerRadiusChange, onTextBoxScaleCommit, onConnectToBlank,
+    onInteractionChange, onImageStatusChange, onConnectorDoubleTap, onElementDoubleTap,
+    onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
+    onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
+    onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
     onPenStrokeCommitted, onCursorChange, onTextEditFallback,
   });
   const activeInteractionsRef = useRef(0);
   useEffect(() => {
     callbackRefs.current = {
-      onInteractionChange, onImageStatusChange, onConnectorDoubleTap,
-      onTransformPreview, onCornerRadiusChange, onTextBoxScaleCommit, onConnectToBlank,
+      onInteractionChange, onImageStatusChange, onConnectorDoubleTap, onElementDoubleTap,
+      onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
+      onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
+      onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
       onPenStrokeCommitted, onCursorChange, onTextEditFallback,
     };
   }, [
-    onConnectToBlank, onConnectorDoubleTap, onCornerRadiusChange, onCursorChange,
-    onImageStatusChange, onInteractionChange, onPenStrokeCommitted, onTextBoxScaleCommit,
+    onConnectToBlank, onConnectorDoubleTap, onContextMenu, onCornerRadiusChange, onCursorChange,
+    onElementDoubleTap, onExternalDrop, onImageStatusChange, onInteractionChange,
+    onOptionDragDuplicate, onParametricHandleCommit, onParametricHandlePreview, onPathEditExit,
+    onPathVertexChange, onPenStrokeCommitted, onPortTap, onTextBoxScaleCommit,
     onTextEditFallback, onTransformPreview,
   ]);
   useEffect(() => { callbackRefs.current.onImageStatusChange?.(imageStatus); }, [imageStatus]);
@@ -364,12 +474,37 @@ function EngineCanvas({
   }, []);
 
   const notifyConnectorDoubleTapFromUi = useCallback((id: string) => { callbackRefs.current.onConnectorDoubleTap?.(id); }, []);
+  const notifyElementDoubleTapFromUi = useCallback((id: string) => { callbackRefs.current.onElementDoubleTap?.(id); }, []);
+  const notifyPortTapFromUi = useCallback((source: CanvasConnectBlankSource) => { callbackRefs.current.onPortTap?.(source); }, []);
+  const notifyContextMenuFromUi = useCallback((event: CanvasContextMenuEvent) => { callbackRefs.current.onContextMenu?.(event); }, []);
+  const notifyOptionDragDuplicateFromUi = useCallback((ids: readonly string[], deltaWorld: Point) => {
+    callbackRefs.current.onOptionDragDuplicate?.(ids, deltaWorld);
+  }, []);
   const notifyTransformPreviewFromUi = useCallback((preview: CanvasTransformPreview | null) => {
     callbackRefs.current.onTransformPreview?.(preview);
   }, []);
   const notifyCornerRadiusChangeFromUi = useCallback((id: string, nextRadius: number) => {
     callbackRefs.current.onCornerRadiusChange?.(id, nextRadius);
   }, []);
+  const notifyParametricHandlePreviewFromUi = useCallback((id: string, worldPoint: Point, elementLocalPoint: Point) => {
+    callbackRefs.current.onParametricHandlePreview?.(id, worldPoint, elementLocalPoint);
+  }, []);
+  const notifyParametricHandleCommitFromUi = useCallback((id: string, worldPoint: Point, elementLocalPoint: Point) => {
+    callbackRefs.current.onParametricHandleCommit?.(id, worldPoint, elementLocalPoint);
+  }, []);
+  const notifyPathEditExitFromUi = useCallback(() => {
+    callbackRefs.current.onPathEditExit?.();
+  }, []);
+  const notifyPathVertexChangeFromUi = useCallback(
+    (elementId: string, contours: readonly ShapeContour[], commit: boolean) => {
+      if (callbackRefs.current.onPathVertexChange) {
+        callbackRefs.current.onPathVertexChange(elementId, contours, commit);
+      } else if (commit) {
+        commitPathContoursToEngine(engine, elementId, contours);
+      }
+    },
+    [engine],
+  );
   const notifyTextBoxScaleCommitFromUi = useCallback((id: string, scale: number) => {
     callbackRefs.current.onTextBoxScaleCommit?.(id, scale);
   }, []);
@@ -399,7 +534,7 @@ function EngineCanvas({
     if (motion) {
       const active = motion.startedAt < 0 ? { ...motion, startedAt: info.timestamp } : motion;
       if (motion.startedAt < 0) cameraMotion.set(active);
-      const { pose, done } = stepCameraMotion(active, info.timestamp, viewport.get());
+      const { pose, done } = stepCameraMotion(active, info.timestamp, viewport.get(), cameraConstraintsRef.get());
       camera.set(pose);
       if (done) {
         cameraMotion.set(null);
@@ -416,7 +551,9 @@ function EngineCanvas({
     const [camDx, camDy] = computeEdgeAutoPanDelta(ptr, vp, info.timeSincePreviousFrame ?? 16);
     if (camDx === 0 && camDy === 0) return;
     const prevPose = camera.get();
-    const nextPose = boundCamera({ ...prevPose, x: prevPose.x + camDx, y: prevPose.y + camDy }, vp);
+    const nextPose = boundCamera(
+      { ...prevPose, x: prevPose.x + camDx, y: prevPose.y + camDy }, vp, cameraConstraintsRef.get(),
+    );
     const actualDx = nextPose.x - prevPose.x;
     const actualDy = nextPose.y - prevPose.y;
     if (actualDx === 0 && actualDy === 0) return;
@@ -549,9 +686,30 @@ function EngineCanvas({
     const handleMode: CanvasElementHandleMode | undefined = singleId
       ? elementHandleModesRef.get()[singleId]
       : undefined;
+    const currentScene = scene.get();
+    const activeScene = currentScene ?? bootstrap;
+    const locked = isSelectionLocked(activeScene, ids);
+    const activeScope = resolveCanvasGroupScope(activeScene, groupPath.get());
+    const parentGroupBounds = resolveParentGroupBounds(activeScene, activeScope);
+    const editPathId = pathEditElementIdRef.get();
+    let freeformPathEdit: PathEditFrameState | undefined;
+    if (editPathId) {
+      for (let i = 0; i < activeScene.nodes.length; i += 1) {
+        const node = activeScene.nodes[i];
+        if (node.id === editPathId && !node.locked && node.shape && node.shape.contours.length > 0) {
+          freeformPathEdit = {
+            elementId: editPathId,
+            index: i,
+            contours: pathEditPreview.get() ?? node.shape.contours,
+            selectedVertex: selectedPathVertex.get(),
+          };
+          break;
+        }
+      }
+    }
     const built = buildEngineGraphiteFrame({
       pose,
-      current: scene.get(),
+      current: currentScene,
       bootstrap,
       ids,
       viewport: viewport.get(),
@@ -562,6 +720,10 @@ function EngineCanvas({
       selectionStyle: selectionStyleRef.get(),
       showRotationHandle: showRotationHandleRef.get(),
       selectionHandleMode: handleMode,
+      selectionLocked: locked,
+      parentGroupBounds,
+      parametricHandles: parametricHandlesRef.get(),
+      freeformPathEdit,
       lassoPoints: lassoPoints.get(),
       hoverFeedback: hoverFeedback.get(),
       renderCustomHoverCursor: renderCustomHoverCursorRef.get(),
@@ -581,7 +743,7 @@ function EngineCanvas({
       imageAtlas: imageAtlas.get(),
     });
     const crInfo = cornerRadiusInfoRef.get();
-    if (handleMode === 'rounded-rect' && singleId && crInfo && crInfo.elementId === singleId && built.content.transformBox) {
+    if (!locked && handleMode === 'rounded-rect' && singleId && crInfo && crInfo.elementId === singleId && built.content.transformBox) {
       const liveRadius = cornerRadiusPreview.get() ?? crInfo.radius;
       return {
         ...built,
@@ -621,6 +783,8 @@ function EngineCanvas({
         dragAutoPanOffset.set([0, 0]);
         lastDragTranslation.set([0, 0]);
         cornerRadiusPreview.set(null);
+        selectedPathVertex.set(null);
+        pathEditPreview.set(null);
         penDraft.set(null);
         erasedIds.set([]);
         cropPreview.set(undefined);
@@ -648,8 +812,8 @@ function EngineCanvas({
     activePointerScreen, affine, bootstrap, cameraMotion, connecting, connectorControlPreview,
     cornerRadiusPreview, cropPreview, dragAutoPanOffset, dragMode, dragQueue, editingRetiringTo,
     erasedIds, frame, groupPath, hoverFeedback, lassoPoints, lastDragTranslation, lastTap, marquee,
-    penDraft, pendingDragDelivery, pendingTransformStamp, pinch, reconnect, selectedIds, snapGuides,
-    snapGuideSegments,
+    pathEditPreview, penDraft, pendingDragDelivery, pendingTransformStamp, pinch, reconnect,
+    selectedIds, selectedPathVertex, snapGuides, snapGuideSegments,
   ]);
 
   useEffect(() => {
@@ -666,11 +830,13 @@ function EngineCanvas({
   }, [camera, cameraMotion, syncCameraToRuntime]);
 
   const gesture = useCanvasViewGestures({
-    enableSnap, scene, frame, viewport, camera, selectedIds, activeTool, editingActive,
+    enableSnap, scene, frame, viewport, camera, cameraConstraintsRef, snapOptionsRef,
+    gestureModifiersRef, selectedIds, activeTool, editingActive,
     gridSpacingRef, multiSelectRef, inertiaRef, reducedMotionRef, penStyleRef, penIdsRef,
     cropElementIdRef, enableConnectorControlsRef, selectionStyleRef, showRotationHandleRef,
     constrainProportionsRef, marqueeModeRef, elementHandleModesRef, cornerRadiusInfoRef,
-    cornerRadiusPreview, lassoPoints, hoverFeedback, renderCustomHoverCursorRef, groupPath,
+    cornerRadiusPreview, parametricHandlesRef, selectedPathVertex, pathEditPreview,
+    lassoPoints, hoverFeedback, renderCustomHoverCursorRef, groupPath,
     activePointerScreen, dragAutoPanOffset, lastDragTranslation, dragQueue, dragMode, marquee,
     penDraft, erasedIds,
     cropPreview, connectorControlPreview, cameraMotion, affine, snapGuides, snapGuideSegments,
@@ -679,9 +845,34 @@ function EngineCanvas({
     toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
-    notifyTransformPreviewFromUi, notifyCornerRadiusChangeFromUi, notifyTextBoxScaleCommitFromUi,
-    notifyConnectToBlankFromUi, notifyCursorChangeFromUi,
+    notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
+    notifyOptionDragDuplicateFromUi, notifyTransformPreviewFromUi, notifyCornerRadiusChangeFromUi,
+    notifyParametricHandlePreviewFromUi, notifyParametricHandleCommitFromUi,
+    notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,
+    notifyTextBoxScaleCommitFromUi, notifyConnectToBlankFromUi, notifyCursorChangeFromUi,
   });
+
+  const handleSurfaceContextMenu = useCallback((screenPoint: Point) => {
+    const current = frame.get();
+    if (current.ready === false) return;
+    const worldPoint = screenToWorld(current.camera, screenPoint);
+    const activeScope = resolveCanvasGroupScope(current.content.scene, groupPath.get());
+    const event = resolveContextMenuEvent(
+      current.content, selectedIds.get(), screenPoint, worldPoint, 'right-click', activeScope,
+    );
+    callbackRefs.current.onContextMenu?.(event);
+  }, [frame, groupPath, selectedIds]);
+
+  const handleSurfaceExternalDrop = useCallback((payload: CanvasSurfaceDropPayload) => {
+    const pose = camera.get();
+    const worldPoint = screenToWorld(pose, payload.screenPoint);
+    callbackRefs.current.onExternalDrop?.({
+      screenPoint: payload.screenPoint,
+      worldPoint,
+      uris: payload.uris,
+      ...(payload.text !== undefined ? { text: payload.text } : {}),
+    });
+  }, [camera]);
 
   const handleQualityChange = useCallback((next: Parameters<NonNullable<GraphiteCanvasProps['onQualityChange']>>[0]) => {
     runtime.setQuality(next);
@@ -705,6 +896,8 @@ function EngineCanvas({
       frame={frame}
       gesture={gesture}
       onLayout={onLayout}
+      onSurfaceContextMenu={onContextMenu ? handleSurfaceContextMenu : undefined}
+      onSurfaceExternalDrop={onExternalDrop ? handleSurfaceExternalDrop : undefined}
       onFault={onFault}
       imageDemand={resolvedImageDemand}
       resourceLedger={runtime.resourceLedger}

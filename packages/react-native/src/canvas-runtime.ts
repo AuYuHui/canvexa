@@ -1,7 +1,7 @@
 import {
   boundCamera, canvasInspectorRequest, centerCameraAt, fitCameraToBounds, getCanvasInspector,
   getSceneBounds, isJsonObject, panCamera, zoomCameraAt,
-  type CameraCenter, type CameraPose, type CanvasDocumentSnapshot, type CanvasEngine,
+  type CameraCenter, type CameraConstraints, type CameraPose, type CanvasDocumentSnapshot, type CanvasEngine,
   type CanvasInspectorModel, type Commit, type ConnectorAnchor, type ConnectorSide,
   type ElementRecord, type ExtensionCommandReceipt, type ExtensionCommandRequest,
   type JsonObject, type JsonValue, type Point, type Rect, type SceneElement,
@@ -137,6 +137,7 @@ export interface CanvasRuntimeOptions {
   readonly initialViewport?: Point;
   readonly initialTool?: CanvasRuntimeTool;
   readonly initialBackground?: CanvasBackgroundConfig | null;
+  readonly cameraConstraints?: Partial<CameraConstraints>;
   readonly viewportThrottleMs?: number;
   readonly resourceLedger?: CanvasResourceLedger;
   readonly now?: () => number;
@@ -196,6 +197,7 @@ export class CanvasRuntime {
   readonly #connectionsSubs = new Map<string, { readonly listeners: Set<Listener>; ids: readonly string[] }>();
 
   #camera: CameraPose;
+  #cameraConstraints: Partial<CameraConstraints> | undefined;
   #viewport: Point;
   #viewportVersion = 0;
   #viewportSnapshot: CanvasViewportSnapshot;
@@ -237,7 +239,8 @@ export class CanvasRuntime {
     });
 
     this.#viewport = options.initialViewport ?? DEFAULT_VIEWPORT;
-    this.#camera = boundCamera(options.initialCamera ?? DEFAULT_CAMERA, this.#viewport);
+    this.#cameraConstraints = options.cameraConstraints;
+    this.#camera = boundCamera(options.initialCamera ?? DEFAULT_CAMERA, this.#viewport, this.#cameraConstraints);
     this.#viewportSnapshot = Object.freeze({
       camera: this.#camera,
       viewport: this.#viewport,
@@ -286,6 +289,7 @@ export class CanvasRuntime {
 
   getViewport(): CanvasViewportSnapshot { return this.#viewportSnapshot; }
   getCamera(): CameraPose { return this.#camera; }
+  getCameraConstraints(): Partial<CameraConstraints> | undefined { return this.#cameraConstraints; }
   getSelection(): CanvasSelectionSnapshot { return this.#selectionSnapshot; }
   getHistory(): CanvasHistorySnapshot { return this.#historySnapshot; }
   getConnectionState(): CanvasConnectionSnapshot { return this.#connectionSnapshot; }
@@ -368,11 +372,24 @@ export class CanvasRuntime {
 
   // ---- Camera & Viewport actions (throttled summary, composition-safe) ----
 
+  setCameraConstraints(constraints?: Partial<CameraConstraints>): void {
+    const prev = this.#cameraConstraints;
+    if (prev?.minZoom === constraints?.minZoom && prev?.maxZoom === constraints?.maxZoom) return;
+    this.#cameraConstraints = constraints ? Object.freeze({ ...constraints }) : undefined;
+    const bounded = boundCamera(this.#camera, this.#viewport, this.#cameraConstraints);
+    if (bounded.x !== this.#camera.x || bounded.y !== this.#camera.y || bounded.zoom !== this.#camera.zoom) {
+      const zoomChanged = bounded.zoom !== this.#camera.zoom;
+      this.#camera = bounded;
+      if (zoomChanged) this.#advanceBackgroundLod(bounded.zoom);
+      this.#publishViewport(true);
+    }
+  }
+
   setViewport(size: Point): void {
     if (size[0] <= 0 || size[1] <= 0) return;
     if (size[0] === this.#viewport[0] && size[1] === this.#viewport[1]) return;
     this.#viewport = Object.freeze([size[0], size[1]] as const);
-    this.#camera = boundCamera(this.#camera, this.#viewport);
+    this.#camera = boundCamera(this.#camera, this.#viewport, this.#cameraConstraints);
     this.#publishViewport(true);
   }
 
@@ -381,7 +398,7 @@ export class CanvasRuntime {
       const nav = this.inPlaceHost.requestNavigation('camera-animation');
       if (nav.status === 'DEFERRED_COMPOSITION') return nav;
     }
-    const bounded = boundCamera(nextPose, this.#viewport);
+    const bounded = boundCamera(nextPose, this.#viewport, this.#cameraConstraints);
     if (bounded.x === this.#camera.x && bounded.y === this.#camera.y && bounded.zoom === this.#camera.zoom) return null;
     const zoomChanged = bounded.zoom !== this.#camera.zoom;
     this.#camera = bounded;
@@ -396,7 +413,7 @@ export class CanvasRuntime {
 
   zoomBy(factor: number, focus?: Point): InPlaceNavigationResult | null {
     const anchor: Point = focus ?? [this.#viewport[0] / 2, this.#viewport[1] / 2];
-    return this.setCamera(zoomCameraAt(this.#camera, anchor, factor), { immediate: true });
+    return this.setCamera(zoomCameraAt(this.#camera, anchor, factor, this.#cameraConstraints), { immediate: true });
   }
 
   zoomIn(factor = 1.25): InPlaceNavigationResult | null { return this.zoomBy(factor); }
@@ -405,13 +422,13 @@ export class CanvasRuntime {
   fitAll(padding = 36): InPlaceNavigationResult | null {
     const bounds = getSceneBounds(this.engine.scene);
     if (!bounds) return null;
-    return this.setCamera(fitCameraToBounds(bounds, this.#viewport, padding), { immediate: true });
+    return this.setCamera(fitCameraToBounds(bounds, this.#viewport, padding, this.#cameraConstraints), { immediate: true });
   }
 
   fitSelection(padding = 36): InPlaceNavigationResult | null {
     const bounds = selectionBounds(this.engine.scene, this.#selectionSnapshot.ids);
     if (!bounds) return null;
-    return this.setCamera(fitCameraToBounds(bounds, this.#viewport, padding), { immediate: true });
+    return this.setCamera(fitCameraToBounds(bounds, this.#viewport, padding, this.#cameraConstraints), { immediate: true });
   }
 
   navigateToCenter(center: CameraCenter): InPlaceNavigationResult | null {
