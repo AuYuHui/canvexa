@@ -70,6 +70,8 @@ export interface BoardWorkspaceActionsInput {
   readonly searchOpen: boolean;
   readonly pathEditElementId: string | null;
   readonly penPathActive: boolean;
+  readonly presentingIndex: number | null;
+  readonly onSetPresentingIndex: (index: number | null) => void;
   readonly onSetCopiedStyle: (style: CopiedElementStyle | null) => void;
   readonly onSaveInsertStyle: (style: CopiedElementStyle) => void;
   readonly onSetQuickConnectReq: (req: QuickConnectRequest | null) => void;
@@ -93,7 +95,7 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
   const {
     board, repository, engine, isDark, selection, viewport, history, dispatch, setTool, select,
     clearSelection, copiedStyle, insertStyles, quickConnectReq, contextMenuReq, searchOpen,
-    pathEditElementId, penPathActive,
+    pathEditElementId, penPathActive, presentingIndex, onSetPresentingIndex,
     onSetCopiedStyle, onSaveInsertStyle, onSetQuickConnectReq, onSetContextMenuReq,
     onSetSearchOpen, onSetTextDraft, onSetPreviewRecord, onSetTableEditRecord, onSetDescriptionRecord,
     onSetCropElementId, onSetPathEditElementId, onSetParametricHudLabel, onCancelPenPath,
@@ -455,6 +457,28 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
   ]);
 
   const handleKeyboardAction = useCallback((action: BoardShortcutAction) => {
+    if (presentingIndex !== null && board.scenes.length > 0) {
+      if (action.kind === 'escape') {
+        onSetPresentingIndex(null);
+        return;
+      }
+      if (action.kind === 'nudge' && action.dx < 0) {
+        const prev = Math.max(0, presentingIndex - 1);
+        onSetPresentingIndex(prev);
+        const scene = board.scenes[prev];
+        if (scene) viewport.setCamera(scene.camera);
+        return;
+      }
+      if ((action.kind === 'nudge' && action.dx > 0) || action.kind === 'quick-look') {
+        const next = Math.min(board.scenes.length - 1, presentingIndex + 1);
+        onSetPresentingIndex(next);
+        const scene = board.scenes[next];
+        if (scene) viewport.setCamera(scene.camera);
+        return;
+      }
+      return;
+    }
+
     const primary = selection.primaryId ? engine.document.elements[selection.primaryId] : undefined;
     switch (action.kind) {
       case 'undo': history.undo(); return;
@@ -498,9 +522,9 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
   }, [
     clearSelection, contextMenuReq, dispatch, engine, handleCopySelection, handleCutSelection,
     handlePasteClipboard, handlePasteStyle, history, onCancelPenPath, onSetContextMenuReq,
-    onSetCopiedStyle, onSetPathEditElementId, onSetPreviewRecord, onSetQuickConnectReq,
-    onSetSearchOpen, pathEditElementId, penPathActive, quickConnectReq, searchOpen,
-    selection, showToast, viewport,
+    onSetCopiedStyle, onSetPathEditElementId, onSetPresentingIndex, onSetPreviewRecord,
+    onSetQuickConnectReq, onSetSearchOpen, pathEditElementId, penPathActive, presentingIndex,
+    quickConnectReq, searchOpen, selection, showToast, viewport, board.scenes,
   ]);
 
   const handleParametricHandlePreview = useCallback((knobId: string, _world: Point, localPoint: Point) => {
@@ -515,12 +539,9 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
       parametricDragRef.current = { elementId: id, initialProps: rec.props, pushedPreview: false };
     }
     const drag = parametricDragRef.current;
-    if (drag.pushedPreview && engine.canUndo) {
-      engine.undo();
-    }
     engine.transaction('Adjust shape handle', (tx) => {
       tx.setProps(id, { ...drag.initialProps, ...solved.propsPatch } as JsonObject);
-    });
+    }, { coalesceKey: `parametric:${id}:${knobId}`, coalesceWindowMs: 1200 });
     drag.pushedPreview = true;
   }, [engine, onSetParametricHudLabel, selection.primaryId]);
 
@@ -533,14 +554,11 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     const rec = engine.document.elements[id];
     if (!rec || !isJsonObject(rec.props)) return;
     const solved = solveShapeParametricKnobPatch(rec, knobId, localPoint);
-    if (drag?.pushedPreview && engine.canUndo) {
-      engine.undo();
-    }
     if (!solved) return;
     const baseProps = drag?.initialProps ?? rec.props;
     engine.transaction('Adjust shape handle', (tx) => {
       tx.setProps(id, { ...baseProps, ...solved.propsPatch } as JsonObject);
-    });
+    }, { coalesceKey: `parametric:${id}:${knobId}`, coalesceWindowMs: 1200 });
   }, [engine, onSetParametricHudLabel, selection.primaryId]);
 
   const handleSelectPhotoMask = useCallback((record: ElementRecord, maskKind: PhotoMaskShapeKind) => {
@@ -654,6 +672,26 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     void onUpdateMeta({ scenes: copy });
   }, [board.scenes, onUpdateMeta]);
 
+  const handleDuplicateScene = useCallback((sceneId: string) => {
+    const idx = board.scenes.findIndex((s) => s.id === sceneId);
+    if (idx < 0) return;
+    const original = board.scenes[idx];
+    const copyScene: BoardScene = {
+      ...original,
+      id: `scene-${Date.now()}`,
+      name: `${original.name} Copy`,
+      camera: { ...original.camera },
+      createdAt: Date.now(),
+    };
+    const nextScenes = [
+      ...board.scenes.slice(0, idx + 1),
+      copyScene,
+      ...board.scenes.slice(idx + 1),
+    ];
+    void onUpdateMeta({ scenes: nextScenes });
+    showToast(`Duplicated "${original.name}"`);
+  }, [board.scenes, onUpdateMeta, showToast]);
+
   const handleDuplicateBoard = useCallback(() => {
     void repository.duplicateBoard(board.id)
       .then((copy) => { showToast(`Duplicated as "${copy.title}"`); onOpenBoard(copy); })
@@ -687,6 +725,7 @@ export function useBoardWorkspaceActions(input: BoardWorkspaceActionsInput) {
     handleAddScene,
     handleUpdateSceneView,
     handleReorderScene,
+    handleDuplicateScene,
     handleDuplicateBoard,
     handleParametricHandlePreview,
     handleParametricHandleCommit,

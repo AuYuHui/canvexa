@@ -6,11 +6,13 @@ export {
   isBoardBackgroundPreset,
   isBoardGridVariant,
   isBoardTemplateId,
+  normalizeBoardFolder,
   normalizeBoardMeta,
   normalizeBoardScene,
   normalizeBoardScenes,
   type BoardBackgroundPreset,
   type BoardFileAdapter,
+  type BoardFolder,
   type BoardGridVariant,
   type BoardMeta,
   type BoardScene,
@@ -40,6 +42,7 @@ export {
   type CreateBoardOptions,
   type SaveBoardAssetOptions,
   type SavedBoardAsset,
+  type SavedExportedFile,
 } from './repository';
 export {
   createBoardAutosave,
@@ -61,6 +64,9 @@ export {
 export {
   buildScenesPdfHtml,
   exportBoardPdf,
+  exportBoardVectorPdfBase64,
+  exportScenesVectorPdfBase64,
+  saveExportedPdfFile,
   shareExportedFile,
   type ExportBoardPdfResult,
   type PdfScenePage,

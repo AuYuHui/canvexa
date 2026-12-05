@@ -1,5 +1,6 @@
 import { canvasAudioWaveformDraw } from './audio-waveform.js';
 import { connectorBounds, connectorDecorations, connectorLabelAppearance, connectorPath, pathBounds } from './connector.js';
+import { resolveAutoPort } from './connector-avoid.js';
 import { isCustomConnectorRouteKey, prepareConnectorRoute, type ConnectorGroupRoute, type ConnectorRouteBoundary,
   type ConnectorRouteDefinition } from './connector-route.js';
 import { isConnector, MAX_DEPTH, type elementLocks } from './document.js';
@@ -74,7 +75,8 @@ export function connectorGroupRoute(elements: SceneSnapshot['elements'],
 }
 
 export function projectConnector(
-  config: NonNullable<SceneElement['connection']>, source?: ConnectorAnchor, target?: ConnectorAnchor, group?: ConnectorGroupRoute,
+  config: NonNullable<SceneElement['connection']>, source?: ConnectorAnchor, target?: ConnectorAnchor,
+  group?: ConnectorGroupRoute, obstacles?: readonly Rect[],
 ) {
   if (!source || !target) {
     return { bounds: null, worldBounds: null, draw: Object.freeze([]), connection: Object.freeze(config) };
@@ -83,7 +85,7 @@ export function projectConnector(
   const { color, width, cornerRadius } = style;
   const anchors = Object.freeze([Object.freeze(source), Object.freeze(target)] as const);
   const fallback = isCustomConnectorRouteKey(route) && !routePlan;
-  const path = connectorPath(route, source, target, cornerRadius, routePlan, group);
+  const path = connectorPath(route, source, target, cornerRadius, routePlan, group, obstacles);
   const raw = connectorDecorations(path, style, label);
   const decorations: ConnectorDecorations = Object.freeze({
     labelBounds: raw.labelBounds && rectangle(raw.labelBounds),
@@ -299,14 +301,44 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, l
   check(orderedIds.length === Object.keys(elements).length, 'INVALID_TREE', 'Element hierarchy contains a cycle');
 
   const usage = new Map<string, number>();
-  const resolveEndpoint = (endpoint: Endpoint) => {
+  const endpointCenter = (endpoint: Endpoint): Point | null => {
+    if ('point' in endpoint) return endpoint.point;
+    const element = resolved[endpoint.elementId];
+    if (!element || element.status === 'unknown') return null;
+    if (element.worldBounds && element.worldBounds[2] > 0 && element.worldBounds[3] > 0) {
+      return [
+        element.worldBounds[0] + element.worldBounds[2] * 0.5,
+        element.worldBounds[1] + element.worldBounds[3] * 0.5,
+      ];
+    }
+    return element.ports[0]?.position ?? null;
+  };
+  const resolveEndpoint = (endpoint: Endpoint, oppositePoint: Point | null, role: 'source' | 'target') => {
     if ('point' in endpoint) return { anchor: { position: endpoint.point } };
     const element = resolved[endpoint.elementId];
     check(element && !isConnector(elements[element.id]), 'INVALID_CONNECTION', 'Unknown or non-connectable endpoint element');
     if (element.status === 'unknown') return { unknown: true as const };
+    if (endpoint.portId === 'auto') {
+      const port = oppositePoint
+        ? resolveAutoPort(element.ports, element.worldBounds, oppositePoint, role)
+        : element.ports.find((p) => (role === 'source' ? p.direction !== 'input' : p.direction !== 'output'));
+      return port ? { anchor: port, port, key: element.id + ':' + port.id } : {};
+    }
     const port = element.ports.find(({ id }) => id === endpoint.portId);
     return port ? { anchor: port, port, key: element.id + ':' + port.id } : {};
   };
+
+  // Pre-collect drawable non-connector, non-group node rects for obstacle-avoiding elbow routing.
+  const obstacleRects: Rect[] = [];
+  if (connectors.length > 0) {
+    for (const id of orderedIds) {
+      const el = resolved[id];
+      if (!el || el.status !== 'ready' || el.hiddenByCollapse || el.effectiveOpacity === 0) continue;
+      if (el.worldBounds && el.worldBounds[2] > 0 && el.worldBounds[3] > 0 && el.draw.length > 0) {
+        obstacleRects.push(el.worldBounds);
+      }
+    }
+  }
 
   for (const record of connectors) {
     const { routeControls, ...config } = connectorProps(record.props);
@@ -320,8 +352,10 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, l
         })
         : undefined;
     const { source, target } = config;
-    const from = resolveEndpoint(source);
-    const to = resolveEndpoint(target);
+    const targetRef = endpointCenter(target);
+    const sourceRef = endpointCenter(source);
+    const from = resolveEndpoint(source, targetRef, 'source');
+    const to = resolveEndpoint(target, sourceRef, 'target');
     if ((!from.anchor && !from.unknown) || (!to.anchor && !to.unknown)) {
       check(canPrune?.(record), 'INVALID_CONNECTION', 'Missing port for ' + record.id);
       pruned.add(record.id);
@@ -338,9 +372,11 @@ export function projectScene({ elements, assets, definitions, connectorRoutes, l
     const elementGeneration = generations.get(record.id);
     check(elementGeneration, 'INVALID_GENERATION', 'Missing connector generation');
     const ready = from.anchor && to.anchor;
+    const useObstacles = ready && !routePlan && (config.route === 'step' || config.route === 'smoothstep')
+      ? obstacleRects : undefined;
     resolved[record.id] = Object.freeze({
       ...projectConnector(routePlan ? { ...config, routePlan } : config, from.anchor, to.anchor,
-        ready ? connectorGroupRoute(resolved, config) : undefined), id: record.id, parentId: null,
+        ready ? connectorGroupRoute(resolved, config) : undefined, useObstacles), id: record.id, parentId: null,
       ...(locks.locked.has(record.id) ? { locked: true } : {}),
       ...(hiddenByCollapse.has(record.id) ? { hiddenByCollapse: true, effectiveOpacity: 0 } : {}),
       elementGeneration, status: ready ? 'ready' : 'waiting-for-port',

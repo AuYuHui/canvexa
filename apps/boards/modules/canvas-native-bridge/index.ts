@@ -29,6 +29,8 @@ export interface NativeExternalDropEvent {
   readonly text?: string;
 }
 
+export type NativeHapticStyle = 'selection' | 'light' | 'medium';
+
 interface EventSubscriptionLike {
   remove(): void;
 }
@@ -39,6 +41,7 @@ interface CanvasNativeBridgeNativeModule {
     pageIndex: number,
     maxWidth: number,
   ): Promise<unknown>;
+  triggerHaptic?(style: string): void;
   addListener?(
     eventName: string,
     listener: (payload: unknown) => void,
@@ -211,4 +214,18 @@ export function subscribeExternalDrop(
   listener: (event: NativeExternalDropEvent) => void,
 ): () => void {
   return subscribeBridgeEvent('onExternalDrop', parseNativeExternalDropEvent, listener);
+}
+
+/** Triggers a lightweight native tactile haptic tick; safely no-ops when unsupported. */
+export function triggerNativeHaptic(style: NativeHapticStyle = 'selection'): void {
+  const normalized: NativeHapticStyle = style === 'light' || style === 'medium' ? style : 'selection';
+  const nativeMod = getNativeModule();
+  if (!nativeMod || typeof nativeMod.triggerHaptic !== 'function') {
+    return;
+  }
+  try {
+    nativeMod.triggerHaptic(normalized);
+  } catch {
+    // Ignore haptic failures on devices/runtimes without tactile engines.
+  }
 }

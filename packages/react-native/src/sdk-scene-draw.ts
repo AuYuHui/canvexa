@@ -24,7 +24,8 @@ import {
 import {
   computePortOutwardNormal, drawConnectorControlHandles, drawConnectorMarkers,
   drawFreeformCropControls, drawFreeformSelectionControls, drawHoverFeedback, drawLassoPath,
-  drawParametricHandles, drawPixelEraserCursor, drawSelectedPortBadge, drawStraightedgeRuler,
+  drawParametricHandles, drawPixelEraserCursor, drawSelectedPortBadge, drawSnapDistancePill,
+  drawStraightedgeRuler,
 } from './sdk-scene-draw-chrome.js';
 import { drawFreeformPathEditChrome } from './sdk-path-edit.js';
 
@@ -496,15 +497,21 @@ function drawTopInteraction(canvas: SkCanvas, frame: SdkRenderFrame, selectedInd
   if (snapGuideSegments?.length) {
     const tick = 4 / zoom;
     handlePaint.setStrokeWidth(1 / zoom);
-    for (const { start, end, kind } of snapGuideSegments) {
-      handlePaint.setColor(isFreeformStyle ? freeformGuideColor : (kind === 'spacing' ? spacingGuideColor : validReconnectColor));
+    for (const { start, end, kind, distance } of snapGuideSegments) {
+      const guideColor = isFreeformStyle
+        ? freeformGuideColor
+        : (kind === 'size' ? freeformGuideColor : kind === 'spacing' ? spacingGuideColor : validReconnectColor);
+      handlePaint.setColor(guideColor);
       const sx = start[0] - ox, sy = start[1] - oy;
       const ex = end[0] - ox, ey = end[1] - oy;
       canvas.drawLine(sx, sy, ex, ey, handlePaint);
-      if (kind === 'spacing') {
-        const [dx, dy] = start[0] === end[0] ? [tick, 0] : [0, tick];
+      if (kind === 'spacing' || kind === 'size') {
+        const [dx, dy] = Math.abs(start[0] - end[0]) < 1e-3 ? [tick, 0] : [0, tick];
         canvas.drawLine(sx - dx, sy - dy, sx + dx, sy + dy, handlePaint);
         canvas.drawLine(ex - dx, ey - dy, ex + dx, ey + dy, handlePaint);
+        if (distance !== undefined && distance > 0 && typeof drawSnapDistancePill === 'function') {
+          drawSnapDistancePill(canvas, handlePaint, (sx + ex) * 0.5, (sy + ey) * 0.5, distance, zoom, isFreeformStyle);
+        }
       }
     }
   }

@@ -34,8 +34,33 @@ public class CanvasNativeBridgeModule: Module {
       return CanvasPdfRenderer.renderPage(fileUri: fileUri, pageIndex: pageIndex, maxWidth: maxWidth)
     }
 
+    Function("triggerHaptic") { (style: String) in
+      CanvasHaptics.trigger(style: style)
+    }
+
     OnDestroy {
       self.controller.detach()
+    }
+  }
+}
+
+private enum CanvasHaptics {
+  static func trigger(style: String) {
+    DispatchQueue.main.async {
+      switch style {
+      case "selection":
+        let generator = UISelectionFeedbackGenerator()
+        generator.prepare()
+        generator.selectionChanged()
+      case "medium":
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred()
+      default:
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred()
+      }
     }
   }
 }

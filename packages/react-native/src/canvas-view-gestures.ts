@@ -1,12 +1,13 @@
 import {
   appendPenSample, beginCameraInertia, beginPenDraft, boundCamera, MAX_PEN_DRAFT_POINTS, solveSmartSnap,
-  type Point,
+  type Point, type SnapGuideSegment,
 } from '@canvexa/core';
 import * as RNGH from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
-  constrainAxisDelta, type CanvasViewGesturesInput,
+  applyResizeSizeSnap, computeSnapFeedbackMask, constrainAxisDelta, firstRisingSnapFeedback,
+  type CanvasViewGesturesInput,
 } from './canvas-gesture-helpers.js';
 import {
   cursorForDragMode, isCustomSkiaCursor, resolveCanvasHoverFeedback, resolveStoredHoverFeedback,
@@ -38,7 +39,7 @@ import { dragOffset, finishDrag, startDrag, updateDrag } from './sdk-drag.js';
 import { resolveCanvasGroupScope } from './sdk-group-editing.js';
 import { hitSdkScene } from './sdk-scene.js';
 import {
-  beginSelectionTransform, previewAffine, resolveSelectionTransform, selectionRect,
+  beginSelectionTransform, previewAffine, resolveSelectionTransform, selectionRect, type SnapGuides,
 } from './sdk-selection-transform.js';
 
 export type { CanvasViewGesturesInput };
@@ -71,7 +72,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     connecting, reconnect, pinch, lastTap, revision, stopCameraMotion, syncCameraToRuntime,
     notifyInteractionFromUi, requestCameraNavWhileEditing, applySelectionFromUi,
     toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, commitPixelEraseFromUi,
-    notifyRulerChangeFromUi, beginEditFromUi, commitEditFromUi,
+    notifyRulerChangeFromUi, notifySnapFeedbackFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
@@ -86,6 +87,19 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
   const twistState = useSharedValue<TwistState | null>(null);
   const longPressMenuAt = useSharedValue(0);
   const lastCursor = useSharedValue<CanvasCursorKind>('default');
+  const lastSnapMask = useSharedValue(0);
+
+  const emitSnapFeedback = (
+    guides: SnapGuides | undefined,
+    segments: readonly SnapGuideSegment[] | undefined,
+    angleSnapped?: boolean,
+  ) => {
+    'worklet';
+    const nextMask = computeSnapFeedbackMask(guides, segments, angleSnapped);
+    const rising = firstRisingSnapFeedback(lastSnapMask.get(), nextMask);
+    lastSnapMask.set(nextMask);
+    if (rising) scheduleOnRN(notifySnapFeedbackFromUi, rising);
+  };
 
   const emitCursor = (next: CanvasCursorKind) => {
     'worklet';
@@ -667,6 +681,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
           dy += snapped.correction[1];
           snapGuides.set(snapped.guides);
           snapGuideSegments.set(snapped.guideSegments);
+          emitSnapFeedback(snapped.guides, snapped.guideSegments, false);
         }
         dragQueue.set(updateDrag(dragQueue.get(), [dx, dy]));
         if (mode.origin) {
@@ -688,26 +703,33 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
         const solved = resolveSelectionTransform(
           mode.gesture, pointerWorld, mode.bounds, pose.zoom, snap, undefined, snapOptionsRef.get(),
         );
-        affine.set(previewAffine(solved.matrix, solved.pivot));
+        const sizeSnap = enableSnap
+          ? applyResizeSizeSnap(mode.gesture, mode.bounds, solved.matrix, solved.pivot, current, excluded, pose.zoom, snapOptionsRef.get())
+          : { matrix: solved.matrix, guides: [] as readonly SnapGuideSegment[] };
+        const mergedSegments = sizeSnap.guides.length > 0
+          ? (solved.guideSegments ? [...solved.guideSegments, ...sizeSnap.guides] : sizeSnap.guides)
+          : solved.guideSegments;
+        affine.set(previewAffine(sizeSnap.matrix, solved.pivot));
         snapGuides.set(solved.guides);
-        snapGuideSegments.set(solved.guideSegments);
+        snapGuideSegments.set(mergedSegments);
         if (mode.gesture.kind === 'rotate') {
-          scheduleOnRN(notifyTransformPreviewFromUi, {
-            kind: 'rotate',
-            degrees: rotationDegreesFromGesture(mode.gesture, world),
-          });
+          const deg = rotationDegreesFromGesture(mode.gesture, world);
+          scheduleOnRN(notifyTransformPreviewFromUi, { kind: 'rotate', degrees: deg });
+          emitSnapFeedback(solved.guides, mergedSegments, deg % 15 === 0);
         } else if (mode.gesture.kind === 'resize') {
           scheduleOnRN(notifyTransformPreviewFromUi, {
             kind: 'resize',
-            width: Math.max(1, Math.round(mode.bounds[2] * Math.abs(solved.matrix[0]))),
-            height: Math.max(1, Math.round(mode.bounds[3] * Math.abs(solved.matrix[3]))),
+            width: Math.max(1, Math.round(mode.bounds[2] * Math.abs(sizeSnap.matrix[0]))),
+            height: Math.max(1, Math.round(mode.bounds[3] * Math.abs(sizeSnap.matrix[3]))),
           });
+          emitSnapFeedback(solved.guides, mergedSegments, false);
         } else if (mode.gesture.kind === 'move') {
           scheduleOnRN(notifyTransformPreviewFromUi, {
             kind: 'drag',
-            x: Math.round(mode.bounds[0] + solved.matrix[4]),
-            y: Math.round(mode.bounds[1] + solved.matrix[5]),
+            x: Math.round(mode.bounds[0] + sizeSnap.matrix[4]),
+            y: Math.round(mode.bounds[1] + sizeSnap.matrix[5]),
           });
+          emitSnapFeedback(solved.guides, mergedSegments, false);
         }
         revision.set(revision.get() + 1);
       } else if (mode.kind === 'connect') {
@@ -733,6 +755,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       const mode = dragMode.get();
       if (!mode) return;
       dragMode.set(null);
+      lastSnapMask.set(0);
       hoverFeedback.set(undefined);
       emitCursor('default');
       scheduleOnRN(notifyInteractionFromUi, false);
@@ -915,6 +938,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
       const mode = dragMode.get();
       if (!mode) return;
       dragMode.set(null);
+      lastSnapMask.set(0);
       hoverFeedback.set(undefined);
       emitCursor('default');
       scheduleOnRN(notifyInteractionFromUi, false);
@@ -960,7 +984,7 @@ export function useCanvasViewGestures(input: CanvasViewGesturesInput) {
     pinch, twistState, lastTap, longPressMenuAt, revision, emitCursor, applyHoverAt,
     stopCameraMotion, syncCameraToRuntime, notifyInteractionFromUi, requestCameraNavWhileEditing,
     applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, commitPixelEraseFromUi,
-    notifyRulerChangeFromUi, beginEditFromUi,
+    notifyRulerChangeFromUi, emitSnapFeedback, lastSnapMask, beginEditFromUi,
     commitEditFromUi, commitTransformFromUi, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
     notifyTransformPreviewFromUi, notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,

@@ -8,8 +8,8 @@ export {
   type CanvasCursorKind as CanvasViewCursorKind, type CanvasElementHandleMode, type CanvasEraserMode,
   type CanvasExternalDropEvent, type CanvasGestureModifiers, type CanvasMarqueeMode,
   type CanvasParametricHandleDescriptor, type CanvasPenStrokeMeta, type CanvasPortsVisibility,
-  type CanvasRulerState, type CanvasSelectionStyle, type CanvasTransformPreview, type CanvasViewProps,
-  type CanvasViewEngineProps,
+  type CanvasRulerState, type CanvasSelectionStyle, type CanvasSnapFeedbackKind,
+  type CanvasTransformPreview, type CanvasViewProps, type CanvasViewEngineProps,
 } from './canvas-view.js';
 export {
   hitStraightedgeRuler, RULER_BODY_HIT_HALF_HEIGHT_DP, RULER_DETENT_TOLERANCE_DEG,
@@ -18,7 +18,8 @@ export {
   type CanvasRulerRenderState, type StraightedgeSnapResult,
 } from './canvas-straightedge.js';
 export {
-  constrainAxisDelta, EMPTY_GESTURE_MODIFIERS, hitSelectedPortForTap, isSelectionLocked,
+  applyResizeSizeSnap, computeSnapFeedbackMask, constrainAxisDelta, EMPTY_GESTURE_MODIFIERS,
+  firstRisingSnapFeedback, hitSelectedPortForTap, isSelectionLocked,
   resolveContextMenuEvent, resolveParentGroupBounds,
   type CanvasContextMenuTarget, type CanvasContextMenuTrigger,
 } from './canvas-gesture-helpers.js';

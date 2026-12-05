@@ -515,6 +515,12 @@ export interface DuplicateResult {
   readonly ids: Readonly<Record<string, string>>;
 }
 
+export interface TransactionOptions {
+  readonly coalesceKey?: string;
+  readonly coalesceWindowMs?: number;
+  readonly timestampMs?: number;
+}
+
 export interface Transaction {
   create(element: ElementInput): void;
   create(type: string, input?: CreateElementSugarInput): string;

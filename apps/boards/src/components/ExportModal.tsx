@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import {
   CanvasExporter, captureCanvasFragment, encodeCanvasPackage, getSceneBounds, importCanvasPackage,
   type CanvasEngine, type CanvasPackageStorage, type Rect,
@@ -10,11 +10,13 @@ import { getStringAsync, setStringAsync } from 'expo-clipboard';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import {
-  exportBoardPdf, shareExportedFile,
+  exportBoardPdf, exportBoardVectorPdfBase64, exportScenesVectorPdfBase64,
+  saveExportedPdfFile, shareExportedFile,
   type BoardMeta, type BoardRepository, type BoardScene, type PdfScenePage,
 } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import type { BoardsTheme } from './ui/theme';
+import { BOARD_VISUAL_TOKENS } from './ui/motion-tokens';
+import { CANVAS_PRESETS, type BoardsTheme } from './ui/theme';
 
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -133,6 +135,8 @@ export function ExportModal({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<ExportedArtifact | null>(null);
+  const [includeGrid, setIncludeGrid] = useState(board.gridVariant !== 'none');
+  const [pdfScope, setPdfScope] = useState<'full' | 'scenes'>(board.scenes.length > 0 ? 'scenes' : 'full');
 
   const exporter = useMemo(
     () => new CanvasExporter(createSkiaExportRenderer({
@@ -183,6 +187,26 @@ export function ExportModal({
     await setStringAsync(source);
     setLastExport({ uri: file.uri, label: fileName, mimeType: 'image/svg+xml', UTI: 'public.svg-image' });
     return `Saved SVG (${source.length.toLocaleString()} chars) to cache/${fileName} & copied to clipboard`;
+  });
+
+  const handleExportVectorPdf = () => runAction('Exporting Vector PDF', async () => {
+    const preset = CANVAS_PRESETS[board.backgroundPreset];
+    const pdfOptions = {
+      title: board.title,
+      backgroundColor: preset.canvasBg,
+      showGrid: includeGrid,
+      gridGap: BOARD_VISUAL_TOKENS.canvas.dotSpacingDp,
+      gridColor: preset.gridColor,
+    };
+    const useScenes = pdfScope === 'scenes' && board.scenes.length > 0;
+    const base64 = useScenes
+      ? exportScenesVectorPdfBase64(engine.scene, board.scenes, viewportSize, pdfOptions)
+      : exportBoardVectorPdfBase64(engine.scene, { ...pdfOptions, bounds: resolveExportRegion(engine) });
+    const fileName = `${sanitizeFileBase(board.title)}-vector.pdf`;
+    const saved = await saveExportedPdfFile(repository, board.id, base64, fileName);
+    setLastExport({ uri: saved.uri, label: fileName, mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+    const pageCount = useScenes ? board.scenes.length : 1;
+    return `Exported Vector PDF (${pageCount} ${pageCount === 1 ? 'page' : 'pages'}, ${Math.max(1, Math.round((base64.length * 3) / 4 / 1024))} KB) · ${fileName}`;
   });
 
   const handleExportPdf = () => runAction('Generating PDF', async () => {
@@ -281,15 +305,66 @@ export function ExportModal({
           </AnimatedPillButton>
         </View>
 
+        <View style={[styles.vectorPdfCard, { backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder }]}>
+          <View style={styles.vectorPdfHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Vector PDF 1.4</Text>
+              <Text style={[styles.cardSub, { color: theme.textMuted }]}>Crisp offline vector paths & text</Text>
+            </View>
+            <AnimatedPillButton
+              disabled={busy}
+              onPress={handleExportVectorPdf}
+              testID="export-vector-pdf"
+              style={[styles.vectorPdfBtn, { backgroundColor: theme.accent }]}
+            >
+              <Text style={[styles.vectorPdfBtnText, { color: theme.textOnAccent }]}>Export Vector PDF</Text>
+            </AnimatedPillButton>
+          </View>
+          <View style={styles.vectorPdfOpts}>
+            <View style={styles.scopeRow}>
+              <AnimatedPillButton
+                active={pdfScope === 'full'}
+                theme={theme}
+                onPress={() => setPdfScope('full')}
+                testID="export-pdf-mode-full"
+                style={[styles.scopeChip, { backgroundColor: pdfScope === 'full' ? theme.accentSoft : theme.cardBg }]}
+              >
+                <Text style={[styles.scopeText, { color: pdfScope === 'full' ? theme.accent : theme.textSecondary }]}>Full Board</Text>
+              </AnimatedPillButton>
+              <AnimatedPillButton
+                disabled={sceneCount === 0}
+                active={pdfScope === 'scenes' && sceneCount > 0}
+                theme={theme}
+                onPress={() => setPdfScope('scenes')}
+                testID="export-pdf-mode-scenes"
+                style={[styles.scopeChip, { backgroundColor: pdfScope === 'scenes' && sceneCount > 0 ? theme.accentSoft : theme.cardBg }]}
+              >
+                <Text style={[styles.scopeText, { color: pdfScope === 'scenes' && sceneCount > 0 ? theme.accent : theme.textSecondary }]}>
+                  Scenes ({sceneCount})
+                </Text>
+              </AnimatedPillButton>
+            </View>
+            <View style={styles.gridToggleRow}>
+              <Text style={[styles.scopeText, { color: theme.textSecondary }]}>Include Dot Grid</Text>
+              <Switch
+                value={includeGrid}
+                onValueChange={setIncludeGrid}
+                testID="export-pdf-grid-toggle"
+                trackColor={{ false: theme.cardBorder, true: theme.accent }}
+              />
+            </View>
+          </View>
+        </View>
+
         <AnimatedPillButton
           disabled={busy}
           onPress={handleExportPdf}
           testID="export-pdf-scenes"
           style={[styles.fullCardBtn, { backgroundColor: theme.surfaceMuted, borderColor: theme.cardBorder }]}
         >
-          <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Export PDF (Scenes)</Text>
+          <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Print / Raster PDF</Text>
           <Text style={[styles.cardSub, { color: theme.textMuted }]}>
-            {sceneCount > 0 ? `${sceneCount} scene pages formatted for print` : 'Full board single-page PDF'}
+            {sceneCount > 0 ? `${sceneCount} scene pages formatted for print` : 'Full board single-page print PDF'}
           </Text>
         </AnimatedPillButton>
       </View>
@@ -397,6 +472,50 @@ const styles = StyleSheet.create({
     padding: 12,
     alignItems: 'flex-start',
     gap: 3,
+  },
+  vectorPdfCard: {
+    width: '100%',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    gap: 10,
+  },
+  vectorPdfHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  vectorPdfBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  vectorPdfBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  vectorPdfOpts: {
+    gap: 8,
+  },
+  scopeRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  scopeChip: {
+    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 9,
+  },
+  scopeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  gridToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   cardTitle: {
     fontSize: 14,

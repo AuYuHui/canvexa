@@ -36,6 +36,8 @@ export interface TopChromeProps {
     readonly centerGuides?: boolean;
     readonly edgeGuides?: boolean;
     readonly spacingGuides?: boolean;
+    readonly relativeSizeGuides?: boolean;
+    readonly hapticFeedback?: boolean;
   }) => void;
   readonly onSelectAll: () => void;
   readonly onCopySelection: () => void;
@@ -347,6 +349,24 @@ export function TopChrome({
                 onValueChange={(spacingGuides) => onUpdateGuideSettings({ spacingGuides })}
                 trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
                 testID="settings-spacing-guides"
+              />
+            </View>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Relative Size Guides</Text>
+              <Switch
+                value={board.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides}
+                onValueChange={(relativeSizeGuides) => onUpdateGuideSettings({ relativeSizeGuides })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-relative-size-guides"
+              />
+            </View>
+            <View style={styles.guideRow}>
+              <Text style={[styles.guideLabel, { color: theme.textSecondary }]}>Haptic Feedback</Text>
+              <Switch
+                value={board.hapticFeedback ?? DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback}
+                onValueChange={(hapticFeedback) => onUpdateGuideSettings({ hapticFeedback })}
+                trackColor={{ false: theme.surfaceMuted, true: theme.accent }}
+                testID="settings-haptic-feedback"
               />
             </View>
           </View>

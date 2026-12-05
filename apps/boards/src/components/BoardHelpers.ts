@@ -146,7 +146,7 @@ export function buildDefaultConnectorStyle(isDark: boolean, kind: QuickLineKind 
   };
 }
 
-/** Picks the cleanest facing connector endpoints between two elements, falling back to points if portless. */
+/** Picks dynamic `'auto'` port endpoints between two elements, falling back to center points if portless. */
 export function resolveFacingEndpoints(
   engine: CanvasEngine,
   sourceId: string,
@@ -154,28 +154,16 @@ export function resolveFacingEndpoints(
 ): readonly [JsonObject, JsonObject] {
   const sb = getElementDrawBounds(engine.scene, sourceId);
   const tb = getElementDrawBounds(engine.scene, targetId);
-  let preferredSource = 'right';
-  let preferredTarget = 'left';
-  if (sb && tb) {
-    const dx = (tb[0] + tb[2] * 0.5) - (sb[0] + sb[2] * 0.5);
-    const dy = (tb[1] + tb[3] * 0.5) - (sb[1] + sb[3] * 0.5);
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      [preferredSource, preferredTarget] = dx >= 0 ? ['right', 'left'] : ['left', 'right'];
-    } else {
-      [preferredSource, preferredTarget] = dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
-    }
-  }
-  const makeEndpoint = (id: string, preferredPort: string, bounds: Rect | null): JsonObject => {
+  const makeEndpoint = (id: string, bounds: Rect | null): JsonObject => {
     const ports = engine.scene.elements[id]?.ports;
     if (ports && ports.length > 0) {
-      const match = ports.find((p) => p.id === preferredPort) ?? ports[0];
-      return { elementId: id, portId: match.id };
+      return { elementId: id, portId: 'auto' };
     }
     const cx = bounds ? bounds[0] + bounds[2] * 0.5 : 0;
     const cy = bounds ? bounds[1] + bounds[3] * 0.5 : 0;
     return { point: [Math.round(cx), Math.round(cy)] };
   };
-  return [makeEndpoint(sourceId, preferredSource, sb), makeEndpoint(targetId, preferredTarget, tb)];
+  return [makeEndpoint(sourceId, sb), makeEndpoint(targetId, tb)];
 }
 
 /** Maps a source port ID (`top`/`right`/`bottom`/`left`) to the opposite target port ID. */
@@ -322,8 +310,8 @@ export interface NudgeCoalesceState {
 const NUDGE_COALESCE_WINDOW_MS = 400;
 
 /**
- * Translates unlocked selected elements by (dx, dy), coalescing rapid consecutive
- * keyboard nudges (< 400ms on the same selection) into a single clean Undo step.
+ * Translates unlocked selected elements by (dx, dy), leveraging native `@canvexa/core`
+ * History transaction coalescing so rapid keyboard nudges merge into 1 clean Undo step.
  */
 export function nudgeSelectedElements(
   engine: CanvasEngine,
@@ -339,28 +327,22 @@ export function nudgeSelectedElements(
   if (targets.length === 0) return null;
 
   const idsKey = targets.map((t) => t.id).join(',');
-  let totalDx = dx;
-  let totalDy = dy;
-  const shouldCoalesce = Boolean(
-    coalesce
-    && coalesce.idsKey === idsKey
-    && now - coalesce.timestamp < NUDGE_COALESCE_WINDOW_MS
-    && engine.canUndo,
-  );
-  if (shouldCoalesce && coalesce) {
-    engine.undo();
-    totalDx = coalesce.dx + dx;
-    totalDy = coalesce.dy + dy;
-  }
-
   engine.transaction('Nudge selection', (tx) => {
-    for (const id of targets.map((t) => t.id)) {
-      const rec = engine.document.elements[id];
-      if (!rec || rec.locked) continue;
+    for (const rec of targets) {
       const m = rec.transform.matrix;
-      tx.setTransform(rec.id, { matrix: [m[0], m[1], m[2], m[3], m[4] + totalDx, m[5] + totalDy] });
+      tx.setTransform(rec.id, { matrix: [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy] });
     }
+  }, {
+    coalesceKey: `nudge:${idsKey}`,
+    coalesceWindowMs: NUDGE_COALESCE_WINDOW_MS,
+    timestampMs: now,
   });
+  const totalDx = coalesce?.idsKey === idsKey && now - coalesce.timestamp < NUDGE_COALESCE_WINDOW_MS
+    ? coalesce.dx + dx
+    : dx;
+  const totalDy = coalesce?.idsKey === idsKey && now - coalesce.timestamp < NUDGE_COALESCE_WINDOW_MS
+    ? coalesce.dy + dy
+    : dy;
   return { idsKey, timestamp: now, dx: totalDx, dy: totalDy };
 }
 

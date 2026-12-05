@@ -10,11 +10,14 @@ import {
   EMPTY_GESTURE_MODIFIERS, useCanvas, useCommand, useHistory, useSelection, useViewport,
   type CanvasConnectBlankSource, type CanvasContextMenuEvent, type CanvasCursorKind,
   type CanvasFlipAxis, type CanvasGestureModifiers, type CanvasReorderOperation,
-  type CanvasRulerState, type CanvasRuntimeTool, type CanvasTransformPreview,
-  type UseCanvasImagesOptions,
+  type CanvasRulerState, type CanvasRuntimeTool, type CanvasSnapFeedbackKind,
+  type CanvasTransformPreview, type UseCanvasImagesOptions,
 } from '@canvexa/react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { NativeModifiersEvent } from '../../modules/canvas-native-bridge';
+import {
+  triggerNativeHaptic,
+  type NativeModifiersEvent,
+} from '../../modules/canvas-native-bridge';
 import { resetCanvasPointerCursor, setCanvasPointerCursor } from '../../modules/canvas-pointer-cursor';
 import {
   BOARD_ELEMENT_TYPES, boardsPlugin, canBreakApartElement, getShapeParametricHandles,
@@ -304,7 +307,12 @@ function BoardWorkspace({
     centers: board.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
     edges: board.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
     spacing: board.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
-  }), [board.centerGuides, board.edgeGuides, board.snapToGrid, board.spacingGuides]);
+    sizes: board.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+  }), [board.centerGuides, board.edgeGuides, board.relativeSizeGuides, board.snapToGrid, board.spacingGuides]);
+  const handleSnapFeedback = useCallback((kind: CanvasSnapFeedbackKind) => {
+    if (board.hapticFeedback === false) return;
+    triggerNativeHaptic(kind === 'angle' || kind === 'size' ? 'light' : 'selection');
+  }, [board.hapticFeedback]);
   const imageOptions = useMemo<UseCanvasImagesOptions>(
     () => ({ loader: createBoardCanvasImageLoader() }),
     [],
@@ -349,6 +357,8 @@ function BoardWorkspace({
     searchOpen,
     pathEditElementId: activePathEditId,
     penPathActive,
+    presentingIndex,
+    onSetPresentingIndex: setPresentingIndex,
     onSetCopiedStyle: setCopiedStyle,
     onSaveInsertStyle: handleSaveInsertStyle,
     onSetQuickConnectReq: setQuickConnectReq,
@@ -432,14 +442,15 @@ function BoardWorkspace({
     && inlineSelection.start < inlineSelection.end,
   );
 
+  const isPresenting = presentingIndex !== null && board.scenes.length > 0;
   const topPadding = Math.max(12, insets.top + 8);
   const bottomPadding = Math.max(14, insets.bottom + 10);
-  const portsVisible = showConnectors || activeTool === 'connect';
+  const portsVisible = !isPresenting && (showConnectors || activeTool === 'connect');
   const anyModalOpen = Boolean(
     shapePickerOpen || insertMediaOpen || exportOpen || textDraft || previewRecord || tableEditRecord
     || descriptionRecord || quickConnectReq || contextMenuReq,
   );
-  const contextVisible = !isInteracting && !isActivelyInking && selection.hasSelection
+  const contextVisible = !isPresenting && !isInteracting && !isActivelyInking && selection.hasSelection
     && !anySelectedLocked && (!editingSnap.active || hasInlineTextRange) && !quickConnectReq && !contextMenuReq
     && !activePathEditId && !penPathActive;
   const shortcutsEnabled = !editingSnap.active && !textDraft && !descriptionRecord && !tableEditRecord
@@ -498,6 +509,7 @@ function BoardWorkspace({
         showPorts={portsVisible ? 'selected' : 'connect-only'}
         enableSnap={board.snapEnabled}
         snapOptions={snapOptions}
+        onSnapFeedback={handleSnapFeedback}
         cameraConstraints={BOARD_CAMERA_CONSTRAINTS}
         enableInertia
         animateCamera
@@ -533,15 +545,17 @@ function BoardWorkspace({
         }}
       />
 
-      <CanvasEdgeScrollbars
-        engine={engine}
-        viewportBounds={viewport.bounds}
-        viewportSize={viewport.viewport}
-        viewportVersion={viewport.version}
-        isDark={preset.isDark}
-        topInset={topPadding + 54}
-        bottomInset={bottomPadding + 54}
-      />
+      {!isPresenting ? (
+        <CanvasEdgeScrollbars
+          engine={engine}
+          viewportBounds={viewport.bounds}
+          viewportSize={viewport.viewport}
+          viewportVersion={viewport.version}
+          isDark={preset.isDark}
+          topInset={topPadding + 54}
+          bottomInset={bottomPadding + 54}
+        />
+      ) : null}
 
       <BoardKeyboardShortcuts
         enabled={shortcutsEnabled}
@@ -549,57 +563,59 @@ function BoardWorkspace({
         onModifiersChange={handleModifiersChange}
       />
 
-      <View pointerEvents="box-none" style={[styles.topChromeLayer, { top: topPadding }]}>
-        <TopChrome
-          board={board}
-          theme={theme}
-          compact={layout.isCompact}
-          canUndo={history.canUndo}
-          canRedo={history.canRedo}
-          marqueeActive={marqueeActive}
-          miniMapVisible={miniMapVisible}
-          searchActive={searchOpen}
-          saveIndicator={saveIndicator}
-          onBack={onBack}
-          onUndo={() => { history.undo(); }}
-          onRedo={() => { history.redo(); }}
-          onToggleMarquee={() => {
-            if (marqueeActive) setTool('select');
-            else { setTool('marquee'); showToast('Drag to box-select or tap items to multi-select'); }
-          }}
-          onToggleMiniMap={() => setMiniMapVisible((v) => !v)}
-          onToggleSearch={() => setSearchOpen((v) => !v)}
-          onOpenExport={() => setExportOpen(true)}
-          onRename={(title) => onUpdateMeta({ title })}
-          onChangeBackground={(backgroundPreset: BoardBackgroundPreset) => onUpdateMeta({ backgroundPreset })}
-          onChangeGrid={(gridVariant: BoardGridVariant) => onUpdateMeta({ gridVariant })}
-          onToggleSnap={(snapEnabled) => onUpdateMeta({ snapEnabled })}
-          onUpdateGuideSettings={(patch) => { void onUpdateMeta(patch); }}
-          onSelectAll={() => selection.selectAll()}
-          onCopySelection={actions.handleCopySelection}
-          onPasteClipboard={() => actions.handlePasteClipboard()}
-          onDuplicateBoard={actions.handleDuplicateBoard}
-        />
+      {!isPresenting ? (
+        <View pointerEvents="box-none" style={[styles.topChromeLayer, { top: topPadding }]}>
+          <TopChrome
+            board={board}
+            theme={theme}
+            compact={layout.isCompact}
+            canUndo={history.canUndo}
+            canRedo={history.canRedo}
+            marqueeActive={marqueeActive}
+            miniMapVisible={miniMapVisible}
+            searchActive={searchOpen}
+            saveIndicator={saveIndicator}
+            onBack={onBack}
+            onUndo={() => { history.undo(); }}
+            onRedo={() => { history.redo(); }}
+            onToggleMarquee={() => {
+              if (marqueeActive) setTool('select');
+              else { setTool('marquee'); showToast('Drag to box-select or tap items to multi-select'); }
+            }}
+            onToggleMiniMap={() => setMiniMapVisible((v) => !v)}
+            onToggleSearch={() => setSearchOpen((v) => !v)}
+            onOpenExport={() => setExportOpen(true)}
+            onRename={(title) => onUpdateMeta({ title })}
+            onChangeBackground={(backgroundPreset: BoardBackgroundPreset) => onUpdateMeta({ backgroundPreset })}
+            onChangeGrid={(gridVariant: BoardGridVariant) => onUpdateMeta({ gridVariant })}
+            onToggleSnap={(snapEnabled) => onUpdateMeta({ snapEnabled })}
+            onUpdateGuideSettings={(patch) => { void onUpdateMeta(patch); }}
+            onSelectAll={() => selection.selectAll()}
+            onCopySelection={actions.handleCopySelection}
+            onPasteClipboard={() => actions.handlePasteClipboard()}
+            onDuplicateBoard={actions.handleDuplicateBoard}
+          />
 
-        {layout.isRegular && !isDrawMode ? (
-          <View pointerEvents="box-none" style={styles.tabletCreationOverlay}>
-            <CreationPill
-              theme={theme}
-              activeTool={activeTool}
-              compact={false}
-              onAddSticky={() => actions.handleAddSticky()}
-              onOpenShapes={() => setShapePickerOpen(true)}
-              onAddTextBox={() => actions.handleAddTextBox()}
-              onAddTable={actions.handleAddTable}
-              onToggleDraw={handleToggleDraw}
-              onToggleConnect={handleToggleConnect}
-            />
-          </View>
-        ) : null}
-      </View>
+          {layout.isRegular && !isDrawMode ? (
+            <View pointerEvents="box-none" style={styles.tabletCreationOverlay}>
+              <CreationPill
+                theme={theme}
+                activeTool={activeTool}
+                compact={false}
+                onAddSticky={() => actions.handleAddSticky()}
+                onOpenShapes={() => setShapePickerOpen(true)}
+                onAddTextBox={() => actions.handleAddTextBox()}
+                onAddTable={actions.handleAddTable}
+                onToggleDraw={handleToggleDraw}
+                onToggleConnect={handleToggleConnect}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <BoardSearchBar
-        visible={searchOpen}
+        visible={!isPresenting && searchOpen}
         theme={theme}
         engine={engine}
         topOffset={topPadding + 52}
@@ -607,6 +623,7 @@ function BoardWorkspace({
           viewport.navigateToCenter([cx, cy]);
           select([elementId]);
         }}
+        onReplaced={(count) => showToast(`Replaced ${count} match${count === 1 ? '' : 'es'}`, true)}
         onClose={() => setSearchOpen(false)}
       />
 
@@ -686,7 +703,7 @@ function BoardWorkspace({
         onUndo={toast?.allowUndo && history.canUndo ? () => { history.undo(); setToast(null); } : undefined}
       />
 
-      {penPathActive ? (
+      {isPresenting ? null : penPathActive ? (
         <View pointerEvents="box-none" style={[styles.bottomCenter, { bottom: bottomPadding }]}>
           <PenPathToolbar
             theme={theme}
@@ -748,11 +765,11 @@ function BoardWorkspace({
       ) : null}
 
       <FadeSlideOverlay
-        visible={!isDrawMode || layout.isRegular}
+        visible={isPresenting || !isDrawMode || layout.isRegular}
         offsetY={10}
         style={[
-          styles.bottomLeft,
-          { bottom: layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
+          isPresenting ? styles.bottomCenter : styles.bottomLeft,
+          { bottom: !isPresenting && layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
         ]}
       >
         <ScenesNavigator
@@ -767,6 +784,7 @@ function BoardWorkspace({
           onRenameScene={(sceneId, name) => {
             onUpdateMeta({ scenes: board.scenes.map((s) => (s.id === sceneId ? { ...s, name } : s)) });
           }}
+          onDuplicateScene={actions.handleDuplicateScene}
           onReorderScene={actions.handleReorderScene}
           onDeleteScene={(sceneId) => {
             onUpdateMeta({ scenes: board.scenes.filter((s) => s.id !== sceneId) });
@@ -775,6 +793,8 @@ function BoardWorkspace({
           onStartPresentation={(index) => {
             const scene = board.scenes[index];
             if (!scene) return;
+            clearSelection();
+            setSearchOpen(false);
             setPresentingIndex(index);
             viewport.setCamera(scene.camera);
           }}
@@ -788,7 +808,7 @@ function BoardWorkspace({
         />
       </FadeSlideOverlay>
 
-      {miniMapVisible && !isDrawMode ? (
+      {!isPresenting && miniMapVisible && !isDrawMode ? (
         <FadeSlideOverlay
           visible={!isInteracting}
           offsetY={10}
@@ -804,32 +824,34 @@ function BoardWorkspace({
         </FadeSlideOverlay>
       ) : null}
 
-      <FadeSlideOverlay
-        visible={!isDrawMode || layout.isRegular}
-        offsetY={10}
-        style={[
-          styles.bottomRight,
-          { bottom: layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
-        ]}
-      >
-        <QuickCanvasToggles
-          theme={theme}
-          showConnectors={showConnectors}
-          gridEnabled={board.gridVariant !== 'none'}
-          onToggleConnectors={() => {
-            setShowConnectors((prev) => {
-              const next = !prev;
-              showToast(next ? 'Connector handles shown on selection' : 'Connector handles hidden');
-              return next;
-            });
-          }}
-          onToggleGrid={() => {
-            const nextGrid: BoardGridVariant = board.gridVariant === 'none' ? 'dots' : 'none';
-            void onUpdateMeta({ gridVariant: nextGrid });
-            showToast(nextGrid === 'none' ? 'Grid hidden' : 'Dot grid enabled');
-          }}
-        />
-      </FadeSlideOverlay>
+      {!isPresenting ? (
+        <FadeSlideOverlay
+          visible={!isDrawMode || layout.isRegular}
+          offsetY={10}
+          style={[
+            styles.bottomRight,
+            { bottom: layout.isCompact && !isDrawMode ? bottomPadding + 58 : bottomPadding },
+          ]}
+        >
+          <QuickCanvasToggles
+            theme={theme}
+            showConnectors={showConnectors}
+            gridEnabled={board.gridVariant !== 'none'}
+            onToggleConnectors={() => {
+              setShowConnectors((prev) => {
+                const next = !prev;
+                showToast(next ? 'Connector handles shown on selection' : 'Connector handles hidden');
+                return next;
+              });
+            }}
+            onToggleGrid={() => {
+              const nextGrid: BoardGridVariant = board.gridVariant === 'none' ? 'dots' : 'none';
+              void onUpdateMeta({ gridVariant: nextGrid });
+              showToast(nextGrid === 'none' ? 'Grid hidden' : 'Dot grid enabled');
+            }}
+          />
+        </FadeSlideOverlay>
+      ) : null}
 
       <BoardWorkspaceOverlays
         theme={theme}

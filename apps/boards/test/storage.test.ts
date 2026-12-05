@@ -2,13 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 const {
-  mockExpoFsState,
-  mockExpoDirs,
-  MockDirectory,
-  MockFile,
-  mockPrintToFileAsync,
-  mockIsAvailableAsync,
-  mockShareAsync,
+  mockExpoFsState, mockExpoDirs, MockDirectory, MockFile, mockPrintToFileAsync, mockIsAvailableAsync, mockShareAsync,
 } = vi.hoisted(() => {
   const fsState = new Map<string, string>();
   const dirs = new Set<string>(['file:///mock-documents']);
@@ -18,68 +12,28 @@ const {
   }));
   const sharingAvailable = vi.fn(async () => true);
   const shareFile = vi.fn(async () => undefined);
-
-  function joinUri(parts: (string | { uri: string })[]): string {
-    const segments: string[] = [];
-    for (const part of parts) {
-      const raw = typeof part === 'string' ? part : part.uri;
-      const cleaned = raw.replace(/\/+$/, '');
-      if (segments.length === 0) {
-        segments.push(cleaned);
-      } else {
-        segments.push(cleaned.replace(/^\/+/, ''));
-      }
-    }
-    return segments.join('/');
-  }
-
-  function baseName(uri: string): string {
-    const trimmed = uri.replace(/\/+$/, '');
-    const idx = trimmed.lastIndexOf('/');
-    return idx === -1 ? trimmed : trimmed.slice(idx + 1);
-  }
-
-  function parentUri(uri: string): string {
-    const trimmed = uri.replace(/\/+$/, '');
-    const idx = trimmed.lastIndexOf('/');
-    return idx === -1 ? '' : trimmed.slice(0, idx);
-  }
+  const joinUri = (parts: (string | { uri: string })[]) => parts
+    .map((p, i) => (typeof p === 'string' ? p : p.uri).replace(/\/+$/, '').replace(i === 0 ? /^$/ : /^\/+/, ''))
+    .join('/');
+  const baseName = (uri: string) => uri.replace(/\/+$/, '').split('/').at(-1) ?? uri;
+  const parentUri = (uri: string) => { const t = uri.replace(/\/+$/, ''); const i = t.lastIndexOf('/'); return i === -1 ? '' : t.slice(0, i); };
 
   class HoistedMockFile {
     uri: string;
-    constructor(...uris: (string | { uri: string })[]) {
-      this.uri = joinUri(uris);
-    }
-    get name(): string {
-      return baseName(this.uri);
-    }
-    get exists(): boolean {
-      return fsState.has(this.uri);
-    }
-    get size(): number {
-      const content = fsState.get(this.uri);
-      return content ? Buffer.byteLength(content, 'utf8') : 0;
-    }
-    create(): void {
-      if (!fsState.has(this.uri)) {
-        fsState.set(this.uri, '');
-      }
-    }
-    async write(content: string): Promise<void> {
-      fsState.set(this.uri, content);
-    }
-    async text(): Promise<string> {
+    constructor(...uris: (string | { uri: string })[]) { this.uri = joinUri(uris); }
+    get name() { return baseName(this.uri); }
+    get exists() { return fsState.has(this.uri); }
+    get size() { const c = fsState.get(this.uri); return c ? Buffer.byteLength(c, 'utf8') : 0; }
+    create() { if (!fsState.has(this.uri)) fsState.set(this.uri, ''); }
+    async write(content: string) { fsState.set(this.uri, content); }
+    async text() {
       const value = fsState.get(this.uri);
       if (value === undefined) throw new Error(`Missing mock file: ${this.uri}`);
       return value;
     }
-    async base64(): Promise<string> {
-      return this.text();
-    }
-    delete(): void {
-      fsState.delete(this.uri);
-    }
-    rename(newName: string): void {
+    async base64() { return this.text(); }
+    delete() { fsState.delete(this.uri); }
+    rename(newName: string) {
       const value = fsState.get(this.uri);
       if (value === undefined) throw new Error(`Missing mock file: ${this.uri}`);
       const nextUri = `${parentUri(this.uri)}/${newName}`;
@@ -87,7 +41,7 @@ const {
       fsState.delete(this.uri);
       this.uri = nextUri;
     }
-    async move(destination: HoistedMockFile): Promise<void> {
+    async move(destination: HoistedMockFile) {
       const value = fsState.get(this.uri);
       if (value === undefined) throw new Error(`Missing mock file: ${this.uri}`);
       fsState.set(destination.uri, value);
@@ -98,38 +52,22 @@ const {
 
   class HoistedMockDirectory {
     uri: string;
-    constructor(...uris: (string | { uri: string })[]) {
-      this.uri = joinUri(uris);
-    }
-    get name(): string {
-      return baseName(this.uri);
-    }
-    get exists(): boolean {
-      return dirs.has(this.uri);
-    }
-    create(): void {
+    constructor(...uris: (string | { uri: string })[]) { this.uri = joinUri(uris); }
+    get name() { return baseName(this.uri); }
+    get exists() { return dirs.has(this.uri); }
+    create() {
       const prefix = 'file:///mock-documents';
       dirs.add(prefix);
       if (this.uri.startsWith(`${prefix}/`)) {
-        const rest = this.uri.slice(prefix.length + 1).split('/');
         let cur = prefix;
-        for (const seg of rest) {
-          cur = `${cur}/${seg}`;
-          dirs.add(cur);
-        }
-      } else {
-        dirs.add(this.uri);
-      }
+        for (const seg of this.uri.slice(prefix.length + 1).split('/')) { cur = `${cur}/${seg}`; dirs.add(cur); }
+      } else { dirs.add(this.uri); }
     }
-    delete(): void {
+    delete() {
       const prefix = `${this.uri}/`;
       dirs.delete(this.uri);
-      for (const dir of [...dirs]) {
-        if (dir.startsWith(prefix)) dirs.delete(dir);
-      }
-      for (const file of [...fsState.keys()]) {
-        if (file.startsWith(prefix)) fsState.delete(file);
-      }
+      for (const dir of [...dirs]) if (dir.startsWith(prefix)) dirs.delete(dir);
+      for (const file of [...fsState.keys()]) if (file.startsWith(prefix)) fsState.delete(file);
     }
     list(): (HoistedMockDirectory | HoistedMockFile)[] {
       const prefix = `${this.uri}/`;
@@ -154,13 +92,9 @@ const {
   }
 
   return {
-    mockExpoFsState: fsState,
-    mockExpoDirs: dirs,
-    MockDirectory: HoistedMockDirectory,
-    MockFile: HoistedMockFile,
-    mockPrintToFileAsync: printToFile,
-    mockIsAvailableAsync: sharingAvailable,
-    mockShareAsync: shareFile,
+    mockExpoFsState: fsState, mockExpoDirs: dirs, MockDirectory: HoistedMockDirectory,
+    MockFile: HoistedMockFile, mockPrintToFileAsync: printToFile,
+    mockIsAvailableAsync: sharingAvailable, mockShareAsync: shareFile,
   };
 });
 
@@ -206,11 +140,14 @@ import {
   createTemplateDocument,
   downloadRemoteImageAsset,
   exportBoardPdf,
+  exportBoardVectorPdfBase64,
+  exportScenesVectorPdfBase64,
   fetchLinkMetadata,
   importLocalMediaAsset,
   normalizeBoardMeta,
   normalizeWebUrl,
   parseLinkMetadataHtml,
+  saveExportedPdfFile,
   shareExportedFile,
   type BoardMeta,
   type BoardScene,
@@ -611,23 +548,13 @@ describe('.tboard offline package import/export roundtrip', () => {
     await expect(repo.importTboardPackage(JSON.stringify({ format: 'wrong', version: 1 }))).rejects.toThrow(
       /Unsupported \.tboard/,
     );
-    await expect(
-      repo.importTboardPackage(
-        JSON.stringify({
-          format: TBOARD_PACKAGE_FORMAT,
-          version: TBOARD_PACKAGE_VERSION,
-          exportedAt: 1,
-          meta: {
-            title: 'Bad',
-            backgroundPreset: 'paper',
-            gridVariant: 'dots',
-            snapEnabled: true,
-            scenes: [],
-          },
-          canvasPackage: '{"format":"canvexa-package","version":99}',
-        }),
-      ),
-    ).rejects.toThrow();
+    await expect(repo.importTboardPackage(JSON.stringify({
+      format: TBOARD_PACKAGE_FORMAT,
+      version: TBOARD_PACKAGE_VERSION,
+      exportedAt: 1,
+      meta: { title: 'Bad', backgroundPreset: 'paper', gridVariant: 'dots', snapEnabled: true, scenes: [] },
+      canvasPackage: '{"format":"canvexa-package","version":99}',
+    }))).rejects.toThrow();
   });
 });
 
@@ -666,23 +593,13 @@ describe('M4 local media asset import and link metadata', () => {
     const adapter = createExpoBoardFileAdapter('canvexa-boards');
     const repo = new BoardRepository(adapter, { now: makeClock(), createId: () => 'board-media-1' });
     const board = await repo.createBoard({ title: 'Photo Board', templateId: 'blank' });
-    const engine = new CanvasEngine({
-      id: board.id,
-      plugins: [boardsPlugin],
-      document: await repo.loadBoardDocument(board.id),
-    });
-    engine.transaction('Put imported media asset', (tx) => {
-      tx.putAsset(imported.asset);
-    });
+    const engine = new CanvasEngine({ id: board.id, plugins: [boardsPlugin], document: await repo.loadBoardDocument(board.id) });
+    engine.transaction('Put imported media asset', (tx) => { tx.putAsset(imported.asset); });
     expect(engine.document.assets[imported.asset.id]).toEqual(imported.asset);
 
     const tboard = await repo.exportTboardPackage(board.id, engine);
     const reimported = await repo.importTboardPackage(tboard, 'Restored Photo Board');
-    const restoredEngine = new CanvasEngine({
-      id: reimported.id,
-      plugins: [boardsPlugin],
-      document: await repo.loadBoardDocument(reimported.id),
-    });
+    const restoredEngine = new CanvasEngine({ id: reimported.id, plugins: [boardsPlugin], document: await repo.loadBoardDocument(reimported.id) });
     expect(restoredEngine.document.assets[imported.asset.id]?.contentId).toBe(imported.asset.contentId);
 
     await expect(importLocalMediaAsset('../bad', sourceUri)).rejects.toThrow(/Invalid board ID/);
@@ -690,23 +607,13 @@ describe('M4 local media asset import and link metadata', () => {
   });
 
   it('normalizes URLs, parses OG/HTML metadata, and falls back gracefully offline or on timeout', async () => {
-    expect(normalizeWebUrl('www.example.com/docs?ref=1')).toEqual({
-      url: 'https://www.example.com/docs?ref=1',
-      domain: 'example.com',
-    });
+    expect(normalizeWebUrl('www.example.com/docs?ref=1')).toEqual({ url: 'https://www.example.com/docs?ref=1', domain: 'example.com' });
     expect(() => normalizeWebUrl('javascript:alert(1)')).toThrow(/Unsupported URL protocol/);
 
-    const richHtml = `
-      <!doctype html>
-      <html>
-        <head>
-          <title>Fallback &amp; Title</title>
-          <meta content="Canvexa &mdash; Infinite Canvas &#38; Boards" property="og:title" />
-          <meta property="og:description" content="Local-first   whiteboarding &quot;built&quot; for mobile." />
-          <meta property="og:image" content="/assets/preview.png" />
-        </head>
-      </html>
-    `;
+    const richHtml = '<!doctype html><html><head><title>Fallback &amp; Title</title>'
+      + '<meta content="Canvexa &mdash; Infinite Canvas &#38; Boards" property="og:title" />'
+      + '<meta property="og:description" content="Local-first   whiteboarding &quot;built&quot; for mobile." />'
+      + '<meta property="og:image" content="/assets/preview.png" /></head></html>';
     const parsed = parseLinkMetadataHtml(richHtml, 'https://canvexa.dev/boards', 'canvexa.dev');
     expect(parsed).toEqual({
       url: 'https://canvexa.dev/boards',
@@ -721,12 +628,7 @@ describe('M4 local media asset import and link metadata', () => {
       'https://notes.dev/p/1',
       'notes.dev',
     );
-    expect(titleOnly).toEqual({
-      url: 'https://notes.dev/p/1',
-      title: 'Plain Title',
-      description: 'Plain desc',
-      domain: 'notes.dev',
-    });
+    expect(titleOnly).toEqual({ url: 'https://notes.dev/p/1', title: 'Plain Title', description: 'Plain desc', domain: 'notes.dev' });
 
     const originalFetch = globalThis.fetch;
     try {
@@ -735,31 +637,17 @@ describe('M4 local media asset import and link metadata', () => {
       expect(fetched.title).toContain('Canvexa');
       expect(fetched.imageUrl).toBe('https://canvexa.dev/assets/preview.png');
 
-      // Offline / network failure gracefully falls back to domain + normalized URL
-      globalThis.fetch = vi.fn(async () => {
-        throw new Error('Network unreachable');
-      }) as typeof fetch;
-      const offline = await fetchLinkMetadata('www.offline.example/guide');
-      expect(offline).toEqual({
-        url: 'https://www.offline.example/guide',
-        title: 'offline.example',
-        domain: 'offline.example',
+      globalThis.fetch = vi.fn(async () => { throw new Error('Network unreachable'); }) as typeof fetch;
+      expect(await fetchLinkMetadata('www.offline.example/guide')).toEqual({
+        url: 'https://www.offline.example/guide', title: 'offline.example', domain: 'offline.example',
       });
 
-      // Timeout aborts cleanly and falls back without throwing
-      globalThis.fetch = vi.fn(
-        (_input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => {
-              reject(new Error('Aborted'));
-            });
-          }),
-      ) as typeof fetch;
-      const timedOut = await fetchLinkMetadata('https://slow.example/page', { timeoutMs: 100 });
-      expect(timedOut).toEqual({
-        url: 'https://slow.example/page',
-        title: 'slow.example',
-        domain: 'slow.example',
+      globalThis.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => { reject(new Error('Aborted')); });
+        })) as typeof fetch;
+      expect(await fetchLinkMetadata('https://slow.example/page', { timeoutMs: 100 })).toEqual({
+        url: 'https://slow.example/page', title: 'slow.example', domain: 'slow.example',
       });
     } finally {
       globalThis.fetch = originalFetch;
@@ -772,18 +660,8 @@ describe('M4 scenes PDF export and system sharing', () => {
     mockPrintToFileAsync.mockClear();
 
     const pages: readonly PdfScenePage[] = [
-      {
-        title: 'Overview & <Goals>',
-        pngBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
-        width: 1200,
-        height: 800,
-      },
-      {
-        title: 'Decision Gate',
-        pngBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAAC',
-        width: 960,
-        height: 640,
-      },
+      { title: 'Overview & <Goals>', pngBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', width: 1200, height: 800 },
+      { title: 'Decision Gate', pngBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAAC', width: 960, height: 640 },
     ];
 
     const html = buildScenesPdfHtml('Q3 <Roadmap> "Draft"', pages);
@@ -929,6 +807,8 @@ describe('Wave 1 templates multi-color, granular guide settings & remote image c
       centerGuides: created.centerGuides,
       edgeGuides: created.edgeGuides,
       spacingGuides: created.spacingGuides,
+      relativeSizeGuides: created.relativeSizeGuides,
+      hapticFeedback: created.hapticFeedback,
     }).toEqual(DEFAULT_BOARD_GUIDE_SETTINGS);
 
     const legacy = normalizeBoardMeta({
@@ -947,22 +827,30 @@ describe('Wave 1 templates multi-color, granular guide settings & remote image c
     expect(legacy.centerGuides).toBe(true);
     expect(legacy.edgeGuides).toBe(false);
     expect(legacy.spacingGuides).toBe(true);
+    expect(legacy.relativeSizeGuides).toBe(true);
+    expect(legacy.hapticFeedback).toBe(true);
 
     const patched = await repo.updateBoardMeta(created.id, {
       snapToGrid: true,
       centerGuides: false,
       edgeGuides: true,
       spacingGuides: false,
+      relativeSizeGuides: false,
+      hapticFeedback: false,
     });
     expect(patched.snapToGrid).toBe(true);
     expect(patched.centerGuides).toBe(false);
     expect(patched.edgeGuides).toBe(true);
     expect(patched.spacingGuides).toBe(false);
+    expect(patched.relativeSizeGuides).toBe(false);
+    expect(patched.hapticFeedback).toBe(false);
 
     const dup = await repo.duplicateBoard(created.id);
     expect(dup.snapToGrid).toBe(true);
     expect(dup.edgeGuides).toBe(true);
     expect(dup.centerGuides).toBe(false);
+    expect(dup.relativeSizeGuides).toBe(false);
+    expect(dup.hapticFeedback).toBe(false);
   });
 
   it('downloads and caches remote og:image via saveBoardAsset and returns null safely on errors', async () => {
@@ -991,5 +879,93 @@ describe('Wave 1 templates multi-color, granular guide settings & remote image c
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe('Wave 4 folders, soft-delete trash, and offline vector PDF export', () => {
+  it('supports folder CRUD, moving boards, and clearing folderId without deleting boards', async () => {
+    const repo = new BoardRepository(createMemoryBoardFileAdapter(), { now: makeClock(), createId: makeIds('fld') });
+    const design = await repo.createFolder('Design');
+    const ops = await repo.createFolder('Ops');
+    expect((await repo.listFolders()).map((f) => f.name)).toEqual(['Design', 'Ops']);
+
+    const renamed = await repo.renameFolder(ops.id, 'Architecture');
+    expect(renamed.name).toBe('Architecture');
+    expect((await repo.listFolders()).map((f) => f.name)).toEqual(['Architecture', 'Design']);
+
+    const board = await repo.createBoard({ title: 'System Map', templateId: 'flowchart', folderId: design.id });
+    expect(board.folderId).toBe(design.id);
+
+    const moved = await repo.moveBoardToFolder(board.id, renamed.id);
+    expect(moved.folderId).toBe(renamed.id);
+
+    await repo.deleteFolder(renamed.id);
+    expect((await repo.listFolders()).map((f) => f.id)).toEqual([design.id]);
+    const stillExists = await repo.getBoardMeta(board.id);
+    expect(stillExists?.id).toBe(board.id);
+    expect(stillExists?.folderId).toBeNull();
+  });
+
+  it('supports softDeleteBoard, listDeletedBoards, restoreBoard, and emptyTrash', async () => {
+    const adapter = createMemoryBoardFileAdapter();
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('trash') });
+    const b1 = await repo.createBoard({ title: 'Keep Me', templateId: 'blank' });
+    const b2 = await repo.createBoard({ title: 'Trash & Restore', templateId: 'brainstorm' });
+    const b3 = await repo.createBoard({ title: 'Purge Forever', templateId: 'kanban' });
+
+    const soft2 = await repo.softDeleteBoard(b2.id);
+    expect(typeof soft2.deletedAt).toBe('number');
+    await repo.softDeleteBoard(b3.id);
+
+    expect((await repo.listBoards()).map((b) => b.id)).toEqual([b1.id]);
+    expect((await repo.listDeletedBoards()).map((b) => b.id)).toEqual([b3.id, b2.id]);
+
+    const restored = await repo.restoreBoard(b2.id);
+    expect(restored.deletedAt).toBeNull();
+    expect((await repo.listBoards()).map((b) => b.id)).toEqual([b2.id, b1.id]);
+    expect((await repo.listDeletedBoards()).map((b) => b.id)).toEqual([b3.id]);
+
+    await repo.emptyTrash();
+    expect(await repo.listDeletedBoards()).toEqual([]);
+    expect(await repo.getBoardMeta(b3.id)).toBeNull();
+    expect(await adapter.exists(`boards/${b3.id}/document.json`)).toBe(false);
+    expect(await adapter.exists(`boards/${b2.id}/document.json`)).toBe(true);
+  });
+
+  it('exports valid %PDF-1.4 vector PDFs for full board & scenes and saves to local file', async () => {
+    mockExpoFsState.clear();
+    mockExpoDirs.clear();
+    mockExpoDirs.add('file:///mock-documents');
+
+    const adapter = createExpoBoardFileAdapter('pdf-vector-root');
+    const repo = new BoardRepository(adapter, { now: makeClock(), createId: makeIds('vpdf') });
+    const board = await repo.createBoard({ title: 'Vector Deck', templateId: 'flowchart' });
+    const engine = new CanvasEngine({
+      id: board.id,
+      plugins: [boardsPlugin],
+      document: await repo.loadBoardDocument(board.id),
+    });
+
+    const singleBase64 = exportBoardVectorPdfBase64(engine.scene, {
+      title: board.title,
+      showGrid: true,
+      gridGap: 25,
+    });
+    const singleDecoded = Buffer.from(singleBase64, 'base64').toString('latin1');
+    expect(singleDecoded.startsWith('%PDF-1.4')).toBe(true);
+    expect(singleDecoded.trimEnd().endsWith('%%EOF')).toBe(true);
+
+    const scenesBase64 = exportScenesVectorPdfBase64(engine.scene, board.scenes, [1024, 720], {
+      title: board.title,
+      showGrid: true,
+    });
+    const scenesDecoded = Buffer.from(scenesBase64, 'base64').toString('latin1');
+    expect(scenesDecoded.startsWith('%PDF-1.4')).toBe(true);
+    expect(scenesDecoded).toContain('/Count 2');
+
+    const saved = await saveExportedPdfFile(repo, board.id, scenesBase64, 'Vector Deck');
+    expect(saved.path).toBe(`boards/${board.id}/exports/Vector_Deck.pdf`);
+    expect(saved.uri).toContain(`boards/${board.id}/exports/Vector_Deck.pdf`);
+    expect(await adapter.exists(saved.path)).toBe(true);
   });
 });

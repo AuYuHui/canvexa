@@ -424,6 +424,16 @@ export function ArrangePopover({
               <Text style={[styles.chipText, { color: theme.textPrimary }]}>Vertical</Text>
             </AnimatedPillButton>
           </View>
+          <AnimatedPillButton
+            onPress={() => {
+              onArrange('distribute-evenly');
+              onClose();
+            }}
+            testID="arrange-distribute-evenly"
+            style={[styles.fullActionBtn, { backgroundColor: theme.surfaceMuted, marginTop: 8 }]}
+          >
+            <Text style={[styles.chipText, { color: theme.textPrimary }]}>Distribute Evenly</Text>
+          </AnimatedPillButton>
         </View>
       ) : null}
 

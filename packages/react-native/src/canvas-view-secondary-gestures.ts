@@ -1,6 +1,7 @@
 import {
   cameraPinch,
   type CameraConstraints, type CameraPose, type Matrix2D, type Point, type Rect, type ShapeContour,
+  type SnapGuideSegment,
 } from '@canvexa/core';
 import * as RNGH from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
@@ -27,7 +28,7 @@ import {
   togglePathEditVertexSmooth, type PathVertexAddress,
 } from './sdk-path-edit.js';
 import { hitSdkScene } from './sdk-scene.js';
-import { previewAffine, type SelectionAffine } from './sdk-selection-transform.js';
+import { previewAffine, type SelectionAffine, type SnapGuides } from './sdk-selection-transform.js';
 
 function readRngExport<K extends keyof typeof RNGH>(key: K): (typeof RNGH)[K] | undefined {
   try {
@@ -104,6 +105,8 @@ export interface CanvasSecondaryGesturesInput {
   readonly commitEraseFromUi: (ids: readonly string[]) => void;
   readonly commitPixelEraseFromUi: (worldPath: readonly Point[], radiusWorld: number) => void;
   readonly notifyRulerChangeFromUi: (next: CanvasRulerState) => void;
+  readonly emitSnapFeedback: (guides: SnapGuides | undefined, segments: readonly SnapGuideSegment[] | undefined, angleSnapped?: boolean) => void;
+  readonly lastSnapMask: SharedValue<number>;
   readonly beginEditFromUi: (elementId: string) => void;
   readonly commitEditFromUi: () => void;
   readonly commitTransformFromUi: (ids: readonly string[], matrix: Matrix2D, pivot: Point) => void;
@@ -125,7 +128,7 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
     pinch, twistState, lastTap, longPressMenuAt, revision, emitCursor, applyHoverAt,
     stopCameraMotion, syncCameraToRuntime, notifyInteractionFromUi, requestCameraNavWhileEditing,
     applySelectionFromUi, toggleSelectionFromUi, commitEraseFromUi, commitPixelEraseFromUi,
-    notifyRulerChangeFromUi, beginEditFromUi,
+    notifyRulerChangeFromUi, emitSnapFeedback, lastSnapMask, beginEditFromUi,
     commitEditFromUi, commitTransformFromUi, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,
     notifyTransformPreviewFromUi, notifyPathEditExitFromUi, notifyPathVertexChangeFromUi,
@@ -213,6 +216,7 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
         const nextRuler: CanvasRulerState = { visible: true, center: twist.center, angleDeg: nextAngle };
         rulerLiveState.set(nextRuler);
         scheduleOnRN(notifyRulerChangeFromUi, nextRuler);
+        emitSnapFeedback(undefined, undefined, Math.abs(nextAngle % 45) < 0.01);
         revision.set(revision.get() + 1);
         return;
       }
@@ -222,6 +226,7 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
       affine.set(previewAffine([cos, sin, -sin, cos, 0, 0], twist.pivot));
       emitCursor('rotate');
       scheduleOnRN(notifyTransformPreviewFromUi, { kind: 'rotate', degrees: snapped.degrees });
+      emitSnapFeedback(undefined, undefined, Math.abs(snapped.degrees % 15) < 0.01);
       revision.set(revision.get() + 1);
     },
     onDeactivate: ({ canceled }) => {
@@ -229,6 +234,7 @@ export function useCanvasSecondaryGestures(input: CanvasSecondaryGesturesInput) 
       const twist = twistState.get();
       if (!twist) return;
       twistState.set(null);
+      lastSnapMask.set(0);
       if (!twist.started) return;
       if (twist.kind === 'ruler') {
         const live = rulerLiveState.get();

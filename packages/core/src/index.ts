@@ -42,6 +42,7 @@ export { TransformSessions, type TransformPreview } from './transform-sessions.j
 export { normalizeTransformOperation, transformOperationMatrix } from './transform-commit.js';
 export { connectorBounds, connectorDecorations, connectorPath, connectorPathMidpoint, hitConnector, hitLine, hitPath, pathBounds,
   resolveConnectorMarkers, sameEndpoint } from './connector.js';
+export { resolveAutoPort, routeOrthogonalAvoidObstacles } from './connector-avoid.js';
 export { commitCanvasConnectorControl, connectorControlHandles, solveConnectorControl,
   type ConnectorControlCommand, type ConnectorControlGeometry, type ConnectorControlHandle, type ConnectorControlPreview } from './connector-control-edit.js';
 export type { BuiltinConnectorRoute, ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRouteDefinition,
@@ -70,7 +71,7 @@ export { CAMERA_RULER_MAX_TICKS, cameraOverviewCenter, cameraOverviewMap, camera
   cameraScrollCenter, cameraScrollRange, centerCameraAt, prepareCameraOverview,
   type CameraCenter, type CameraOverview, type CameraScrollRange } from './camera-projection.js';
 export { prepareCameraTimeline, sampleCameraTimeline, type CameraCue, type PreparedCameraTimeline } from './camera-timeline.js';
-export { SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement } from './selection-arrangement.js';
+export { SELECTION_ARRANGEMENT_LABELS, type SelectionArrangement, type SelectionArrangementOperation } from './selection-arrangement.js';
 export { sampleTransformTransition, type TransformTransition } from './transform-motion.js';
 export {
   advanceTransformSlot, createTransformTimelineSlot, interruptTransformSlot, prepareTransformTimeline,
@@ -89,8 +90,9 @@ export { CANVAS_APPEARANCE_LIMITS, sampleCanvasAppearance, type CanvasAppearance
   type CanvasAppearanceSample, type CanvasAppearanceTime, type CanvasAppearanceTimeline, type PreparedCanvasAppearance } from './appearance-timeline.js';
 export { getCanvasSemanticNode, getCanvasSemanticRelations, isCanvasDescendant, locateCanvasSemanticCursor, navigateCanvasSemanticCursor,
   projectCanvasSemantics, type CanvasSemanticCursor, type CanvasSemanticIdentity, type CanvasSemanticNavigation, type CanvasSemanticNode } from './semantics.js';
-export { createSnapEdges, createSmartSnap, snapAxis, solveSmartSnap, SNAP_TOLERANCE_DP,
+export { createSnapEdges, createSmartSnap, snapAxis, solveResizeSizeSnap, solveSmartSnap, SNAP_TOLERANCE_DP,
   type CanvasSnap, type SnapEdges, type SnapGuideSegment, type SnapMatch, type SnapOptions } from './snap.js';
+export { exportCanvasPagesPdf, exportCanvasPdf, type CanvasPdfExportOptions, type CanvasPdfPageInput } from './pdf.js';
 export {
   CAMERA_MAX_ZOOM, CAMERA_MIN_ZOOM, affinePreview, fitCameraToBounds, getElementDrawBounds, getSceneBounds,
   hitAffineClip, hitAffineRect, hitAffineShape, hitCompositeRegion, hitTest, isScenePointVisible, localPoint, panCamera, screenToWorld, singleShape, zoomCameraAt,

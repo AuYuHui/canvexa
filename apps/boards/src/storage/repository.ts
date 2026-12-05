@@ -6,7 +6,6 @@ import {
   importCanvasPackage,
   replayCanvasJournal,
   type AssetRecord,
-  type CanvasDocument,
   type CanvasPackageStorage,
 } from '@canvexa/core';
 
@@ -18,16 +17,43 @@ import {
   defaultSha256Digest,
   parseTboardEnvelope,
 } from './package-io';
-import { BOARD_TEMPLATES, createTemplateDocument } from './templates';
+import {
+  INDEX_PATH,
+  TRASH_RETENTION_MS,
+  boardAssetsDirPath,
+  boardDirPath,
+  boardDocumentPath,
+  boardExportsDirPath,
+  boardJournalDirPath,
+  boardScenesDirPath,
+  boardThumbnailPath,
+  cloneScenes,
+  defaultTemplateTitle,
+  generateBoardId,
+  generateFolderId,
+  normalizePngBase64,
+  parseDocumentInfo,
+  resolveAssetExtension,
+  rewriteDocumentId,
+  sanitizeFileKey,
+  sceneThumbnailPath,
+  sortBoards,
+  sortDeletedBoards,
+  sortFolders,
+  stripBase64DataPrefix,
+} from './repository-helpers';
+import { createTemplateDocument } from './templates';
 import {
   DEFAULT_BOARD_GUIDE_SETTINGS,
   assertValidBoardId,
   isBoardBackgroundPreset,
   isBoardGridVariant,
   isBoardTemplateId,
+  normalizeBoardFolder,
   normalizeBoardMeta,
   normalizeBoardScenes,
   type BoardFileAdapter,
+  type BoardFolder,
   type BoardMeta,
   type BoardScene,
   type BoardTemplateId,
@@ -36,6 +62,7 @@ import {
 export interface CreateBoardOptions {
   readonly title?: string;
   readonly templateId?: BoardTemplateId;
+  readonly folderId?: string | null;
 }
 
 export type BoardDocumentUpdates = Partial<Pick<BoardMeta, 'elementCount' | 'thumbnailUri'>>;
@@ -45,6 +72,7 @@ export type BoardMetaPatch = Partial<
     BoardMeta,
     | 'title'
     | 'starred'
+    | 'folderId'
     | 'backgroundPreset'
     | 'gridVariant'
     | 'snapEnabled'
@@ -52,6 +80,8 @@ export type BoardMetaPatch = Partial<
     | 'centerGuides'
     | 'edgeGuides'
     | 'spacingGuides'
+    | 'relativeSizeGuides'
+    | 'hapticFeedback'
     | 'scenes'
     | 'thumbnailUri'
   >
@@ -68,206 +98,20 @@ export interface SavedBoardAsset {
   readonly uri: string;
 }
 
+export interface SavedExportedFile {
+  readonly uri: string;
+  readonly path: string;
+}
+
 export interface BoardRepositoryOptions {
   readonly now?: () => number;
   readonly createId?: () => string;
   readonly digest?: (base64: string) => Promise<string>;
 }
 
-const INDEX_PATH = 'index.json';
-const BOARDS_DIR = 'boards';
-
-let fallbackIdCounter = 0;
-
-function generateBoardId(now: () => number): string {
-  fallbackIdCounter += 1;
-  const ts = Math.max(0, Math.floor(now())).toString(36);
-  const rand = Math.floor(Math.random() * 0x1000000).toString(36).padStart(4, '0');
-  return `board-${ts}-${fallbackIdCounter.toString(36)}-${rand}`;
-}
-
-function defaultTemplateTitle(templateId: BoardTemplateId): string {
-  if (templateId === 'blank') return 'Untitled Board';
-  const entry = BOARD_TEMPLATES.find((template) => template.id === templateId);
-  return entry?.name ?? 'Untitled Board';
-}
-
-function boardDirPath(id: string): string {
-  return `${BOARDS_DIR}/${assertValidBoardId(id)}`;
-}
-
-function boardDocumentPath(id: string): string {
-  return `${boardDirPath(id)}/document.json`;
-}
-
-function boardJournalDirPath(id: string): string {
-  return `${boardDirPath(id)}/journal`;
-}
-
-function boardThumbnailPath(id: string): string {
-  return `${boardDirPath(id)}/thumb.png`;
-}
-
-function boardAssetsDirPath(id: string): string {
-  return `${boardDirPath(id)}/assets`;
-}
-
-const ASSET_MIME_EXTENSIONS: Readonly<Record<string, string>> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/webp': '.webp',
-  'image/gif': '.gif',
-  'image/heic': '.heic',
-  'image/heif': '.heif',
-  'image/avif': '.avif',
-  'image/bmp': '.bmp',
-  'application/pdf': '.pdf',
-  'video/mp4': '.mp4',
-  'video/quicktime': '.mov',
-  'audio/mpeg': '.mp3',
-  'audio/mp4': '.m4a',
-  'audio/wav': '.wav',
-};
-
-function resolveAssetExtension(options?: SaveBoardAssetOptions): string {
-  const rawExt = options?.extension?.trim().toLowerCase();
-  if (rawExt) {
-    const dotted = rawExt.startsWith('.') ? rawExt : `.${rawExt}`;
-    if (/^\.[a-z0-9]{1,8}$/.test(dotted)) return dotted;
-  }
-  const mime = options?.mimeType?.split(';')[0]?.trim().toLowerCase() ?? '';
-  return ASSET_MIME_EXTENSIONS[mime] ?? '.bin';
-}
-
-function stripBase64DataPrefix(raw: string): string {
-  if (typeof raw !== 'string') {
-    throw new Error('Expected base64 string');
-  }
-  const trimmed = raw.trim();
-  const comma = trimmed.indexOf(',');
-  const body = trimmed.toLowerCase().startsWith('data:') && comma !== -1
-    ? trimmed.slice(comma + 1)
-    : trimmed;
-  const cleaned = body.replace(/\s+/g, '');
-  if (!cleaned) {
-    throw new Error('Expected non-empty base64 payload');
-  }
-  return cleaned;
-}
-
-function sanitizeSceneFileKey(sceneId: string): string {
-  const trimmed = sceneId.trim();
-  if (!trimmed) {
-    throw new Error('Scene ID must be non-empty');
-  }
-  const safe = trimmed.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 96);
-  if (!safe || safe === '.' || safe === '..') {
-    throw new Error(`Invalid scene ID: ${sceneId}`);
-  }
-  return safe;
-}
-
-function boardScenesDirPath(id: string): string {
-  return `${boardDirPath(id)}/scenes`;
-}
-
-function sceneThumbnailPath(boardId: string, sceneId: string): string {
-  return `${boardScenesDirPath(boardId)}/${sanitizeSceneFileKey(sceneId)}.png`;
-}
-
-function normalizePngBase64(pngBase64: string): string {
-  if (typeof pngBase64 !== 'string') {
-    throw new Error('Expected base64 PNG string');
-  }
-  const trimmed = pngBase64.trim();
-  const prefix = 'data:image/png;base64,';
-  const body = trimmed.toLowerCase().startsWith(prefix) ? trimmed.slice(prefix.length) : trimmed;
-  const cleaned = body.replace(/\s+/g, '');
-  if (!cleaned) {
-    throw new Error('Expected non-empty base64 PNG payload');
-  }
-  return cleaned;
-}
-
-function sortBoards(boards: readonly BoardMeta[]): readonly BoardMeta[] {
-  return Object.freeze(
-    [...boards].sort((a, b) => {
-      if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
-      if (b.createdAt !== a.createdAt) return b.createdAt - a.createdAt;
-      return a.id < b.id ? -1 : Number(a.id > b.id);
-    }),
-  );
-}
-
-function parseDocumentInfo(serialized: string): {
-  readonly id: string;
-  readonly documentRevision: number;
-  readonly elementCount: number;
-} | null {
-  try {
-    const parsed = JSON.parse(serialized) as Partial<CanvasDocument>;
-    if (
-      typeof parsed !== 'object'
-      || parsed === null
-      || parsed.schemaVersion !== 1
-      || typeof parsed.id !== 'string'
-      || typeof parsed.documentRevision !== 'number'
-      || typeof parsed.elements !== 'object'
-      || parsed.elements === null
-    ) {
-      return null;
-    }
-    return {
-      id: parsed.id,
-      documentRevision: parsed.documentRevision,
-      elementCount: Object.keys(parsed.elements).length,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function rewriteDocumentId(serialized: string, nextId: string): {
-  readonly serialized: string;
-  readonly elementCount: number;
-} {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(serialized) as unknown;
-  } catch {
-    throw new Error('Malformed board document JSON');
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('Expected board document JSON object');
-  }
-  const rewritten = JSON.stringify({ ...(parsed as Record<string, unknown>), id: assertValidBoardId(nextId) });
-  const verifier = new CanvasEngine({ id: nextId, plugins: [boardsPlugin], document: rewritten });
-  return {
-    serialized: verifier.save(),
-    elementCount: Object.keys(verifier.document.elements).length,
-  };
-}
-
-function cloneScenes(
-  scenes: readonly BoardScene[],
-  now: number,
-  options?: { readonly preserveThumbnail?: boolean },
-): readonly BoardScene[] {
-  const preserveThumbnail = options?.preserveThumbnail ?? false;
-  return Object.freeze(
-    scenes.map((scene, index) => {
-      const { thumbnailUri, ...rest } = scene;
-      const keepThumb = preserveThumbnail && thumbnailUri !== undefined;
-      return Object.freeze({
-        ...rest,
-        id: `scene-${now.toString(36)}-${index + 1}`,
-        camera: Object.freeze({ ...scene.camera }),
-        ...(scene.region ? { region: Object.freeze([...scene.region] as const) } : {}),
-        ...(keepThumb ? { thumbnailUri } : {}),
-      });
-    }),
-  );
+interface RepositoryIndexState {
+  readonly boards: Map<string, BoardMeta>;
+  readonly folders: Map<string, BoardFolder>;
 }
 
 export class BoardRepository {
@@ -294,29 +138,39 @@ export class BoardRepository {
     return next;
   }
 
-  async #readIndexMap(): Promise<Map<string, BoardMeta>> {
-    const map = new Map<string, BoardMeta>();
+  async #readIndexState(): Promise<RepositoryIndexState> {
+    const boards = new Map<string, BoardMeta>();
+    const folders = new Map<string, BoardFolder>();
     if (!(await this.#adapter.exists(INDEX_PATH))) {
-      return map;
+      return { boards, folders };
     }
     const raw = await this.#adapter.readText(INDEX_PATH);
-    if (!raw.trim()) return map;
+    if (!raw.trim()) return { boards, folders };
     const parsed = JSON.parse(raw) as unknown;
-    const items = Array.isArray(parsed)
+    const boardItems = Array.isArray(parsed)
       ? parsed
       : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).boards)
         ? ((parsed as Record<string, unknown>).boards as unknown[])
         : [];
-    for (const item of items) {
+    for (const item of boardItems) {
       const meta = normalizeBoardMeta(item);
-      map.set(meta.id, meta);
+      boards.set(meta.id, meta);
     }
-    return map;
+    if (typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as Record<string, unknown>).folders)) {
+      for (const item of (parsed as Record<string, unknown>).folders as unknown[]) {
+        const folder = normalizeBoardFolder(item);
+        folders.set(folder.id, folder);
+      }
+    }
+    return { boards, folders };
   }
 
-  async #writeIndexMap(map: Map<string, BoardMeta>): Promise<void> {
-    const sorted = sortBoards([...map.values()]);
-    const payload = JSON.stringify({ version: 1, boards: sorted });
+  async #writeIndexState(state: RepositoryIndexState): Promise<void> {
+    const payload = JSON.stringify({
+      version: 1,
+      boards: sortBoards([...state.boards.values()]),
+      folders: sortFolders([...state.folders.values()]),
+    });
     await this.#adapter.writeText(INDEX_PATH, payload);
   }
 
@@ -360,14 +214,145 @@ export class BoardRepository {
   }
 
   async listBoards(): Promise<readonly BoardMeta[]> {
-    const index = await this.#readIndexMap();
-    return sortBoards([...index.values()]);
+    const { boards } = await this.#readIndexState();
+    const active = [...boards.values()].filter((board) => board.deletedAt == null);
+    return sortBoards(active);
+  }
+
+  async listDeletedBoards(): Promise<readonly BoardMeta[]> {
+    const state = await this.#readIndexState();
+    const now = this.#now();
+    const expiredIds: string[] = [];
+    const trashed: BoardMeta[] = [];
+    for (const board of state.boards.values()) {
+      if (typeof board.deletedAt !== 'number') continue;
+      if (now - board.deletedAt > TRASH_RETENTION_MS) {
+        expiredIds.push(board.id);
+      } else {
+        trashed.push(board);
+      }
+    }
+    if (expiredIds.length > 0) {
+      await this.#enqueue(async () => {
+        const latest = await this.#readIndexState();
+        let changed = false;
+        for (const id of expiredIds) {
+          const item = latest.boards.get(id);
+          if (item && typeof item.deletedAt === 'number' && this.#now() - item.deletedAt > TRASH_RETENTION_MS) {
+            latest.boards.delete(id);
+            await this.#adapter.deletePath(boardDirPath(id));
+            changed = true;
+          }
+        }
+        if (changed) {
+          await this.#writeIndexState(latest);
+        }
+      });
+    }
+    return sortDeletedBoards(trashed);
   }
 
   async getBoardMeta(id: string): Promise<BoardMeta | null> {
     const validId = assertValidBoardId(id);
-    const index = await this.#readIndexMap();
-    return index.get(validId) ?? null;
+    const { boards } = await this.#readIndexState();
+    return boards.get(validId) ?? null;
+  }
+
+  async listFolders(): Promise<readonly BoardFolder[]> {
+    const { folders } = await this.#readIndexState();
+    return sortFolders([...folders.values()]);
+  }
+
+  async createFolder(name: string): Promise<BoardFolder> {
+    return this.#enqueue(async () => {
+      const trimmed = typeof name === 'string' ? name.trim() : '';
+      if (!trimmed) {
+        throw new Error('Folder name must be non-empty');
+      }
+      const state = await this.#readIndexState();
+      let folderId = assertValidBoardId(generateFolderId(this.#now));
+      while (state.folders.has(folderId)) {
+        folderId = assertValidBoardId(generateFolderId(this.#now));
+      }
+      const now = this.#now();
+      const folder: BoardFolder = Object.freeze({
+        id: folderId,
+        name: trimmed,
+        createdAt: now,
+        updatedAt: now,
+      });
+      state.folders.set(folderId, folder);
+      await this.#writeIndexState(state);
+      return folder;
+    });
+  }
+
+  async renameFolder(folderId: string, name: string): Promise<BoardFolder> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(folderId);
+      const trimmed = typeof name === 'string' ? name.trim() : '';
+      if (!trimmed) {
+        throw new Error('Folder name must be non-empty');
+      }
+      const state = await this.#readIndexState();
+      const existing = state.folders.get(validId);
+      if (!existing) {
+        throw new Error(`Folder not found: ${validId}`);
+      }
+      const updated: BoardFolder = Object.freeze({
+        ...existing,
+        name: trimmed,
+        updatedAt: this.#now(),
+      });
+      state.folders.set(validId, updated);
+      await this.#writeIndexState(state);
+      return updated;
+    });
+  }
+
+  async deleteFolder(folderId: string): Promise<void> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(folderId);
+      const state = await this.#readIndexState();
+      const removed = state.folders.delete(validId);
+      let clearedBoards = false;
+      for (const [boardId, board] of state.boards.entries()) {
+        if (board.folderId === validId) {
+          state.boards.set(boardId, Object.freeze({ ...board, folderId: null }));
+          clearedBoards = true;
+        }
+      }
+      if (removed || clearedBoards) {
+        await this.#writeIndexState(state);
+      }
+    });
+  }
+
+  async moveBoardToFolder(boardId: string, folderId: string | null): Promise<BoardMeta> {
+    return this.#enqueue(async () => {
+      const validBoardId = assertValidBoardId(boardId);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validBoardId);
+      if (!existing) {
+        throw new Error(`Board not found: ${validBoardId}`);
+      }
+      let nextFolderId: string | null = null;
+      if (folderId !== null) {
+        const validFolderId = assertValidBoardId(folderId);
+        if (!state.folders.has(validFolderId)) {
+          throw new Error(`Folder not found: ${validFolderId}`);
+        }
+        nextFolderId = validFolderId;
+      }
+      const nextMeta: BoardMeta = Object.freeze({
+        ...existing,
+        folderId: nextFolderId,
+        updatedAt: this.#now(),
+      });
+      state.boards.set(validBoardId, nextMeta);
+      await this.#writeIndexState(state);
+      return nextMeta;
+    });
   }
 
   async createBoard(options: CreateBoardOptions = {}): Promise<BoardMeta> {
@@ -376,10 +361,18 @@ export class BoardRepository {
       if (!isBoardTemplateId(templateId)) {
         throw new Error(`Unknown board template: ${String(templateId)}`);
       }
-      const index = await this.#readIndexMap();
+      const state = await this.#readIndexState();
       let boardId = assertValidBoardId(this.#createId());
-      while (index.has(boardId)) {
+      while (state.boards.has(boardId)) {
         boardId = assertValidBoardId(generateBoardId(this.#now));
+      }
+
+      let folderId: string | null = null;
+      if (typeof options.folderId === 'string' && options.folderId.trim().length > 0) {
+        const candidate = assertValidBoardId(options.folderId.trim());
+        if (state.folders.has(candidate)) {
+          folderId = candidate;
+        }
       }
 
       const title = typeof options.title === 'string' && options.title.trim().length > 0
@@ -397,6 +390,8 @@ export class BoardRepository {
         createdAt: now,
         updatedAt: now,
         starred: false,
+        folderId,
+        deletedAt: null,
         backgroundPreset: 'paper',
         gridVariant: 'dots',
         snapEnabled: true,
@@ -404,12 +399,14 @@ export class BoardRepository {
         centerGuides: DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
         edgeGuides: DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
         spacingGuides: DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+        relativeSizeGuides: DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+        hapticFeedback: DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback,
         scenes,
         elementCount,
       });
 
-      index.set(boardId, meta);
-      await this.#writeIndexMap(index);
+      state.boards.set(boardId, meta);
+      await this.#writeIndexState(state);
       return meta;
     });
   }
@@ -418,8 +415,8 @@ export class BoardRepository {
     const validId = assertValidBoardId(id);
     const docPath = boardDocumentPath(validId);
     const hasDoc = await this.#adapter.exists(docPath);
-    const index = await this.#readIndexMap();
-    if (!index.has(validId) && !hasDoc) {
+    const { boards } = await this.#readIndexState();
+    if (!boards.has(validId) && !hasDoc) {
       throw new Error(`Board not found: ${validId}`);
     }
 
@@ -464,8 +461,8 @@ export class BoardRepository {
   ): Promise<BoardMeta> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(id);
-      const index = await this.#readIndexMap();
-      const existing = index.get(validId);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
       if (!existing) {
         throw new Error(`Board not found: ${validId}`);
       }
@@ -485,8 +482,8 @@ export class BoardRepository {
         ...(updates.thumbnailUri !== undefined ? { thumbnailUri: updates.thumbnailUri } : {}),
       });
 
-      index.set(validId, nextMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(validId, nextMeta);
+      await this.#writeIndexState(state);
       return nextMeta;
     });
   }
@@ -494,8 +491,8 @@ export class BoardRepository {
   async updateBoardMeta(id: string, patch: BoardMetaPatch): Promise<BoardMeta> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(id);
-      const index = await this.#readIndexMap();
-      const existing = index.get(validId);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
       if (!existing) {
         throw new Error(`Board not found: ${validId}`);
       }
@@ -504,6 +501,18 @@ export class BoardRepository {
         ? (patch.title.trim().length > 0 ? patch.title.trim() : existing.title)
         : existing.title;
       const starred = patch.starred !== undefined ? Boolean(patch.starred) : existing.starred;
+      let folderId = existing.folderId ?? null;
+      if (patch.folderId !== undefined) {
+        if (patch.folderId === null) {
+          folderId = null;
+        } else {
+          const validFolderId = assertValidBoardId(patch.folderId);
+          if (!state.folders.has(validFolderId)) {
+            throw new Error(`Folder not found: ${validFolderId}`);
+          }
+          folderId = validFolderId;
+        }
+      }
       let backgroundPreset = existing.backgroundPreset;
       if (patch.backgroundPreset !== undefined) {
         if (!isBoardBackgroundPreset(patch.backgroundPreset)) {
@@ -533,6 +542,12 @@ export class BoardRepository {
       const spacingGuides = patch.spacingGuides !== undefined
         ? Boolean(patch.spacingGuides)
         : (existing.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides);
+      const relativeSizeGuides = patch.relativeSizeGuides !== undefined
+        ? Boolean(patch.relativeSizeGuides)
+        : (existing.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides);
+      const hapticFeedback = patch.hapticFeedback !== undefined
+        ? Boolean(patch.hapticFeedback)
+        : (existing.hapticFeedback ?? DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback);
       const scenes = patch.scenes !== undefined
         ? normalizeBoardScenes(patch.scenes)
         : existing.scenes;
@@ -546,6 +561,8 @@ export class BoardRepository {
         createdAt: existing.createdAt,
         updatedAt: this.#now(),
         starred,
+        folderId,
+        deletedAt: existing.deletedAt ?? null,
         backgroundPreset,
         gridVariant,
         snapEnabled,
@@ -553,13 +570,15 @@ export class BoardRepository {
         centerGuides,
         edgeGuides,
         spacingGuides,
+        relativeSizeGuides,
+        hapticFeedback,
         scenes,
         elementCount: existing.elementCount,
         ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),
       });
 
-      index.set(validId, nextMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(validId, nextMeta);
+      await this.#writeIndexState(state);
       return nextMeta;
     });
   }
@@ -627,11 +646,32 @@ export class BoardRepository {
     return Object.freeze({ asset, assetId: asset.id, uri });
   }
 
+  async saveExportedFile(
+    boardId: string,
+    fileName: string,
+    base64Data: string,
+  ): Promise<SavedExportedFile> {
+    const validId = assertValidBoardId(boardId);
+    const safeName = sanitizeFileKey(fileName, 'export file name');
+    const cleanBase64 = stripBase64DataPrefix(base64Data);
+    const exportsDir = boardExportsDirPath(validId);
+    const relPath = `${exportsDir}/${safeName}`;
+
+    await this.#adapter.ensureDir(exportsDir);
+    if (this.#adapter.writeBase64) {
+      await this.#adapter.writeBase64(relPath, cleanBase64);
+    } else {
+      await this.#adapter.writeText(relPath, cleanBase64);
+    }
+    const uri = this.#adapter.resolveUri ? this.#adapter.resolveUri(relPath) : relPath;
+    return Object.freeze({ uri, path: relPath });
+  }
+
   async saveBoardThumbnail(boardId: string, pngBase64: string): Promise<string> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(boardId);
-      const index = await this.#readIndexMap();
-      const existing = index.get(validId);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
       if (!existing) {
         throw new Error(`Board not found: ${validId}`);
       }
@@ -642,8 +682,8 @@ export class BoardRepository {
         updatedAt: now,
         thumbnailUri: uri,
       });
-      index.set(validId, nextMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(validId, nextMeta);
+      await this.#writeIndexState(state);
       return uri;
     });
   }
@@ -651,8 +691,8 @@ export class BoardRepository {
   async saveSceneThumbnail(boardId: string, sceneId: string, pngBase64: string): Promise<string> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(boardId);
-      const index = await this.#readIndexMap();
-      const existing = index.get(validId);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
       if (!existing) {
         throw new Error(`Board not found: ${validId}`);
       }
@@ -676,8 +716,8 @@ export class BoardRepository {
         updatedAt: now,
         scenes: updatedScenes,
       });
-      index.set(validId, nextMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(validId, nextMeta);
+      await this.#writeIndexState(state);
       return uri;
     });
   }
@@ -685,15 +725,15 @@ export class BoardRepository {
   async duplicateBoard(id: string): Promise<BoardMeta> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(id);
-      const index = await this.#readIndexMap();
-      const source = index.get(validId);
+      const state = await this.#readIndexState();
+      const source = state.boards.get(validId);
       if (!source) {
         throw new Error(`Board not found: ${validId}`);
       }
 
       const sourceSerialized = await this.loadBoardDocument(validId);
       let nextId = assertValidBoardId(this.#createId());
-      while (index.has(nextId)) {
+      while (state.boards.has(nextId)) {
         nextId = assertValidBoardId(generateBoardId(this.#now));
       }
 
@@ -736,6 +776,8 @@ export class BoardRepository {
         createdAt: now,
         updatedAt: now,
         starred: false,
+        folderId: source.folderId ?? null,
+        deletedAt: null,
         backgroundPreset: source.backgroundPreset,
         gridVariant: source.gridVariant,
         snapEnabled: source.snapEnabled,
@@ -743,24 +785,88 @@ export class BoardRepository {
         centerGuides: source.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
         edgeGuides: source.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
         spacingGuides: source.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+        relativeSizeGuides: source.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+        hapticFeedback: source.hapticFeedback ?? DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback,
         scenes: Object.freeze(copiedScenes),
         elementCount,
         ...(copiedBoardThumb !== undefined ? { thumbnailUri: copiedBoardThumb } : {}),
       });
 
-      index.set(nextId, copyMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(nextId, copyMeta);
+      await this.#writeIndexState(state);
       return copyMeta;
+    });
+  }
+
+  async softDeleteBoard(id: string): Promise<BoardMeta> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(id);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
+      if (!existing) {
+        throw new Error(`Board not found: ${validId}`);
+      }
+      const now = this.#now();
+      const trashed: BoardMeta = Object.freeze({
+        ...existing,
+        deletedAt: now,
+        updatedAt: now,
+      });
+      state.boards.set(validId, trashed);
+      await this.#writeIndexState(state);
+      return trashed;
+    });
+  }
+
+  async restoreBoard(id: string): Promise<BoardMeta> {
+    return this.#enqueue(async () => {
+      const validId = assertValidBoardId(id);
+      const state = await this.#readIndexState();
+      const existing = state.boards.get(validId);
+      if (!existing) {
+        throw new Error(`Board not found: ${validId}`);
+      }
+      const now = this.#now();
+      const validFolderId = existing.folderId && state.folders.has(existing.folderId)
+        ? existing.folderId
+        : null;
+      const restored: BoardMeta = Object.freeze({
+        ...existing,
+        folderId: validFolderId,
+        deletedAt: null,
+        updatedAt: now,
+      });
+      state.boards.set(validId, restored);
+      await this.#writeIndexState(state);
+      return restored;
+    });
+  }
+
+  async emptyTrash(): Promise<void> {
+    return this.#enqueue(async () => {
+      const state = await this.#readIndexState();
+      const deletedIds: string[] = [];
+      for (const board of state.boards.values()) {
+        if (typeof board.deletedAt === 'number') {
+          deletedIds.push(board.id);
+        }
+      }
+      if (deletedIds.length === 0) return;
+      for (const id of deletedIds) {
+        state.boards.delete(id);
+        await this.#adapter.deletePath(boardDirPath(id));
+      }
+      await this.#writeIndexState(state);
     });
   }
 
   async deleteBoard(id: string): Promise<void> {
     return this.#enqueue(async () => {
       const validId = assertValidBoardId(id);
-      const index = await this.#readIndexMap();
-      const existed = index.delete(validId);
+      const state = await this.#readIndexState();
+      const existed = state.boards.delete(validId);
       if (existed) {
-        await this.#writeIndexMap(index);
+        await this.#writeIndexState(state);
       }
       await this.#adapter.deletePath(boardDirPath(validId));
     });
@@ -779,9 +885,9 @@ export class BoardRepository {
   async importTboardPackage(serializedPackage: string, titleOverride?: string): Promise<BoardMeta> {
     return this.#enqueue(async () => {
       const envelope = parseTboardEnvelope(serializedPackage);
-      const index = await this.#readIndexMap();
+      const state = await this.#readIndexState();
       let boardId = assertValidBoardId(this.#createId());
-      while (index.has(boardId)) {
+      while (state.boards.has(boardId)) {
         boardId = assertValidBoardId(generateBoardId(this.#now));
       }
 
@@ -803,6 +909,8 @@ export class BoardRepository {
         createdAt: now,
         updatedAt: now,
         starred: false,
+        folderId: null,
+        deletedAt: null,
         backgroundPreset: envelope.meta.backgroundPreset,
         gridVariant: envelope.meta.gridVariant,
         snapEnabled: envelope.meta.snapEnabled,
@@ -810,12 +918,14 @@ export class BoardRepository {
         centerGuides: envelope.meta.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
         edgeGuides: envelope.meta.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
         spacingGuides: envelope.meta.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+        relativeSizeGuides: envelope.meta.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+        hapticFeedback: envelope.meta.hapticFeedback ?? DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback,
         scenes: cloneScenes(envelope.meta.scenes, now),
         elementCount,
       });
 
-      index.set(boardId, importedMeta);
-      await this.#writeIndexMap(index);
+      state.boards.set(boardId, importedMeta);
+      await this.#writeIndexState(state);
       return importedMeta;
     });
   }

@@ -13,12 +13,21 @@ export interface BoardScene {
   readonly thumbnailUri?: string;
 }
 
+export interface BoardFolder {
+  readonly id: string;
+  readonly name: string;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+}
+
 export interface BoardMeta {
   readonly id: string;
   readonly title: string;
   readonly createdAt: number;
   readonly updatedAt: number;
   readonly starred: boolean;
+  readonly folderId?: string | null;
+  readonly deletedAt?: number | null;
   readonly backgroundPreset: BoardBackgroundPreset;
   readonly gridVariant: BoardGridVariant;
   readonly snapEnabled: boolean;
@@ -26,6 +35,8 @@ export interface BoardMeta {
   readonly centerGuides?: boolean;
   readonly edgeGuides?: boolean;
   readonly spacingGuides?: boolean;
+  readonly relativeSizeGuides?: boolean;
+  readonly hapticFeedback?: boolean;
   readonly scenes: readonly BoardScene[];
   readonly elementCount: number;
   readonly thumbnailUri?: string;
@@ -36,6 +47,8 @@ export const DEFAULT_BOARD_GUIDE_SETTINGS = Object.freeze({
   centerGuides: true,
   edgeGuides: false,
   spacingGuides: true,
+  relativeSizeGuides: true,
+  hapticFeedback: true,
 });
 
 export type BoardTemplateId = 'blank' | 'brainstorm' | 'flowchart' | 'kanban';
@@ -175,6 +188,24 @@ export function normalizeBoardScenes(value: unknown): readonly BoardScene[] {
   return Object.freeze(value.map((scene) => normalizeBoardScene(scene)));
 }
 
+export function normalizeBoardFolder(value: unknown): BoardFolder {
+  if (!isPlainRecord(value)) {
+    throw new Error('Expected board folder object');
+  }
+  const id = assertValidBoardId(String(value.id ?? ''));
+  const rawName = typeof value.name === 'string' ? value.name.trim() : '';
+  if (!rawName) {
+    throw new Error('Invalid folder name');
+  }
+  const createdAt = typeof value.createdAt === 'number' && Number.isFinite(value.createdAt)
+    ? value.createdAt
+    : 0;
+  const updatedAt = typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt)
+    ? value.updatedAt
+    : createdAt;
+  return Object.freeze({ id, name: rawName, createdAt, updatedAt });
+}
+
 export function normalizeBoardMeta(value: unknown): BoardMeta {
   if (!isPlainRecord(value)) {
     throw new Error('Expected board metadata object');
@@ -190,6 +221,12 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
     ? value.updatedAt
     : createdAt;
   const starred = Boolean(value.starred);
+  const folderId = typeof value.folderId === 'string' && value.folderId.trim().length > 0
+    ? value.folderId.trim()
+    : null;
+  const deletedAt = typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt) && value.deletedAt > 0
+    ? value.deletedAt
+    : null;
   const backgroundPreset: BoardBackgroundPreset = isBoardBackgroundPreset(value.backgroundPreset)
     ? value.backgroundPreset
     : 'paper';
@@ -209,6 +246,12 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
   const spacingGuides = typeof value.spacingGuides === 'boolean'
     ? value.spacingGuides
     : DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides;
+  const relativeSizeGuides = typeof value.relativeSizeGuides === 'boolean'
+    ? value.relativeSizeGuides
+    : DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides;
+  const hapticFeedback = typeof value.hapticFeedback === 'boolean'
+    ? value.hapticFeedback
+    : DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback;
   const scenes = Array.isArray(value.scenes) ? normalizeBoardScenes(value.scenes) : Object.freeze([]);
   const elementCount = typeof value.elementCount === 'number' && Number.isFinite(value.elementCount) && value.elementCount >= 0
     ? Math.floor(value.elementCount)
@@ -223,6 +266,8 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
     createdAt,
     updatedAt,
     starred,
+    folderId,
+    deletedAt,
     backgroundPreset,
     gridVariant,
     snapEnabled,
@@ -230,6 +275,8 @@ export function normalizeBoardMeta(value: unknown): BoardMeta {
     centerGuides,
     edgeGuides,
     spacingGuides,
+    relativeSizeGuides,
+    hapticFeedback,
     scenes,
     elementCount,
     ...(thumbnailUri !== undefined ? { thumbnailUri } : {}),

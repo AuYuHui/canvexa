@@ -141,4 +141,26 @@ describe('canvas-native-bridge payload parsers and safe JS fallbacks', () => {
     offDrop();
     expect(removeSpy).toHaveBeenCalledTimes(3);
   });
+
+  it('triggers native tactile haptics when available and no-ops safely when unavailable', async () => {
+    requireOptionalNativeModuleMock.mockReturnValue(null);
+    const absent = await loadFreshBridge();
+    expect(() => absent.triggerNativeHaptic('selection')).not.toThrow();
+
+    const hapticSpy = vi.fn();
+    requireOptionalNativeModuleMock.mockReturnValue({ triggerHaptic: hapticSpy });
+    const present = await loadFreshBridge();
+    present.triggerNativeHaptic('selection');
+    present.triggerNativeHaptic('light');
+    present.triggerNativeHaptic('medium');
+    expect(hapticSpy.mock.calls).toEqual([['selection'], ['light'], ['medium']]);
+
+    requireOptionalNativeModuleMock.mockReturnValue({
+      triggerHaptic: () => {
+        throw new Error('haptics unsupported');
+      },
+    });
+    const throwing = await loadFreshBridge();
+    expect(() => throwing.triggerNativeHaptic('light')).not.toThrow();
+  });
 });

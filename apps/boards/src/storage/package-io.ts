@@ -25,6 +25,8 @@ export interface TboardPackageMeta {
   readonly centerGuides?: boolean;
   readonly edgeGuides?: boolean;
   readonly spacingGuides?: boolean;
+  readonly relativeSizeGuides?: boolean;
+  readonly hapticFeedback?: boolean;
   readonly scenes: readonly BoardScene[];
 }
 
@@ -184,6 +186,8 @@ export function buildTboardEnvelope(
       centerGuides: meta.centerGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.centerGuides,
       edgeGuides: meta.edgeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.edgeGuides,
       spacingGuides: meta.spacingGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+      relativeSizeGuides: meta.relativeSizeGuides ?? DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+      hapticFeedback: meta.hapticFeedback ?? DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback,
       scenes: portableScenes,
     },
     canvasPackage,
@@ -253,6 +257,12 @@ export function parseTboardEnvelope(serializedPackage: string): TboardPackageEnv
       spacingGuides: typeof rawMeta.spacingGuides === 'boolean'
         ? rawMeta.spacingGuides
         : DEFAULT_BOARD_GUIDE_SETTINGS.spacingGuides,
+      relativeSizeGuides: typeof rawMeta.relativeSizeGuides === 'boolean'
+        ? rawMeta.relativeSizeGuides
+        : DEFAULT_BOARD_GUIDE_SETTINGS.relativeSizeGuides,
+      hapticFeedback: typeof rawMeta.hapticFeedback === 'boolean'
+        ? rawMeta.hapticFeedback
+        : DEFAULT_BOARD_GUIDE_SETTINGS.hapticFeedback,
       scenes,
     }),
     canvasPackage: obj.canvasPackage,

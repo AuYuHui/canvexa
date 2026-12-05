@@ -1,7 +1,8 @@
-import type {
-  CameraConstraints, CameraPose, ConnectorControlCommand, ConnectorControlPreview,
-  ImageCropCommand, ImageCropPreview, Matrix2D, PenDraft, Point, Rect, ShapeContour,
-  SnapGuideSegment, SnapOptions,
+import {
+  SNAP_TOLERANCE_DP, solveResizeSizeSnap,
+  type CameraConstraints, type CameraPose, type ConnectorControlCommand, type ConnectorControlPreview,
+  type ImageCropCommand, type ImageCropPreview, type Matrix2D, type PenDraft, type Point, type Rect,
+  type ShapeContour, type SnapGuideSegment, type SnapOptions,
 } from '@canvexa/core';
 import type { SharedValue } from 'react-native-reanimated';
 import type { CanvasCursorKind, CanvasHoverFeedback } from './canvas-hover-cursor.js';
@@ -22,7 +23,91 @@ import type { ConnectPreview, ReconnectPreview } from './sdk-reconnect.js';
 import {
   hitSdkScene, type CanvasElementHandleMode, type CanvasSelectionStyle, type SdkRenderFrame, type SdkScene,
 } from './sdk-scene.js';
-import type { SelectionAffine, SnapGuides } from './sdk-selection-transform.js';
+import type { SelectionAffine, SelectionGesture, SnapGuides } from './sdk-selection-transform.js';
+
+export type CanvasSnapFeedbackKind = 'alignment' | 'spacing' | 'size' | 'angle' | 'grid';
+
+/** Compute active snap feedback bitmask (1=alignment, 2=spacing, 4=size, 8=angle, 16=grid). */
+export function computeSnapFeedbackMask(
+  guides: SnapGuides | undefined,
+  segments: readonly SnapGuideSegment[] | undefined,
+  angleSnapped?: boolean,
+): number {
+  'worklet';
+  let mask = angleSnapped ? 8 : 0;
+  if (segments) {
+    for (let i = 0; i < segments.length; i += 1) {
+      const kind = segments[i].kind;
+      if (kind === 'alignment') mask |= 1;
+      else if (kind === 'spacing') mask |= 2;
+      else if (kind === 'size') mask |= 4;
+    }
+  }
+  if (guides && (guides[0] !== null || guides[1] !== null)) mask |= 16;
+  return mask;
+}
+
+/** Return the highest-priority newly engaged snap feedback kind on rising edge only (`nextMask & ~prevMask`). */
+export function firstRisingSnapFeedback(prevMask: number, nextMask: number): CanvasSnapFeedbackKind | null {
+  'worklet';
+  const rising = nextMask & ~prevMask;
+  if (rising === 0) return null;
+  if (rising & 4) return 'size';
+  if (rising & 2) return 'spacing';
+  if (rising & 1) return 'alignment';
+  if (rising & 8) return 'angle';
+  if (rising & 16) return 'grid';
+  return null;
+}
+
+/** Apply equal-width/equal-height resize size snapping against peer scene nodes. */
+export function applyResizeSizeSnap(
+  gesture: SelectionGesture,
+  bounds: Rect,
+  solvedMatrix: Matrix2D,
+  pivot: Point,
+  scene: SdkScene | null,
+  excluded: Readonly<Record<string, true>>,
+  zoom: number,
+  snapOptions: SnapOptions | undefined,
+): { readonly matrix: Matrix2D; readonly guides: readonly SnapGuideSegment[] } {
+  'worklet';
+  if (gesture.kind !== 'resize' || snapOptions?.sizes === false || !scene || zoom <= 0) {
+    return { matrix: solvedMatrix, guides: [] };
+  }
+  const peerBounds: Rect[] = [];
+  for (let i = 0; i < scene.nodes.length; i += 1) {
+    const node = scene.nodes[i];
+    if (excluded[node.id] || node.group || node.connection || !node.worldBounds) continue;
+    peerBounds.push(node.worldBounds);
+  }
+  if (peerBounds.length === 0) return { matrix: solvedMatrix, guides: [] };
+  const [bx, by, bw, bh] = bounds;
+  const sx = solvedMatrix[0];
+  const sy = solvedMatrix[3];
+  const curW = Math.abs(bw * sx);
+  const curH = Math.abs(bh * sy);
+  const curLeft = pivot[0] + (bx - pivot[0]) * sx;
+  const curTop = pivot[1] + (by - pivot[1]) * sy;
+  const matched = solveResizeSizeSnap(
+    [Math.min(curLeft, curLeft + bw * sx), Math.min(curTop, curTop + bh * sy), curW, curH],
+    peerBounds,
+    { tolerance: SNAP_TOLERANCE_DP / zoom, enabled: true },
+  );
+  if (matched.width === undefined && matched.height === undefined) {
+    return { matrix: solvedMatrix, guides: [] };
+  }
+  const nextSx = matched.width !== undefined && bw > 0
+    ? (sx < 0 ? -1 : 1) * (matched.width / bw)
+    : sx;
+  const nextSy = matched.height !== undefined && bh > 0
+    ? (sy < 0 ? -1 : 1) * (matched.height / bh)
+    : sy;
+  return {
+    matrix: [nextSx, solvedMatrix[1], solvedMatrix[2], nextSy, solvedMatrix[4], solvedMatrix[5]],
+    guides: matched.guides,
+  };
+}
 
 export interface CanvasGestureModifiers {
   readonly shift?: boolean;
@@ -215,6 +300,7 @@ export interface CanvasViewGesturesInput {
   readonly commitEraseFromUi: (ids: readonly string[]) => void;
   readonly commitPixelEraseFromUi: (worldPath: readonly Point[], radiusWorld: number) => void;
   readonly notifyRulerChangeFromUi: (next: CanvasRulerState) => void;
+  readonly notifySnapFeedbackFromUi: (kind: CanvasSnapFeedbackKind) => void;
   readonly beginEditFromUi: (elementId: string) => void;
   readonly commitEditFromUi: () => void;
   readonly commitTransformFromUi: (ids: readonly string[], matrix: Matrix2D, pivot: Point) => void;

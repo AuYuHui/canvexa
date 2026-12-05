@@ -1,5 +1,16 @@
+import {
+  exportCanvasPagesPdf,
+  exportCanvasPdf,
+  type CanvasPdfExportOptions,
+  type Rect,
+  type SceneSnapshot,
+} from '@canvexa/core';
 import { printToFileAsync } from 'expo-print';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
+
+import { bytesToBase64 } from './media-assets';
+import type { BoardRepository, SavedExportedFile } from './repository';
+import type { BoardScene } from './types';
 
 export interface PdfScenePage {
   readonly title: string;
@@ -136,4 +147,68 @@ export async function shareExportedFile(
     ...(options.UTI ? { UTI: options.UTI } : {}),
   });
   return Object.freeze({ shared: true });
+}
+
+function sceneBoundsFromViewport(
+  scene: BoardScene,
+  viewportSize: readonly [width: number, height: number],
+): Rect {
+  if (scene.region) {
+    return scene.region;
+  }
+  const zoom = scene.camera.zoom > 0 ? scene.camera.zoom : 1;
+  const width = Math.max(1, viewportSize[0]) / zoom;
+  const height = Math.max(1, viewportSize[1]) / zoom;
+  const x = -scene.camera.x / zoom;
+  const y = -scene.camera.y / zoom;
+  return Object.freeze([x, y, width, height] as const);
+}
+
+/** Exports a single board scene as a pure-vector PDF 1.4 encoded to canonical base64. */
+export function exportBoardVectorPdfBase64(
+  scene: SceneSnapshot,
+  options?: CanvasPdfExportOptions,
+): string {
+  const bytes = exportCanvasPdf(scene, options);
+  return bytesToBase64(bytes);
+}
+
+/** Exports one vector PDF page per BoardScene (or full board when scenes is empty), encoded to base64. */
+export function exportScenesVectorPdfBase64(
+  scene: SceneSnapshot,
+  scenes: readonly BoardScene[],
+  viewportSize: readonly [width: number, height: number],
+  options?: CanvasPdfExportOptions,
+): string {
+  if (!scenes.length) {
+    return exportBoardVectorPdfBase64(scene, options);
+  }
+  const pages = scenes.map((item) => ({
+    scene,
+    bounds: sceneBoundsFromViewport(item, viewportSize),
+    title: item.name,
+    ...(options?.showGrid !== undefined ? { showGrid: options.showGrid } : {}),
+    ...(options?.gridGap !== undefined ? { gridGap: options.gridGap } : {}),
+  }));
+  const bytes = exportCanvasPagesPdf(pages, options);
+  return bytesToBase64(bytes);
+}
+
+function normalizePdfFileName(fileName?: string): string {
+  const trimmed = (fileName ?? '').trim();
+  const base = trimmed.length > 0 ? trimmed : 'board-export.pdf';
+  const safe = base.replace(/[^a-zA-Z0-9_.-]/g, '_').replace(/^\.+/, '');
+  const withFallback = safe.length > 0 ? safe : 'board-export';
+  return withFallback.toLowerCase().endsWith('.pdf') ? withFallback : `${withFallback}.pdf`;
+}
+
+/** Persists a vector PDF (`Uint8Array` or base64 string) into the board's local exports folder. */
+export async function saveExportedPdfFile(
+  repository: Pick<BoardRepository, 'saveExportedFile'>,
+  boardId: string,
+  pdfBytes: Uint8Array | string,
+  fileName?: string,
+): Promise<SavedExportedFile> {
+  const base64 = typeof pdfBytes === 'string' ? pdfBytes : bytesToBase64(pdfBytes);
+  return repository.saveExportedFile(boardId, normalizePdfFileName(fileName), base64);
 }

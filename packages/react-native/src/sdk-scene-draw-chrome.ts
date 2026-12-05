@@ -796,6 +796,9 @@ const rulerBadgeFill = Skia.Color('rgba(15, 23, 42, 0.86)');
 const rulerBadgeText = Skia.Color('#F8FAFC');
 const eraserCursorFill = Skia.Color('rgba(239, 68, 68, 0.14)');
 const eraserCursorStroke = Skia.Color('rgba(239, 68, 68, 0.85)');
+const freeformBadgeFill = Skia.Color('#E5C138');
+const classicBadgeFill = Skia.Color('#0EA5E9');
+const freeformBadgeInk = Skia.Color('#1E293B');
 
 /** 7-segment vector digit (`0-9`) in screen dp for crisp Skia worklet angle badges without SkFont allocation. */
 function drawRulerVectorDigit(canvas: SkCanvas, paint: SkPaint, digit: number, x: number, y: number, w: number, h: number): void {
@@ -920,4 +923,58 @@ export function drawPixelEraserCursor(
   paint.setColor(eraserCursorStroke);
   paint.setStrokeWidth(1.5 / zoom);
   canvas.drawCircle(cx, cy, radius, paint);
+}
+
+/** Compact screen-space numeric distance pill (e.g. `24`, `180`) centered on spacing & equal-size guides. */
+export function drawSnapDistancePill(
+  canvas: SkCanvas,
+  paint: SkPaint,
+  cx: number,
+  cy: number,
+  distance: number,
+  zoom: number,
+  isFreeform: boolean,
+): void {
+  'worklet';
+  const value = Math.max(0, Math.min(9999, Math.round(distance)));
+  if (!Number.isFinite(zoom) || zoom <= 0) return;
+  const digits: number[] = [];
+  if (value === 0) {
+    digits.push(0);
+  } else {
+    let rem = value;
+    while (rem > 0) {
+      digits.unshift(rem % 10);
+      rem = Math.floor(rem / 10);
+    }
+  }
+  const dw = 4.5;
+  const dh = 8;
+  const gap = 2;
+  const textW = digits.length * dw + (digits.length - 1) * gap;
+  const pillW = textW + 10;
+  const pillH = 15;
+
+  canvas.save();
+  try {
+    canvas.translate(cx, cy);
+    canvas.scale(1 / zoom, 1 / zoom);
+    const rect = Skia.XYWHRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
+    paint.setStyle(PaintStyle.Fill);
+    paint.setColor(isFreeform ? freeformBadgeFill : classicBadgeFill);
+    canvas.drawRect(rect, paint);
+
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setColor(isFreeform ? freeformBadgeInk : handleWhite);
+    paint.setStrokeWidth(1.2);
+    let x = -textW * 0.5;
+    const y = -dh * 0.5;
+    for (let i = 0; i < digits.length; i += 1) {
+      drawRulerVectorDigit(canvas, paint, digits[i], x, y, dw, dh);
+      x += dw + gap;
+    }
+  } finally {
+    canvas.restore();
+    paint.setStyle(PaintStyle.Stroke);
+  }
 }

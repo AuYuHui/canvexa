@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { BoardScene } from '../storage';
 import { AdaptiveSheet, AnimatedPillButton } from './ui/MotionPrimitives';
-import { ChevronIcon, PlusIcon, ScenesIcon, StarIcon, TrashIcon } from './ui/icons';
+import { ChevronIcon, DuplicateIcon, PlusIcon, ScenesIcon, StarIcon, TrashIcon } from './ui/icons';
 import { glassPillStyle, type BoardsTheme } from './ui/theme';
 
 const ZOOM_PRESETS: readonly number[] = Object.freeze([10, 25, 50, 75, 100, 125, 150, 200, 300, 400]);
@@ -17,6 +17,7 @@ export interface ScenesNavigatorProps {
   readonly onSelectScene: (scene: BoardScene, index: number) => void;
   readonly onUpdateSceneView?: (sceneId: string) => void;
   readonly onRenameScene: (sceneId: string, name: string) => void;
+  readonly onDuplicateScene?: (sceneId: string) => void;
   readonly onReorderScene: (sceneId: string, direction: 'up' | 'down') => void;
   readonly onDeleteScene: (sceneId: string) => void;
   readonly onStartPresentation: (index: number) => void;
@@ -39,6 +40,7 @@ export function ScenesNavigator({
   onSelectScene,
   onUpdateSceneView,
   onRenameScene,
+  onDuplicateScene,
   onReorderScene,
   onDeleteScene,
   onStartPresentation,
@@ -77,11 +79,13 @@ export function ScenesNavigator({
 
   const isPresenting = presentingIndex !== null && scenes.length > 0;
   const activeScene = isPresenting ? scenes[presentingIndex] : null;
+  const pillThumbUri = scenes[clampedIndex]?.thumbnailUri
+    ?? scenes.find((s) => Boolean(s.thumbnailUri))?.thumbnailUri;
 
   return (
     <>
       {isPresenting && activeScene ? (
-        <View style={[glassPillStyle(theme), styles.pill, styles.presentPill]}>
+        <View style={[glassPillStyle(theme), styles.pill, styles.presentPill]} testID="presentation-pill">
           <AnimatedPillButton
             disabled={presentingIndex <= 0}
             onPress={() => {
@@ -90,13 +94,14 @@ export function ScenesNavigator({
               onStartPresentation(prev);
             }}
             accessibilityLabel="Previous scene"
+            testID="present-prev"
             style={styles.iconBtn}
           >
             <ChevronIcon direction="left" size={14} color={theme.textPrimary} />
           </AnimatedPillButton>
 
           <Text style={[styles.presentTitle, { color: theme.textPrimary }]} numberOfLines={1}>
-            {presentingIndex + 1}/{scenes.length} · {activeScene.name}
+            {presentingIndex + 1} / {scenes.length} · {activeScene.name}
           </Text>
 
           <AnimatedPillButton
@@ -107,6 +112,7 @@ export function ScenesNavigator({
               onStartPresentation(next);
             }}
             accessibilityLabel="Next scene"
+            testID="present-next"
             style={styles.iconBtn}
           >
             <ChevronIcon direction="right" size={14} color={theme.textPrimary} />
@@ -114,6 +120,7 @@ export function ScenesNavigator({
 
           <AnimatedPillButton
             onPress={onStopPresentation}
+            testID="present-exit"
             style={[styles.exitBtn, { backgroundColor: theme.surfaceMuted }]}
           >
             <Text style={[styles.exitLabel, { color: theme.textPrimary }]}>Exit</Text>
@@ -167,7 +174,16 @@ export function ScenesNavigator({
                 testID="scenes-trigger"
                 style={styles.segmentBtn}
               >
-                <ScenesIcon size={15} color={theme.textPrimary} />
+                {pillThumbUri ? (
+                  <Image
+                    source={{ uri: pillThumbUri }}
+                    resizeMode="cover"
+                    style={[styles.pillMiniThumb, { borderColor: theme.cardBorder }]}
+                    testID="scene-pill-thumb"
+                  />
+                ) : (
+                  <ScenesIcon size={15} color={theme.textPrimary} />
+                )}
                 <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
                   <Text style={[styles.badgeText, { color: theme.accent }]}>{scenes.length}</Text>
                 </View>
@@ -317,6 +333,7 @@ export function ScenesNavigator({
                 setActiveSceneIndex(0);
                 onStartPresentation(0);
               }}
+              testID="scenes-present-button"
               style={[styles.secondaryAction, { backgroundColor: theme.surfaceMuted }]}
             >
               <Text style={[styles.secondaryActionText, { color: theme.textPrimary }]}>Present</Text>
@@ -414,6 +431,16 @@ export function ScenesNavigator({
                     >
                       <Text style={[styles.smallBtnText, { color: theme.textSecondary }]}>Aa</Text>
                     </AnimatedPillButton>
+                    {onDuplicateScene ? (
+                      <AnimatedPillButton
+                        onPress={() => onDuplicateScene(scene.id)}
+                        accessibilityLabel={`Duplicate ${scene.name}`}
+                        testID={`scene-duplicate-${index}`}
+                        style={styles.smallIconBtn}
+                      >
+                        <DuplicateIcon size={13} color={theme.textSecondary} />
+                      </AnimatedPillButton>
+                    ) : null}
                     <AnimatedPillButton
                       disabled={index === 0}
                       onPress={() => onReorderScene(scene.id, 'up')}
@@ -638,6 +665,12 @@ const styles = StyleSheet.create({
     width: 48,
     height: 32,
     borderRadius: 6,
+    borderWidth: 1,
+  },
+  pillMiniThumb: {
+    width: 26,
+    height: 18,
+    borderRadius: 4,
     borderWidth: 1,
   },
   updateViewBtn: {

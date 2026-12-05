@@ -32,7 +32,7 @@ import type {
   CreateElementSugarInput, ElementDefinition, ElementMeasurement,
   ConnectCommand, ConnectConstraint, ConnectPort, ConnectReceipt,
   DuplicateResult, JsonValue, Point, ReconnectCommand, ReconnectReceipt,
-  ScenePublication, SceneSnapshot, SceneStamp, Transaction, TransformCommand, TransformGuard, TransformReceipt,
+  ScenePublication, SceneSnapshot, SceneStamp, Transaction, TransactionOptions, TransformCommand, TransformGuard, TransformReceipt,
 } from './types.js';
 import { CanvasError, check, id, integer, isJsonObject, isObject } from './validation.js';
 import { hitAffineRect, hitAffineShape, isScenePointVisible, singleShape } from './view.js';
@@ -247,8 +247,8 @@ export class CanvasEngine {
     return connectedIds(this.scene, elementId, portId);
   }
 
-  transaction(label: string, run: (transaction: Transaction) => void): Commit | null {
-    return this.#exclusive(() => this.#write(label, run));
+  transaction(label: string, run: (transaction: Transaction) => void, options?: TransactionOptions): Commit | null {
+    return this.#exclusive(() => this.#write(label, run, undefined, options));
   }
 
   /** Prepares stable-geometry appearance keyframes on the author runtime. */
@@ -862,7 +862,7 @@ export class CanvasEngine {
     }
   }
 
-  #write(label: string, run: (transaction: Transaction) => void, validateScene?: (scene: SceneSnapshot) => void): Commit | null {
+  #write(label: string, run: (transaction: Transaction) => void, validateScene?: (scene: SceneSnapshot) => void, options?: TransactionOptions): Commit | null {
     check(typeof label === 'string' && label.length > 0 && label.length <= 256, 'INVALID_LABEL', 'Invalid transaction label');
     const draft = makeDraft(this.document);
     draftCommands(draft, { definitions: this.#definitions, layoutPlugins: this.#layoutPlugins, effectPlugins: this.#effectPlugins }, (record) => {
@@ -872,13 +872,13 @@ export class CanvasEngine {
       }
       return undefined;
     }, run);
-    return this.#recordDraft(label, draft, true, validateScene);
+    return this.#recordDraft(label, draft, true, validateScene, options);
   }
 
-  #recordDraft(label: string, draft: Draft, prune: boolean, validateScene?: (scene: SceneSnapshot) => void): Commit | null {
+  #recordDraft(label: string, draft: Draft, prune: boolean, validateScene?: (scene: SceneSnapshot) => void, options?: TransactionOptions): Commit | null {
     const result = this.#commit(label, draft, prune, validateScene);
     if (!result) return null;
-    this.#history.record(result.entry);
+    this.#history.record(result.entry, options);
     void this.#textEdit?.snapshot;
     return result.commit;
   }

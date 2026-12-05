@@ -15,6 +15,7 @@ export interface SnapOptions {
   readonly edges?: boolean;
   readonly centers?: boolean;
   readonly spacing?: boolean;
+  readonly sizes?: boolean;
   readonly grid?: boolean;
 }
 
@@ -35,9 +36,10 @@ interface SmartSnapAxis {
 }
 
 export interface SnapGuideSegment {
-  readonly kind: 'alignment' | 'spacing';
+  readonly kind: 'alignment' | 'spacing' | 'size';
   readonly start: Point;
   readonly end: Point;
+  readonly distance?: number;
 }
 
 export const SNAP_TOLERANCE_DP = 6;
@@ -202,11 +204,83 @@ function smartSegments(match: SmartMatch, axis: 0 | 1, box: Rect): readonly Snap
   const coordinate = laneStart + (laneEnd - laneStart) * 2 / 3;
   const start = before[axis] + before[axis + 2];
   const near = box[axis], far = box[axis] + box[axis + 2], end = after[axis];
+  const gapBefore = Math.round(Math.max(0, near - start));
+  const gapAfter = Math.round(Math.max(0, end - far));
   return axis === 0
-    ? [{ kind: 'spacing', start: [start, coordinate], end: [near, coordinate] },
-      { kind: 'spacing', start: [far, coordinate], end: [end, coordinate] }]
-    : [{ kind: 'spacing', start: [coordinate, start], end: [coordinate, near] },
-      { kind: 'spacing', start: [coordinate, far], end: [coordinate, end] }];
+    ? [{ kind: 'spacing', start: [start, coordinate], end: [near, coordinate], distance: gapBefore },
+      { kind: 'spacing', start: [far, coordinate], end: [end, coordinate], distance: gapAfter }]
+    : [{ kind: 'spacing', start: [coordinate, start], end: [coordinate, near], distance: gapBefore },
+      { kind: 'spacing', start: [coordinate, far], end: [coordinate, end], distance: gapAfter }];
+}
+
+/**
+ * Equal-size smart snap during corner/edge resize: detects equal-width and equal-height matches
+ * with peer elements and returns paired `'size'` dimension bracket guides with exact numeric readouts.
+ */
+export function solveResizeSizeSnap(
+  activeBounds: Rect,
+  peerBounds: readonly Rect[],
+  options?: { readonly tolerance?: number; readonly enabled?: boolean },
+): { readonly width?: number; readonly height?: number; readonly guides: readonly SnapGuideSegment[] } {
+  'worklet';
+  if (options?.enabled === false || peerBounds.length === 0) return { guides: [] };
+  const tol = options?.tolerance !== undefined && Number.isFinite(options.tolerance) && options.tolerance > 0
+    ? options.tolerance
+    : SNAP_TOLERANCE_DP;
+  const [ax, ay, aw, ah] = activeBounds;
+  const acx = ax + aw * 0.5;
+  const acy = ay + ah * 0.5;
+
+  let bestWPeer: Rect | null = null;
+  let bestWDiff = tol + 1e-6;
+  let bestWDist = Infinity;
+  let bestHPeer: Rect | null = null;
+  let bestHDiff = tol + 1e-6;
+  let bestHDist = Infinity;
+
+  for (let i = 0; i < peerBounds.length; i += 1) {
+    const peer = peerBounds[i];
+    const [px, py, pw, ph] = peer;
+    const dist = Math.hypot(px + pw * 0.5 - acx, py + ph * 0.5 - acy);
+    const wDiff = Math.abs(aw - pw);
+    if (pw > 0 && wDiff <= tol && (wDiff < bestWDiff - 1e-4 || (Math.abs(wDiff - bestWDiff) <= 1e-4 && dist < bestWDist))) {
+      bestWDiff = wDiff;
+      bestWDist = dist;
+      bestWPeer = peer;
+    }
+    const hDiff = Math.abs(ah - ph);
+    if (ph > 0 && hDiff <= tol && (hDiff < bestHDiff - 1e-4 || (Math.abs(hDiff - bestHDiff) <= 1e-4 && dist < bestHDist))) {
+      bestHDiff = hDiff;
+      bestHDist = dist;
+      bestHPeer = peer;
+    }
+  }
+
+  const guides: SnapGuideSegment[] = [];
+  const offset = 10;
+  let width: number | undefined;
+  let height: number | undefined;
+  if (bestWPeer) {
+    width = bestWPeer[2];
+    const dist = Math.round(width);
+    const aY = ay + ah + offset;
+    const pY = bestWPeer[1] + bestWPeer[3] + offset;
+    guides.push(
+      { kind: 'size', start: [ax, aY], end: [ax + width, aY], distance: dist },
+      { kind: 'size', start: [bestWPeer[0], pY], end: [bestWPeer[0] + width, pY], distance: dist },
+    );
+  }
+  if (bestHPeer) {
+    height = bestHPeer[3];
+    const dist = Math.round(height);
+    const aX = ax + (width ?? aw) + offset;
+    const pX = bestHPeer[0] + bestHPeer[2] + offset;
+    guides.push(
+      { kind: 'size', start: [aX, ay], end: [aX, ay + height], distance: dist },
+      { kind: 'size', start: [pX, bestHPeer[1]], end: [pX, bestHPeer[1] + height], distance: dist },
+    );
+  }
+  return { ...(width !== undefined ? { width } : {}), ...(height !== undefined ? { height } : {}), guides };
 }
 
 /** Find alignment and a centered gap using indexed peers from the same gesture baseline. */

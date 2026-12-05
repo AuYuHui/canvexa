@@ -1,3 +1,4 @@
+import { routeOrthogonalAvoidObstacles } from './connector-avoid.js';
 import type { ConnectorGroupRoute, ConnectorRouteBoundary, ConnectorRoutePlan } from './connector-route.js';
 import { localPoint, WORLD_LIMIT } from './math.js';
 import type {
@@ -103,7 +104,7 @@ function groupRoutePoints(source: ConnectorAnchor, target: ConnectorAnchor, [fro
 
 export function connectorPath(
   route: ConnectorRoute, source: ConnectorAnchor, target: ConnectorAnchor, cornerRadius: number, plan?: ConnectorRoutePlan,
-  group?: ConnectorGroupRoute,
+  group?: ConnectorGroupRoute, obstacles?: readonly Rect[],
 ): StrokePath {
   'worklet';
   const from = source.position;
@@ -134,7 +135,10 @@ export function connectorPath(
     }] };
   }
   if (route !== 'step' && route !== 'smoothstep') return { from, segments: [{ kind: 'line', to }] };
-  const points = stepPoints(source, target).filter(([x, y], index, all) =>
+  const rawPoints = obstacles && obstacles.length > 0
+    ? routeOrthogonalAvoidObstacles(source.position, source.normal, target.position, target.normal, obstacles)
+    : stepPoints(source, target);
+  const points = rawPoints.filter(([x, y], index, all) =>
     index === 0 || x !== all[index - 1][0] || y !== all[index - 1][1]);
   const segments: PathSegment[] = [];
   // Only perpendicular turns get rounded. Straight sections retain the exact endpoint.

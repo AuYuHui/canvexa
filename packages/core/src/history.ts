@@ -1,4 +1,4 @@
-import type { AssetRecord, CanvasDocument, ElementRecord } from './types.js';
+import type { AssetRecord, CanvasDocument, ElementRecord, TransactionOptions } from './types.js';
 import type { Draft } from './document.js';
 import { check } from './validation.js';
 
@@ -14,6 +14,36 @@ export interface HistoryEntry {
   assets: Change<AssetRecord>[];
   recreated: ReadonlySet<string>;
   size: number;
+  coalesceKey?: string;
+  coalesceUntil?: number;
+}
+
+const DEFAULT_COALESCE_WINDOW_MS = 500;
+
+function mergeChanges<T>(prev: readonly Change<T>[], next: readonly Change<T>[]): Change<T>[] {
+  const byId = new Map<string, Change<T>>();
+  for (const item of prev) byId.set(item.id, { ...item });
+  for (const item of next) {
+    const existing = byId.get(item.id);
+    if (existing) existing.after = item.after;
+    else byId.set(item.id, { ...item });
+  }
+  const merged: Change<T>[] = [];
+  for (const change of byId.values()) {
+    if (change.before !== change.after && JSON.stringify(change.before) !== JSON.stringify(change.after)) {
+      merged.push(change);
+    }
+  }
+  return merged;
+}
+
+export function mergeHistoryEntries(previous: HistoryEntry, incoming: HistoryEntry, coalesceKey: string, coalesceUntil: number): HistoryEntry {
+  const elements = mergeChanges(previous.elements, incoming.elements);
+  const assets = mergeChanges(previous.assets, incoming.assets);
+  const recreated = new Set<string>([...previous.recreated, ...incoming.recreated]);
+  const label = incoming.label;
+  const size = JSON.stringify({ label, elements, assets }).length;
+  return { label, elements, assets, recreated, size, coalesceKey, coalesceUntil };
 }
 
 function changes<T>(before: Readonly<Record<string, T>>, after: Readonly<Record<string, T>>, force?: ReadonlySet<string>) {
@@ -66,9 +96,27 @@ export class History {
     return assets;
   }
 
-  record(entry: HistoryEntry) {
+  record(entry: HistoryEntry, options?: TransactionOptions) {
     this.next = [];
-    this.past.push(entry);
+    const key = options?.coalesceKey;
+    if (typeof key === 'string' && key.length > 0) {
+      const now = options?.timestampMs !== undefined && Number.isFinite(options.timestampMs) ? options.timestampMs : Date.now();
+      const windowMs = options?.coalesceWindowMs !== undefined && Number.isFinite(options.coalesceWindowMs)
+        ? Math.max(0, options.coalesceWindowMs) : DEFAULT_COALESCE_WINDOW_MS;
+      const top = this.past.at(-1);
+      if (top && top.coalesceKey === key && top.coalesceUntil !== undefined && now <= top.coalesceUntil) {
+        const merged = mergeHistoryEntries(top, entry, key, now + windowMs);
+        if (merged.elements.length === 0 && merged.assets.length === 0) {
+          this.past.pop();
+        } else {
+          this.past[this.past.length - 1] = merged;
+        }
+      } else {
+        this.past.push({ ...entry, coalesceKey: key, coalesceUntil: now + windowMs });
+      }
+    } else {
+      this.past.push(entry);
+    }
     let size = this.past.reduce((sum, change) => sum + change.size, 0);
     while (this.past.length > 1 && (this.past.length > 64 || size > 8_388_608)) {
       size -= this.past.shift()!.size;

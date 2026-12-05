@@ -16,6 +16,7 @@ import { projectGrid } from './canvas-background.js';
 import {
   EMPTY_GESTURE_MODIFIERS, isSelectionLocked, resolveContextMenuEvent, resolveParentGroupBounds,
   type CanvasContextMenuEvent, type CanvasExternalDropEvent, type CanvasGestureModifiers,
+  type CanvasSnapFeedbackKind,
 } from './canvas-gesture-helpers.js';
 import type { CanvasCursorKind, CanvasHoverFeedback } from './canvas-hover-cursor.js';
 import { CanvasProvider, useCanvasContext, useOptionalCanvasContext } from './canvas-provider.js';
@@ -81,6 +82,7 @@ export interface CanvasViewEngineProps extends CanvasViewSurfaceProps {
   readonly eraserRadius?: number;
   readonly rulerState?: CanvasRulerState | null;
   readonly onRulerChange?: (next: CanvasRulerState) => void;
+  readonly onSnapFeedback?: (kind: CanvasSnapFeedbackKind) => void;
   readonly onInPlaceSelectionChange?: (selection: { readonly elementId: string; readonly start: number; readonly end: number } | null) => void;
   readonly cropElementId?: string | null;
   readonly enableConnectorControls?: boolean;
@@ -123,7 +125,8 @@ export type {
   CanvasConnectBlankSource, CanvasContextMenuEvent, CanvasCornerRadiusInfo, CanvasCursorKind,
   CanvasElementHandleMode, CanvasEraserMode, CanvasExternalDropEvent, CanvasGestureModifiers,
   CanvasHoverFeedback, CanvasMarqueeMode, CanvasParametricHandleDescriptor, CanvasPenStrokeMeta,
-  CanvasPortsVisibility, CanvasRulerState, CanvasSelectionStyle, CanvasTransformPreview,
+  CanvasPortsVisibility, CanvasRulerState, CanvasSelectionStyle, CanvasSnapFeedbackKind,
+  CanvasTransformPreview,
 };
 export type CanvasViewProps = CanvasViewEngineProps | CanvasViewFrameProps;
 
@@ -183,6 +186,7 @@ function EngineCanvas({
   eraserRadius = 14,
   rulerState = null,
   onRulerChange,
+  onSnapFeedback,
   onInPlaceSelectionChange,
   cropElementId = null,
   enableConnectorControls = true,
@@ -473,7 +477,7 @@ function EngineCanvas({
     onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
     onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
     onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
-    onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange,
+    onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange, onSnapFeedback,
   });
   const activeInteractionsRef = useRef(0);
   useEffect(() => {
@@ -482,14 +486,14 @@ function EngineCanvas({
       onPortTap, onContextMenu, onExternalDrop, onOptionDragDuplicate,
       onTransformPreview, onCornerRadiusChange, onParametricHandlePreview, onParametricHandleCommit,
       onPathEditExit, onPathVertexChange, onTextBoxScaleCommit, onConnectToBlank,
-      onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange,
+      onPenStrokeCommitted, onCursorChange, onTextEditFallback, onRulerChange, onSnapFeedback,
     };
   }, [
     onConnectToBlank, onConnectorDoubleTap, onContextMenu, onCornerRadiusChange, onCursorChange,
     onElementDoubleTap, onExternalDrop, onImageStatusChange, onInteractionChange,
     onOptionDragDuplicate, onParametricHandleCommit, onParametricHandlePreview, onPathEditExit,
-    onPathVertexChange, onPenStrokeCommitted, onPortTap, onRulerChange, onTextBoxScaleCommit,
-    onTextEditFallback, onTransformPreview,
+    onPathVertexChange, onPenStrokeCommitted, onPortTap, onRulerChange, onSnapFeedback,
+    onTextBoxScaleCommit, onTextEditFallback, onTransformPreview,
   ]);
   useEffect(() => { callbackRefs.current.onImageStatusChange?.(imageStatus); }, [imageStatus]);
 
@@ -558,6 +562,9 @@ function EngineCanvas({
   }, [engine]);
   const notifyRulerChangeFromUi = useCallback((next: CanvasRulerState) => {
     callbackRefs.current.onRulerChange?.(next);
+  }, []);
+  const notifySnapFeedbackFromUi = useCallback((kind: CanvasSnapFeedbackKind) => {
+    callbackRefs.current.onSnapFeedback?.(kind);
   }, []);
   const syncConnectionPreview = useCallback((next: ConnectionPreviewUpdate) => applyConnectionPreviewToRuntime(runtime, next), [runtime]);
 
@@ -884,7 +891,7 @@ function EngineCanvas({
     connecting, reconnect, pinch, lastTap, revision, stopCameraMotion, syncCameraToRuntime,
     notifyInteractionFromUi, requestCameraNavWhileEditing, applySelectionFromUi,
     toggleSelectionFromUi, commitPenFromUi, commitEraseFromUi, commitPixelEraseFromUi,
-    notifyRulerChangeFromUi, beginEditFromUi, commitEditFromUi,
+    notifyRulerChangeFromUi, notifySnapFeedbackFromUi, beginEditFromUi, commitEditFromUi,
     commitTransformFromUi, commitConnectFromUi, commitCropFromUi, commitConnectorControlFromUi,
     commitReconnectFromUi, syncConnectionPreview, notifyConnectorDoubleTapFromUi,
     notifyElementDoubleTapFromUi, notifyPortTapFromUi, notifyContextMenuFromUi,

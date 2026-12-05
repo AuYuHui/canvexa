@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.view.DragEvent
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.Window
 import android.widget.EditText
@@ -52,8 +53,25 @@ class CanvasNativeBridgeModule : Module() {
       renderPdfPage(fileUri, pageIndex, maxWidth)
     }
 
+    Function("triggerHaptic") { style: String ->
+      triggerHaptic(style)
+    }
+
     OnDestroy {
       detachFromActivity()
+    }
+  }
+
+  private fun triggerHaptic(style: String) {
+    val activity = appContext.currentActivity ?: return
+    activity.runOnUiThread {
+      val decorView = activity.window?.decorView ?: return@runOnUiThread
+      val constant = when (style) {
+        "selection" -> HapticFeedbackConstants.CLOCK_TICK
+        "medium" -> HapticFeedbackConstants.CONTEXT_CLICK
+        else -> HapticFeedbackConstants.KEYBOARD_TAP
+      }
+      decorView.performHapticFeedback(constant)
     }
   }
 
